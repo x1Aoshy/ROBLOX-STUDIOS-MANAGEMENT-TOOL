@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { 
   LogOut, Video, FileText, Download, MessageSquare, 
   ChevronDown, ChevronUp, AlertTriangle, User, Settings, Hash, Trash2, Bug, Lightbulb, CheckCircle2, Play, Plus, Camera, Smile, ListTodo, Send, Search, Home, Activity, CheckCircle,
-  Menu, ArrowLeft, Inbox, MessageSquareDashed, Bell, ThumbsUp, ThumbsDown
+  Menu, ArrowLeft, Inbox, MessageSquareDashed, Bell, ThumbsUp, ThumbsDown, ShieldAlert
 } from 'lucide-react';
 import { fetchMessages, sendMessageDB, fetchUsers, updateUserDB, deleteMessageDB, fetchBugReports, createBugReport, updateBugReport, deleteBugReport, uploadFileToStorage, deleteFilesFromStorage } from "@/lib/db";
 import { parseComments, appendComment, getBugReactions, saveBugReaction } from "@/lib/comments";
@@ -79,7 +79,8 @@ export default function TesterDashboard() {
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [mounted, setMounted] = useState(false);
-  const [activeTab, setActiveTab] = useState<'home' | 'bugs' | 'testing' | 'feedback' | 'chat' | 'settings'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'tester_center' | 'chat' | 'settings'>('home');
+  const [testerSubTab, setTesterSubTab] = useState<'bugs' | 'testing' | 'feedback'>('bugs');
   const [bugSubTab, setBugSubTab] = useState<'active' | 'report'>('active');
   const [bugFilterScope, setBugFilterScope] = useState<'global' | 'my'>('global');
   const [feedbackSubTab, setFeedbackSubTab] = useState<'active' | 'report'>('active');
@@ -343,7 +344,7 @@ export default function TesterDashboard() {
               action: {
                 label: 'View',
                 onClick: () => {
-                  setActiveTab('bugs');
+                  setActiveTab('tester_center'); setTesterSubTab('bugs');
                   setBugSubTab('active');
                   setExpandedBugId(mapped.id);
                 }
@@ -602,11 +603,11 @@ export default function TesterDashboard() {
       toast.success("Submitted successfully! Developers will review it soon.");
       setNewReport({ title: '', description: '', type: 'Bug', files: [], severity: 'Moderate', platform: 'Desktop' });
       if (reportType === 'Bug') {
-        setActiveTab('bugs');
+        setActiveTab('tester_center'); setTesterSubTab('bugs');
         setBugSubTab('active');
         setBugFilterScope('my');
       } else {
-        setActiveTab('feedback');
+        setActiveTab('tester_center'); setTesterSubTab('feedback');
         setFeedbackSubTab('active');
       }
     }
@@ -701,9 +702,7 @@ export default function TesterDashboard() {
                   const pendingConfirmCount = bugReports.filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test').length;
                   return [
                     { id: 'home', icon: Home, label: 'Overview' },
-                    { id: 'bugs', icon: Bug, label: 'Bug Center' },
-                    { id: 'testing', icon: CheckCircle, label: 'Testing Desk' },
-                    { id: 'feedback', icon: Inbox, label: 'Feedback Desk' },
+                    { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center' },
                     { id: 'chat', icon: MessageSquare, label: 'Global Chat' },
                   ].map(item => (
                     <button
@@ -720,7 +719,7 @@ export default function TesterDashboard() {
                     >
                       <item.icon className="w-5 h-5 shrink-0 mr-3" />
                       <span className="text-sm font-medium flex-1 text-left">{item.label}</span>
-                      {item.id === 'testing' && pendingConfirmCount > 0 && (
+                      {item.id === 'tester_center' && pendingConfirmCount > 0 && (
                         <span className="bg-[#b8956a] text-black text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0">
                           {pendingConfirmCount}
                         </span>
@@ -744,21 +743,19 @@ export default function TesterDashboard() {
             const pendingConfirmCount = bugReports.filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test').length;
             return [
               { id: 'home', icon: Home, label: 'Overview' },
-              { id: 'bugs', icon: Bug, label: 'Bug Center' },
-              { id: 'testing', icon: CheckCircle, label: 'Testing Desk' },
-              { id: 'feedback', icon: Inbox, label: 'Feedback Desk' },
+              { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center' },
               { id: 'chat', icon: MessageSquare, label: 'Global Chat' },
             ].map(item => (
               <button key={item.id} onClick={() => setActiveTab(item.id as any)} className={`flex items-center h-11 px-2 rounded-md relative transition-all duration-200 ${activeTab === item.id ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground/80 hover:bg-card'}`}>
                 {activeTab === item.id && <div className="absolute left-0 w-0.5 h-5 bg-foreground rounded-r-sm" />}
                 <div className="relative flex items-center justify-center ml-1 shrink-0">
                   <item.icon className="w-5 h-5" />
-                  {item.id === 'testing' && pendingConfirmCount > 0 && (
+                  {item.id === 'tester_center' && pendingConfirmCount > 0 && (
                     <span className="absolute -top-1.5 -right-1.5 w-2 h-2 bg-[#b8956a] rounded-full group-hover:hidden ring-1 ring-background" />
                   )}
                 </div>
                 <span className="ml-4 text-sm font-medium whitespace-nowrap overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex-1 text-left">{item.label}</span>
-                {item.id === 'testing' && pendingConfirmCount > 0 && (
+                {item.id === 'tester_center' && pendingConfirmCount > 0 && (
                   <span className="absolute right-3 bg-[#b8956a] text-black text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                     {pendingConfirmCount}
                   </span>
@@ -777,9 +774,7 @@ export default function TesterDashboard() {
             </button>
             <h1 className="text-lg md:text-xl font-bold tracking-tight text-foreground">
               {activeTab === 'home' ? 'Overview' :
-               activeTab === 'bugs' ? 'Bug Center' :
-               activeTab === 'testing' ? 'Testing Desk' :
-               activeTab === 'feedback' ? 'Feedback Desk' :
+               activeTab === 'tester_center' ? 'Tester Center' :
                activeTab === 'chat' ? 'Global Chat' : 
                activeTab === 'settings' ? 'Settings' : 'Dashboard'}
             </h1>
@@ -845,7 +840,7 @@ export default function TesterDashboard() {
                               localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(updated));
                               setIsNotificationsOpen(false);
                               if (n.bugId) {
-                                setActiveTab('bugs');
+                                setActiveTab('tester_center'); setTesterSubTab('bugs');
                                 setBugSubTab('active');
                                 setExpandedBugId(n.bugId);
                               }
@@ -1052,7 +1047,7 @@ export default function TesterDashboard() {
                       {bugReports.slice(0, 3).map((bug, i) => (
                         <div key={i} className="flex items-start gap-3 p-3 rounded-md bg-background/50 border border-border/50 hover:border-[#8c8279]/30 transition-colors cursor-pointer" onClick={() => {
                           if (bug.type === 'Bug') {
-                            setActiveTab('bugs');
+                            setActiveTab('tester_center'); setTesterSubTab('bugs');
                             setBugSubTab('active');
                             if (bug.reporterId === currentUser?.id) {
                               setBugFilterScope('my');
@@ -1060,7 +1055,7 @@ export default function TesterDashboard() {
                               setBugFilterScope('global');
                             }
                           } else {
-                            setActiveTab('feedback');
+                            setActiveTab('tester_center'); setTesterSubTab('feedback');
                             setFeedbackSubTab('active');
                           }
                           setExpandedBugId(bug.id);
@@ -1181,7 +1176,20 @@ export default function TesterDashboard() {
             </div>
           )}
 
-          {activeTab === 'bugs' && (
+          {activeTab === 'tester_center' && (
+            <div className="w-full space-y-6">
+              <div className="flex bg-[#3a3530]/50 border border-border/80 rounded-md p-1 gap-1 max-w-lg mx-auto mb-8 mt-2">
+                {[
+                  { id: 'bugs', label: 'QA Center', icon: Bug },
+                  { id: 'testing', label: 'Testing Desk', icon: CheckCircle },
+                  { id: 'feedback', label: 'Feedback Desk', icon: Inbox }
+                ].map(tab => (
+                  <button key={tab.id} onClick={() => setTesterSubTab(tab.id as any)} className={`flex-1 flex items-center justify-center gap-2 py-2 text-[10px] sm:text-xs font-bold uppercase tracking-wider rounded transition-all duration-300 ${testerSubTab === tab.id ? 'bg-card border border-border shadow-sm text-foreground' : 'text-muted-foreground opacity-60 hover:opacity-100'}`}>
+                    <tab.icon className="w-4 h-4"/> {tab.label}
+                  </button>
+                ))}
+              </div>
+              {testerSubTab === 'bugs' && (
             <div className="max-w-[1600px] mx-auto space-y-6">
               {/* SUB-TABS SWITCH FOR BUG CENTER */}
               <div className="flex bg-card/30 p-1 border border-border/80 rounded-md w-full sm:w-64">
@@ -1661,7 +1669,7 @@ export default function TesterDashboard() {
             </div>
           )}
 
-          {activeTab === 'testing' && (
+              {testerSubTab === 'testing' && (
             <div className="max-w-[1600px] mx-auto space-y-6 animate-in fade-in duration-200">
               <div>
                 <h2 className="text-xl font-medium text-foreground mb-1">Testing Desk</h2>
@@ -1903,7 +1911,7 @@ export default function TesterDashboard() {
             </div>
           )}
 
-          {activeTab === 'feedback' && (
+              {testerSubTab === 'feedback' && (
             <div className="max-w-[1600px] mx-auto space-y-6 animate-in fade-in duration-200">
               {/* SUB-TABS SWITCH FOR FEEDBACK DESK */}
               <div className="flex bg-card/30 p-1 border border-border/80 rounded-md w-full sm:w-64">
@@ -2037,6 +2045,9 @@ export default function TesterDashboard() {
                   </div>
                 );
               })()}
+            </div>
+          )}
+
             </div>
           )}
 

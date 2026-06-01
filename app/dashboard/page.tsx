@@ -10,7 +10,7 @@ import {
   ListTodo, Clock, CheckCircle, Send, LogOut, 
   Video, FileText, Download, UploadCloud, MessageSquare, 
   ChevronDown, ChevronUp, Search, Play, Bell, AlertTriangle, User, Settings, MessageCircle, Hash, ImagePlus, Camera, Trash2, Smile, Bug, Lightbulb, Home, Activity, Inbox, ThumbsUp, ThumbsDown, MessageSquareDashed, Plus,
-  Menu, ArrowLeft
+  Menu, ArrowLeft, ShieldAlert
 } from 'lucide-react';
 import {  fetchTasks, updateTaskDB, fetchMessages, sendMessageDB, fetchUsers, updateUserDB, deleteMessageDB, uploadFileToStorage, fetchBugReports, updateBugReport, deleteBugReport, createBugReport, deleteFilesFromStorage } from "@/lib/db";
 import { parseComments, appendComment, getBugReactions, saveBugReaction } from "@/lib/comments";
@@ -80,6 +80,8 @@ export default function DeveloperDashboard() {
   const [currentUser, setCurrentUser] = useState<any>(null);
   
   const [activeTab, setActiveTab] = useState('home');
+  const [taskSubTab, setTaskSubTab] = useState<'active' | 'review' | 'completed'>('active');
+  const [testerSubTab, setTesterSubTab] = useState<'bugs' | 'testing' | 'feedback'>('bugs');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [mobileShowChannels, setMobileShowChannels] = useState(true);
   const [tasks, setTasks] = useState<any[]>([]);
@@ -376,7 +378,7 @@ export default function DeveloperDashboard() {
               action: {
                 label: 'View',
                 onClick: () => {
-                  setActiveTab('bugs');
+                  setActiveTab('tester_center'); setTesterSubTab('bugs');
                   setBugSubTab('active');
                   setExpandedBugId(mapped.id);
                 }
@@ -739,9 +741,9 @@ export default function DeveloperDashboard() {
   else if (activeTasksCount >= 6) workloadColor = "bg-[#a05a50] text-foreground"; 
 
   let currentTasks: any[] = [];
-  if (activeTab === 'active') currentTasks = activeTasksList;
-  if (activeTab === 'review') currentTasks = myTasks.filter(t => t.status === 'In Review');
-  if (activeTab === 'completed') currentTasks = myTasks.filter(t => t.status === 'Completed');
+  if (taskSubTab === 'active') currentTasks = activeTasksList;
+  if (taskSubTab === 'review') currentTasks = myTasks.filter(t => t.status === 'In Review');
+  if (taskSubTab === 'completed') currentTasks = myTasks.filter(t => t.status === 'Completed');
   currentTasks = currentTasks.filter(t => t.title.toLowerCase().includes(searchQuery.toLowerCase()));
   if (filterPriority !== 'All') {
     currentTasks = currentTasks.filter(t => (t.priority || 'Medium') === filterPriority);
@@ -794,12 +796,8 @@ export default function DeveloperDashboard() {
               <nav className="flex-1 flex flex-col gap-1">
                 {[
                   { id: 'home', icon: Home, label: 'Overview' },
-                  { id: 'active', icon: ListTodo, label: 'Active Tasks' },
-                  { id: 'review', icon: Clock, label: 'Sent for Review' },
-                  { id: 'completed', icon: CheckCircle, label: 'Completed' },
-                  { id: 'bugs', icon: Bug, label: 'QA Center' },
-                  { id: 'testing', icon: CheckCircle, label: 'Testing Desk', badge: bugReports.filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test').length },
-                  { id: 'feedback', icon: Inbox, label: 'Feedback Desk', badge: bugReports.filter(b => b.type === 'Feedback' && b.status === 'New' && b.reporterId === currentUser.id).length },
+                  { id: 'tasks', icon: ListTodo, label: 'Task Management' },
+                  { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReports.filter(b => b.status === 'New' || b.status === 'Reopened' || b.status === 'Fixed Pending to test').length },
                   { id: 'chat', icon: MessageCircle, label: 'Team Chat' },
                 ].map(item => {
                   const hasPings = item.id === 'active' && myTasks.some(t => ['Todo', 'In Progress'].includes(t.status) && t.progressMessage);
@@ -847,12 +845,8 @@ export default function DeveloperDashboard() {
         <nav className="flex-1 py-6 flex flex-col gap-1 px-3">
           {[
             { id: 'home', icon: Home, label: 'Overview' },
-            { id: 'active', icon: ListTodo, label: 'Active Tasks' },
-            { id: 'review', icon: Clock, label: 'Sent for Review' },
-            { id: 'completed', icon: CheckCircle, label: 'Completed' },
-            { id: 'bugs', icon: Bug, label: 'QA Center' },
-            { id: 'testing', icon: CheckCircle, label: 'Testing Desk', badge: bugReports.filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test').length },
-            { id: 'feedback', icon: Inbox, label: 'Feedback Desk', badge: bugReports.filter(b => b.type === 'Feedback' && b.status === 'New' && b.reporterId === currentUser.id).length },
+            { id: 'tasks', icon: ListTodo, label: 'Task Management' },
+            { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReports.filter(b => b.status === 'New' || b.status === 'Reopened' || b.status === 'Fixed Pending to test').length },
             { id: 'chat', icon: MessageCircle, label: 'Team Chat' },
           ].map(item => {
             const hasPings = item.id === 'active' && myTasks.some(t => ['Todo', 'In Progress'].includes(t.status) && t.progressMessage);
@@ -890,7 +884,7 @@ export default function DeveloperDashboard() {
             <button onClick={() => setIsMobileMenuOpen(true)} className="md:hidden p-2 -ml-2 text-muted-foreground hover:text-foreground">
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="text-lg md:text-xl font-bold tracking-tight text-foreground">{activeTab === 'home' ? 'Overview' : activeTab === 'chat' ? 'Messages' : activeTab === 'bugs' ? 'QA Center' : activeTab === 'testing' ? 'Testing Desk' : activeTab === 'feedback' ? 'Feedback Desk' : activeTab === 'settings' ? 'Account Settings' : 'Workspace'}</h1>
+            <h1 className="text-lg md:text-xl font-bold tracking-tight text-foreground">{activeTab === 'home' ? 'Overview' : activeTab === 'chat' ? 'Messages' : activeTab === 'tester_center' ? 'Tester Center' : activeTab === 'tasks' ? 'Task Management' : activeTab === 'settings' ? 'Account Settings' : 'Workspace'}</h1>
           </div>
           <div className="relative z-50 flex items-center gap-3">
             {/* Bell Notifications */}
@@ -953,7 +947,7 @@ export default function DeveloperDashboard() {
                               localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(updated));
                               setIsNotificationsOpen(false);
                               if (n.bugId) {
-                                setActiveTab('bugs');
+                                setActiveTab('tester_center'); setTesterSubTab('bugs');
                                 setBugSubTab('active');
                                 setExpandedBugId(n.bugId);
                               }
@@ -1140,7 +1134,7 @@ export default function DeveloperDashboard() {
                           {showWorkflowMetric ? (
                             <div className="space-y-2 mt-2 max-h-[120px] overflow-y-auto pr-1">
                               {activeTasksList.slice(0, 2).map((task, i) => (
-                                <div key={i} className="flex items-center gap-2.5 p-2 rounded bg-background/50 border border-border/40 hover:border-[#8c8279]/30 transition-colors cursor-pointer" onClick={() => { setActiveTab('active'); setExpandedTaskId(task.id); }}>
+                                <div key={i} className="flex items-center gap-2.5 p-2 rounded bg-background/50 border border-border/40 hover:border-[#8c8279]/30 transition-colors cursor-pointer" onClick={() => { setActiveTab('tasks'); setTaskSubTab('active'); setExpandedTaskId(task.id); }}>
                                   <Clock className="w-3.5 h-3.5 text-[#7a8da0] shrink-0"/>
                                   <div className="flex-1 min-w-0">
                                     <p className="text-xs font-bold text-foreground/90 truncate">{task.title}</p>
@@ -1290,14 +1284,26 @@ export default function DeveloperDashboard() {
             </div>
           )}
 
-          {['active', 'review', 'completed'].includes(activeTab) && (
+          {activeTab === 'tasks' && (
+            <div className="w-full space-y-6">
+              <div className="flex bg-[#3a3530]/50 border border-border/80 rounded-md p-1 gap-1 max-w-md mx-auto mb-8 mt-2">
+                {[
+                  { id: 'active', label: 'Active Tasks', icon: ListTodo },
+                  { id: 'review', label: 'Sent for Review', icon: Clock },
+                  { id: 'completed', label: 'Completed', icon: CheckCircle }
+                ].map(tab => (
+                  <button key={tab.id} onClick={() => setTaskSubTab(tab.id as any)} className={`flex-1 flex items-center justify-center gap-2 py-2 text-[10px] sm:text-xs font-bold uppercase tracking-wider rounded transition-all duration-300 ${taskSubTab === tab.id ? 'bg-card border border-border shadow-sm text-foreground' : 'text-muted-foreground opacity-60 hover:opacity-100'}`}>
+                    <tab.icon className="w-4 h-4"/> {tab.label}
+                  </button>
+                ))}
+              </div>
             <div className="max-w-4xl mx-auto space-y-10">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
                 <h2 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-3">
                   <span className="w-8 h-8 rounded-full bg-card flex items-center justify-center border border-border">
                     <ListTodo className="w-4 h-4 text-muted-foreground"/>
                   </span> 
-                  {activeTab === 'active' ? 'Active Tasks' : activeTab === 'review' ? 'In Review' : 'Completed Tasks'}
+                  {taskSubTab === 'active' ? 'Active Tasks' : taskSubTab === 'review' ? 'In Review' : 'Completed Tasks'}
                 </h2>
                 <div className="flex items-center gap-3 flex-wrap">
                   <div className="relative">
@@ -1448,9 +1454,11 @@ export default function DeveloperDashboard() {
                 </div>
               )}
             </div>
+            </div>
           )}
 
           {/* VISTA DE SETTINGS */}
+
           {activeTab === 'settings' && (
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.15 }} className="max-w-2xl mx-auto space-y-6">
               <div className="bg-card border border-border rounded-md p-8">
@@ -1642,7 +1650,20 @@ export default function DeveloperDashboard() {
             </div>
           )}
 
-          {activeTab === 'bugs' && (
+          {activeTab === 'tester_center' && (
+            <div className="w-full space-y-6">
+              <div className="flex bg-[#3a3530]/50 border border-border/80 rounded-md p-1 gap-1 max-w-lg mx-auto mb-8 mt-2">
+                {[
+                  { id: 'bugs', label: 'QA Center', icon: Bug },
+                  { id: 'testing', label: 'Testing Desk', icon: CheckCircle },
+                  { id: 'feedback', label: 'Feedback Desk', icon: Inbox }
+                ].map(tab => (
+                  <button key={tab.id} onClick={() => setTesterSubTab(tab.id as any)} className={`flex-1 flex items-center justify-center gap-2 py-2 text-[10px] sm:text-xs font-bold uppercase tracking-wider rounded transition-all duration-300 ${testerSubTab === tab.id ? 'bg-card border border-border shadow-sm text-foreground' : 'text-muted-foreground opacity-60 hover:opacity-100'}`}>
+                    <tab.icon className="w-4 h-4"/> {tab.label}
+                  </button>
+                ))}
+              </div>
+              {testerSubTab === 'bugs' && (
             <div className="max-w-[1600px] mx-auto space-y-6">
               {/* SUB-TABS SWITCH FOR QA CENTER */}
               <div className="flex bg-card/30 p-1 border border-border/80 rounded-md w-full sm:w-64">
@@ -2078,7 +2099,7 @@ export default function DeveloperDashboard() {
             </div>
           )}
 
-          {activeTab === 'testing' && (
+              {testerSubTab === 'testing' && (
             <div className="max-w-[1600px] mx-auto space-y-6 animate-in fade-in duration-200">
               <div>
                 <h2 className="text-xl font-medium text-foreground mb-1">Testing Desk</h2>
@@ -2320,7 +2341,7 @@ export default function DeveloperDashboard() {
             </div>
           )}
 
-          {activeTab === 'feedback' && (() => {
+              {testerSubTab === 'feedback' && (() => {
             const pendingFeedback = bugReports.filter(b => b.type === 'Feedback' && b.reporterId === currentUser.id);
             const filteredFeedback = pendingFeedback.filter(fb => {
               const matchSearch = !feedbackSearch || fb.title.toLowerCase().includes(feedbackSearch.toLowerCase()) || fb.description?.toLowerCase().includes(feedbackSearch.toLowerCase());
@@ -2434,6 +2455,8 @@ export default function DeveloperDashboard() {
               </div>
             );
           })()}
+            </div>
+          )}
             </motion.div>
           </AnimatePresence>
         </main>
