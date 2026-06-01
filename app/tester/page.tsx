@@ -1024,45 +1024,11 @@ export default function TesterDashboard() {
                                     </div>
                                   )}
 
-                                  {bug.status === 'On Testing' && bug.reporterId === currentUser.id && (
-                                    <div className="mt-6 p-4 rounded-md border border-[#7a8da0]/20 bg-[#7a8da0]/10 flex flex-col md:flex-row items-center justify-between gap-4">
-                                      <div>
-                                        <h4 className="text-sm font-bold text-[#7a8da0]">Ready for Testing</h4>
-                                        <p className="text-xs text-[#7a8da0]/80 mt-1">A developer has requested that you verify this fix.</p>
-                                      </div>
-                                      <div className="flex flex-col gap-3 w-full md:w-auto">
-                                        <div className="flex items-center gap-3">
-                                          <Button onClick={() => setReopenBugId(bug.id)} className="flex-1 md:flex-none bg-[#a05a50]/10 hover:bg-[#a05a50]/15 text-[#a05a50] border border-[#a05a50]/20">Not Fixed (Re-Open)</Button>
-                                          <Button onClick={async () => await updateBugReport(bug.id, { status: 'Fixed' })} className="flex-1 md:flex-none bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 text-foreground font-bold">Mark as Fixed</Button>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  )}
-
-                                  {(bug.status === 'Fixed' || bug.status === 'On Testing') && bug.reporterId === currentUser.id && (
-                                    <div className="mt-4">
-                                      {reopenBugId === bug.id ? (
-                                        <div className="bg-[#a05a50]/10 border border-[#a05a50]/20 p-4 rounded-md flex flex-col gap-3 mt-2">
-                                          <h4 className="text-xs font-bold text-[#a05a50]">Why are you re-opening this bug?</h4>
-                                          <textarea value={reopenComment} onChange={e=>setReopenComment(e.target.value)} placeholder="Explain what is still broken..." className="w-full h-20 bg-background border border-border rounded-md p-3 text-sm text-foreground focus:outline-none focus:border-[#a05a50]/50 resize-none" />
-                                          <div className="flex items-center justify-end gap-3">
-                                            <Button onClick={() => { setReopenBugId(null); setReopenComment(""); }} variant="ghost" className="text-muted-foreground hover:text-foreground hover:bg-[#3a3530] h-8 text-xs">Cancel</Button>
-                                            <Button onClick={async () => {
-                                              if (!reopenComment.trim()) return toast.warning("Please provide a reason.");
-                                              toast.loading("Re-opening bug...");
-                                              await updateBugReport(bug.id, { status: 'Reopened', description: bug.description + `\n\n[Reopened by Tester]: ${reopenComment}` });
-                                              setReopenBugId(null);
-                                              setReopenComment("");
-                                              toast.dismiss();
-                                              toast.success("Bug re-opened!");
-                                            }} className="bg-[#a05a50] hover:bg-[#a05a50]/90 text-foreground font-bold h-8 text-xs">Confirm Re-Open</Button>
-                                          </div>
-                                        </div>
-                                      ) : bug.status === 'Fixed' ? (
-                                        <div className="flex justify-end">
-                                          <Button onClick={() => setReopenBugId(bug.id)} variant="outline" className="border-[#a05a50]/20 text-[#a05a50] hover:bg-[#a05a50]/10 text-xs h-8">Wait, it's not fixed! (Re-Open)</Button>
-                                        </div>
-                                      ) : null}
+                                  {bug.reporterId === currentUser.id && (
+                                    <div className="pt-4 border-t border-border/50 mt-4 flex flex-wrap gap-2">
+                                      <Button onClick={() => updateBugReport(bug.id, { status: 'On Testing' })} variant="outline" className="flex-1 bg-card border-[#7a8da0]/20 text-[#7a8da0] hover:bg-[#7a8da0]/10 hover:text-[#7a8da0] text-xs h-9">Mark On Testing</Button>
+                                      <Button onClick={() => updateBugReport(bug.id, { status: 'Fixed' })} variant="outline" className="flex-1 bg-card border-[#7a9e7e]/20 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 hover:text-[#7a9e7e] text-xs h-9">Mark Fixed</Button>
+                                      <Button onClick={() => updateBugReport(bug.id, { status: 'Reopened' })} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80 text-xs h-9">Reopen</Button>
                                     </div>
                                   )}
 

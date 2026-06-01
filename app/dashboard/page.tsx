@@ -586,7 +586,7 @@ export default function DeveloperDashboard() {
                   { id: 'review', icon: Clock, label: 'Sent for Review' },
                   { id: 'completed', icon: CheckCircle, label: 'Completed' },
                   { id: 'bugs', icon: Bug, label: 'QA Center', badge: bugReports.filter(b => b.type !== 'Feedback' && (b.status === 'New' || b.status === 'Reopened')).length },
-                  { id: 'feedback', icon: Inbox, label: 'Feedback Desk', badge: bugReports.filter(b => b.type === 'Feedback' && b.status === 'New').length },
+                  { id: 'feedback', icon: Inbox, label: 'Feedback Desk', badge: bugReports.filter(b => b.type === 'Feedback' && b.status === 'New' && b.reporterId === currentUser.id).length },
                   { id: 'chat', icon: MessageCircle, label: 'Team Chat' },
                 ].map(item => {
                   const hasPings = item.id === 'active' && myTasks.some(t => ['Todo', 'In Progress'].includes(t.status) && t.progressMessage);
@@ -636,7 +636,7 @@ export default function DeveloperDashboard() {
             { id: 'review', icon: Clock, label: 'Sent for Review' },
             { id: 'completed', icon: CheckCircle, label: 'Completed' },
             { id: 'bugs', icon: Bug, label: 'QA Center', badge: bugReports.filter(b => b.type !== 'Feedback' && (b.status === 'New' || b.status === 'Reopened')).length },
-            { id: 'feedback', icon: Inbox, label: 'Feedback Desk', badge: bugReports.filter(b => b.type === 'Feedback' && b.status === 'New').length },
+            { id: 'feedback', icon: Inbox, label: 'Feedback Desk', badge: bugReports.filter(b => b.type === 'Feedback' && b.status === 'New' && b.reporterId === currentUser.id).length },
             { id: 'chat', icon: MessageCircle, label: 'Team Chat' },
           ].map(item => {
             const hasPings = item.id === 'active' && myTasks.some(t => ['Todo', 'In Progress'].includes(t.status) && t.progressMessage);
@@ -1489,6 +1489,12 @@ export default function DeveloperDashboard() {
                                     </p>
                                   </div>
                                 )}
+
+                                <div className="pt-4 border-t border-border/50 mt-4 flex flex-wrap gap-2">
+                                  <Button onClick={() => updateBugReport(bug.id, { status: 'On Testing' })} variant="outline" className="flex-1 bg-card border-[#7a8da0]/20 text-[#7a8da0] hover:bg-[#7a8da0]/10 hover:text-[#7a8da0] text-xs h-9">Mark On Testing</Button>
+                                  <Button onClick={() => updateBugReport(bug.id, { status: 'Fixed' })} variant="outline" className="flex-1 bg-card border-[#7a9e7e]/20 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 hover:text-[#7a9e7e] text-xs h-9">Mark Fixed</Button>
+                                  <Button onClick={() => updateBugReport(bug.id, { status: 'Reopened' })} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80 text-xs h-9">Reopen</Button>
+                                </div>
                               </div>
                             </motion.div>
                           )}
@@ -1502,7 +1508,7 @@ export default function DeveloperDashboard() {
           )}
 
           {activeTab === 'feedback' && (() => {
-            const pendingFeedback = bugReports.filter(b => b.type === 'Feedback');
+            const pendingFeedback = bugReports.filter(b => b.type === 'Feedback' && b.reporterId === currentUser.id);
             const filteredFeedback = pendingFeedback.filter(fb => {
               const matchSearch = !feedbackSearch || fb.title.toLowerCase().includes(feedbackSearch.toLowerCase()) || fb.description?.toLowerCase().includes(feedbackSearch.toLowerCase());
               const matchStatus = feedbackFilter === 'All' || (feedbackFilter === 'Pending' && fb.status === 'New') || (feedbackFilter === 'Accepted' && fb.status === 'On Testing') || (feedbackFilter === 'Rejected' && fb.status === 'Fixed');
