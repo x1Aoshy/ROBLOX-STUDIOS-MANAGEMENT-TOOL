@@ -152,8 +152,30 @@ export default function AdminPanel() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (payload: any) => {
         if (payload.eventType === 'INSERT') {
           setMessages(prev => prev.some(m => m.id === payload.new.id) ? prev : [...prev, payload.new]);
-          if (payload.new.senderId !== user.id && payload.new.receiverId === user.id && activeChat !== payload.new.senderId) {
+          
+          const isMyDM = payload.new.senderId !== user.id && payload.new.receiverId === user.id;
+          
+          if (isMyDM && activeChat !== payload.new.senderId) {
             setUnreadMessages(prev => ({ ...prev, [payload.new.senderId]: true }));
+            
+            // DND status check for custom notifications
+            const savedDnd = localStorage.getItem('myStatus') || 'online';
+            if (savedDnd !== 'dnd') {
+              toast.custom((t) => (
+                <div 
+                  onClick={() => { switchChat(payload.new.senderId); toast.dismiss(t); }} 
+                  className="bg-[#24211e] border border-[#8c8279]/30 text-foreground p-4 rounded-md shadow-lg flex items-center gap-3 cursor-pointer hover:border-[#8c8279]/60 transition-all select-none animate-in fade-in slide-in-from-bottom-5"
+                >
+                  <div className="w-8 h-8 rounded-full bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-xs font-bold shrink-0">
+                    {getInitials(payload.new.senderName)}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-bold text-foreground truncate">{payload.new.senderName} ({payload.new.senderRole})</p>
+                    <p className="text-xs text-muted-foreground truncate mt-0.5">{payload.new.text || "📷 Image"}</p>
+                  </div>
+                </div>
+              ), { duration: 5000 });
+            }
           }
           if ((payload.new.receiverId === 'global' || !payload.new.receiverId) && activeChat !== 'global' && payload.new.senderId !== user.id) {
             setUnreadMessages(prev => ({ ...prev, 'global': true }));
@@ -193,6 +215,21 @@ export default function AdminPanel() {
           setBugReports(prev => prev.some(b => b.id === payload.new.id) ? prev : [payload.new, ...prev]);
         } else if (payload.eventType === 'UPDATE') {
           setBugReports(prev => prev.map(b => b.id === payload.new.id ? payload.new : b));
+        }
+      }).subscribe();
+
+    const userChannel = supabase.channel('realtime_admin_users')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, (payload: any) => {
+        if (payload.eventType === 'INSERT') {
+          setUsers(prev => prev.some(u => u.id === payload.new.id) ? prev : [...prev, payload.new]);
+        } else if (payload.eventType === 'UPDATE') {
+          setUsers(prev => prev.map(u => u.id === payload.new.id ? payload.new : u));
+          if (payload.new.id === user.id) {
+            setCurrentUser(payload.new);
+            localStorage.setItem('currentUser', JSON.stringify(payload.new));
+          }
+        } else if (payload.eventType === 'DELETE') {
+          setUsers(prev => prev.filter(u => u.id !== payload.old.id));
         }
       }).subscribe();
 
@@ -241,6 +278,7 @@ export default function AdminPanel() {
       supabase.removeChannel(typingChannel); 
       supabase.removeChannel(taskChannel); 
       supabase.removeChannel(bugChannel); 
+      supabase.removeChannel(userChannel);
       if (sChannel) supabase.removeChannel(sChannel);
     };
   }, [router, activeChat]);
@@ -387,6 +425,29 @@ export default function AdminPanel() {
       }
     };
     input.click();
+  };
+
+  const handlePaste = async (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.indexOf("image") !== -1) {
+        e.preventDefault();
+        const file = items[i].getAsFile();
+        if (file) {
+          const reader = new FileReader();
+          reader.onloadstart = () => toast.loading("Uploading pasted image...");
+          reader.onloadend = async () => {
+            const base64Url = reader.result as string;
+            await handleSendMessage(null as any, base64Url);
+            toast.dismiss();
+            toast.success("Pasted image sent!");
+          };
+          reader.readAsDataURL(file);
+        }
+        break;
+      }
+    }
   };
 
   const switchChat = (id: string) => {
@@ -792,6 +853,15 @@ export default function AdminPanel() {
         </header>
 
         <main className="p-4 sm:p-6 md:p-10 max-w-[1600px] mx-auto w-full min-w-0">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              transition={{ duration: 0.22, ease: "easeInOut" }}
+              className="w-full"
+            >
 
           {activeTab === 'home' && (
             <div className="max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
@@ -1177,7 +1247,7 @@ export default function AdminPanel() {
                     <ImagePlus className="w-5 h-5"/>
                   </Button>
                  <form onSubmit={handleSendMessage} className="flex gap-3 flex-1">
-                   <Input value={newMessageText} onChange={handleTyping} placeholder={activeChat==='global' ? "Announce to the team..." : "Direct message..."} className="flex-1 bg-card border-border text-foreground rounded-md focus-visible:ring-1 focus-visible:ring-[#8c8279]/30 h-12" />
+                   <Input value={newMessageText} onChange={handleTyping} onPaste={handlePaste} placeholder={activeChat==='global' ? "Announce to the team..." : "Direct message..."} className="flex-1 bg-card border-border text-foreground rounded-md focus-visible:ring-1 focus-visible:ring-[#8c8279]/30 h-12" />
                    <Button type="submit" disabled={!newMessageText.trim()} className="bg-foreground text-background hover:bg-foreground/90 h-12 w-12 rounded-md flex items-center justify-center p-0"><Send className="w-5 h-5 ml-1" /></Button>
                  </form>
                </div>
@@ -2214,10 +2284,10 @@ export default function AdminPanel() {
                   </div>
                 )}
               </div>
-
             </div>
           )}
-
+            </motion.div>
+          </AnimatePresence>
         </main>
       </div>
     </motion.div>

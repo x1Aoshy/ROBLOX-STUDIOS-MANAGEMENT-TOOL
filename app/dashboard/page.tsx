@@ -9,10 +9,10 @@ import { Input } from "@/components/ui/input";
 import { 
   ListTodo, Clock, CheckCircle, Send, LogOut, 
   Video, FileText, Download, UploadCloud, MessageSquare, 
-  ChevronDown, ChevronUp, Search, Play, Bell, AlertTriangle, User, Settings, MessageCircle, Hash, ImagePlus, Camera, Trash2, Smile, Bug, Lightbulb, Home, Activity,
+  ChevronDown, ChevronUp, Search, Play, Bell, AlertTriangle, User, Settings, MessageCircle, Hash, ImagePlus, Camera, Trash2, Smile, Bug, Lightbulb, Home, Activity, Inbox, ThumbsUp, ThumbsDown, MessageSquareDashed,
   Menu, ArrowLeft
 } from 'lucide-react';
-import {  fetchTasks, updateTaskDB, fetchMessages, sendMessageDB, fetchUsers, updateUserDB, deleteMessageDB, uploadFileToStorage, fetchBugReports, updateBugReport } from "@/lib/db";
+import {  fetchTasks, updateTaskDB, fetchMessages, sendMessageDB, fetchUsers, updateUserDB, deleteMessageDB, uploadFileToStorage, fetchBugReports, updateBugReport, deleteBugReport } from "@/lib/db";
 import { supabase } from "@/lib/supabase";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -58,6 +58,12 @@ export default function DeveloperDashboard() {
   
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [userStatuses, setUserStatuses] = useState<{[key:string]: string}>({});
+
+  // FEEDBACK DESK STATES
+  const [feedbackSearch, setFeedbackSearch] = useState("");
+  const [feedbackFilter, setFeedbackFilter] = useState("Pending");
+  const [rejectFeedbackId, setRejectFeedbackId] = useState<number | null>(null);
+  const [rejectFeedbackReason, setRejectFeedbackReason] = useState("");
   const [myStatus, setMyStatus] = useState<'online' | 'dnd' | 'snooze'>('online');
   const statusChannelRef = useRef<any>(null);
 
@@ -118,8 +124,30 @@ export default function DeveloperDashboard() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (payload: any) => {
         if (payload.eventType === 'INSERT') {
           setMessages(prev => prev.some(m => m.id === payload.new.id) ? prev : [...prev, payload.new]);
-          if (payload.new.senderId !== user.id && payload.new.receiverId === user.id && activeChat !== payload.new.senderId) {
+          
+          const isMyDM = payload.new.senderId !== user.id && payload.new.receiverId === user.id;
+          
+          if (isMyDM && activeChat !== payload.new.senderId) {
             setUnreadMessages(prev => ({ ...prev, [payload.new.senderId]: true }));
+            
+            // DND status check for custom notifications
+            const savedDnd = localStorage.getItem('myStatus') || 'online';
+            if (savedDnd !== 'dnd') {
+              toast.custom((t) => (
+                <div 
+                  onClick={() => { switchChat(payload.new.senderId); toast.dismiss(t); }} 
+                  className="bg-[#24211e] border border-[#8c8279]/30 text-foreground p-4 rounded-md shadow-lg flex items-center gap-3 cursor-pointer hover:border-[#8c8279]/60 transition-all select-none animate-in fade-in slide-in-from-bottom-5"
+                >
+                  <div className="w-8 h-8 rounded-full bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-xs font-bold shrink-0">
+                    {getInitials(payload.new.senderName)}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-bold text-foreground truncate">{payload.new.senderName} ({payload.new.senderRole})</p>
+                    <p className="text-xs text-muted-foreground truncate mt-0.5">{payload.new.text || "📷 Image"}</p>
+                  </div>
+                </div>
+              ), { duration: 5000 });
+            }
           }
           if ((payload.new.receiverId === 'global' || !payload.new.receiverId) && activeChat !== 'global' && payload.new.senderId !== user.id) {
             setUnreadMessages(prev => ({ ...prev, 'global': true }));
@@ -162,6 +190,21 @@ export default function DeveloperDashboard() {
           setBugReports(prev => prev.some(b => b.id === payload.new.id) ? prev : [payload.new, ...prev]);
         } else if (payload.eventType === 'UPDATE') {
           setBugReports(prev => prev.map(b => b.id === payload.new.id ? payload.new : b));
+        }
+      }).subscribe();
+
+    const userChannel = supabase.channel('realtime_dev_users')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, (payload: any) => {
+        if (payload.eventType === 'INSERT') {
+          setUsers(prev => prev.some(u => u.id === payload.new.id) ? prev : [...prev, payload.new]);
+        } else if (payload.eventType === 'UPDATE') {
+          setUsers(prev => prev.map(u => u.id === payload.new.id ? payload.new : u));
+          if (payload.new.id === user.id) {
+            setCurrentUser(payload.new);
+            localStorage.setItem('currentUser', JSON.stringify(payload.new));
+          }
+        } else if (payload.eventType === 'DELETE') {
+          setUsers(prev => prev.filter(u => u.id !== payload.old.id));
         }
       }).subscribe();
 
@@ -210,6 +253,7 @@ export default function DeveloperDashboard() {
       supabase.removeChannel(typingChannel); 
       supabase.removeChannel(taskChannel); 
       supabase.removeChannel(bugChannel); 
+      supabase.removeChannel(userChannel);
       if (sChannel) supabase.removeChannel(sChannel);
     };
   }, [router, activeChat]);
@@ -276,6 +320,29 @@ export default function DeveloperDashboard() {
       }
     };
     input.click();
+  };
+
+  const handlePaste = async (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.indexOf("image") !== -1) {
+        e.preventDefault();
+        const file = items[i].getAsFile();
+        if (file) {
+          const reader = new FileReader();
+          reader.onloadstart = () => toast.loading("Uploading pasted image...");
+          reader.onloadend = async () => {
+            const base64Url = reader.result as string;
+            await handleSendMessage(null as any, base64Url);
+            toast.dismiss();
+            toast.success("Pasted image sent!");
+          };
+          reader.readAsDataURL(file);
+        }
+        break;
+      }
+    }
   };
 
   const handleUploadProgress = (taskId: number, currentDevFiles: any[]) => {
@@ -448,7 +515,8 @@ export default function DeveloperDashboard() {
                   { id: 'active', icon: ListTodo, label: 'Active Tasks' },
                   { id: 'review', icon: Clock, label: 'Sent for Review' },
                   { id: 'completed', icon: CheckCircle, label: 'Completed' },
-                  ...(currentUser?.role === 'Scripter' || currentUser?.role === 'Admin' ? [{ id: 'bugs', icon: Bug, label: 'QA Center', badge: bugReports.filter(b => b.status === 'New' || b.status === 'Reopened').length }] : []),
+                  { id: 'bugs', icon: Bug, label: 'QA Center', badge: bugReports.filter(b => b.type !== 'Feedback' && (b.status === 'New' || b.status === 'Reopened')).length },
+                  { id: 'feedback', icon: Inbox, label: 'Feedback Desk', badge: bugReports.filter(b => b.type === 'Feedback' && b.status === 'New').length },
                   { id: 'chat', icon: MessageCircle, label: 'Team Chat' },
                 ].map(item => {
                   const hasPings = item.id === 'active' && myTasks.some(t => ['Todo', 'In Progress'].includes(t.status) && t.progressMessage);
@@ -497,7 +565,8 @@ export default function DeveloperDashboard() {
             { id: 'active', icon: ListTodo, label: 'Active Tasks' },
             { id: 'review', icon: Clock, label: 'Sent for Review' },
             { id: 'completed', icon: CheckCircle, label: 'Completed' },
-            ...(currentUser?.role === 'Scripter' || currentUser?.role === 'Admin' ? [{ id: 'bugs', icon: Bug, label: 'QA Center', badge: bugReports.filter(b => b.status === 'New' || b.status === 'Reopened').length }] : []),
+            { id: 'bugs', icon: Bug, label: 'QA Center', badge: bugReports.filter(b => b.type !== 'Feedback' && (b.status === 'New' || b.status === 'Reopened')).length },
+            { id: 'feedback', icon: Inbox, label: 'Feedback Desk', badge: bugReports.filter(b => b.type === 'Feedback' && b.status === 'New').length },
             { id: 'chat', icon: MessageCircle, label: 'Team Chat' },
           ].map(item => {
             const hasPings = item.id === 'active' && myTasks.some(t => ['Todo', 'In Progress'].includes(t.status) && t.progressMessage);
@@ -531,7 +600,7 @@ export default function DeveloperDashboard() {
             <button onClick={() => setIsMobileMenuOpen(true)} className="md:hidden p-2 -ml-2 text-muted-foreground hover:text-foreground">
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="text-lg md:text-xl font-bold tracking-tight text-foreground">{activeTab === 'home' ? 'Overview' : activeTab === 'chat' ? 'Messages' : activeTab === 'settings' ? 'Account Settings' : 'Workspace'}</h1>
+            <h1 className="text-lg md:text-xl font-bold tracking-tight text-foreground">{activeTab === 'home' ? 'Overview' : activeTab === 'chat' ? 'Messages' : activeTab === 'bugs' ? 'QA Center' : activeTab === 'feedback' ? 'Feedback Desk' : activeTab === 'settings' ? 'Account Settings' : 'Workspace'}</h1>
           </div>
           <div className="relative z-50">
             <button onClick={() => setIsProfileOpen(!isProfileOpen)} className="w-9 h-9 rounded-full bg-[#3a3530] hover:bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-xs font-semibold text-foreground/90 focus:outline-none overflow-hidden">
@@ -585,6 +654,15 @@ export default function DeveloperDashboard() {
         </header>
 
         <main className="p-4 sm:p-6 md:p-10 max-w-[1600px] mx-auto w-full min-w-0">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              transition={{ duration: 0.22, ease: "easeInOut" }}
+              className="w-full"
+            >
           
           {activeTab === 'home' && (
             <div className="max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
@@ -1145,7 +1223,7 @@ export default function DeveloperDashboard() {
                   </Button>
                   <Button type="button" onClick={handleSendImage} variant="ghost" className="h-12 w-12 rounded-md text-muted-foreground hover:text-foreground hover:bg-card p-0 transition-colors"><ImagePlus className="w-5 h-5"/></Button>
                   <form onSubmit={handleSendMessage} className="flex gap-3 flex-1">
-                    <Input value={newMessage} onChange={handleTyping} placeholder={activeChat==='global' ? "Message everyone..." : "Send a direct message..."} className="flex-1 bg-card border-border text-foreground rounded-md focus-visible:ring-1 focus-visible:ring-[#8c8279]/30 h-12" />
+                    <Input value={newMessage} onChange={handleTyping} onPaste={handlePaste} placeholder={activeChat==='global' ? "Message everyone..." : "Send a direct message..."} className="flex-1 bg-card border-border text-foreground rounded-md focus-visible:ring-1 focus-visible:ring-[#8c8279]/30 h-12" />
                     <Button type="submit" disabled={!newMessage.trim()} className="bg-foreground text-background hover:bg-foreground/90 h-12 w-12 rounded-md flex items-center justify-center p-0"><Send className="w-5 h-5 ml-1" /></Button>
                   </form>
                 </div>
@@ -1181,6 +1259,7 @@ export default function DeveloperDashboard() {
                 </div>
 
                 {bugReports.filter(bug => {
+                  if (bug.type === 'Feedback') return false;
                   if (filterSeverityBugs !== 'All' && bug.severity !== filterSeverityBugs) return false;
                   if (searchQueryBugs && !bug.title.toLowerCase().includes(searchQueryBugs.toLowerCase())) return false;
                   if (filterStatusBugs === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
@@ -1194,6 +1273,7 @@ export default function DeveloperDashboard() {
                 ) : (
                   <div className="space-y-4">
                     {bugReports.filter(bug => {
+                      if (bug.type === 'Feedback') return false;
                       if (filterSeverityBugs !== 'All' && bug.severity !== filterSeverityBugs) return false;
                       if (searchQueryBugs && !bug.title.toLowerCase().includes(searchQueryBugs.toLowerCase())) return false;
                       if (filterStatusBugs === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
@@ -1313,8 +1393,157 @@ export default function DeveloperDashboard() {
             </div>
           )}
 
+          {activeTab === 'feedback' && (() => {
+            const pendingFeedback = bugReports.filter(b => b.type === 'Feedback');
+            const filteredFeedback = pendingFeedback.filter(fb => {
+              const matchSearch = !feedbackSearch || fb.title.toLowerCase().includes(feedbackSearch.toLowerCase()) || fb.description?.toLowerCase().includes(feedbackSearch.toLowerCase());
+              const matchStatus = feedbackFilter === 'All' || (feedbackFilter === 'Pending' && fb.status === 'New') || (feedbackFilter === 'Accepted' && fb.status === 'On Testing') || (feedbackFilter === 'Rejected' && fb.status === 'Fixed');
+              return matchSearch && matchStatus;
+            });
+            return (
+              <div className="max-w-[1600px] mx-auto space-y-8">
+                {/* Header */}
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                  <div>
+                    <h2 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-3">
+                      <span className="w-8 h-8 rounded-full bg-card flex items-center justify-center border border-border">
+                        <Inbox className="w-4 h-4 text-[#7a8da0]"/>
+                      </span>
+                      Feedback Desk
+                      {pendingFeedback.filter(b => b.status === 'New').length > 0 && (
+                        <span className="ml-1 px-2 py-0.5 rounded-full bg-[#7a8da0]/20 text-[#7a8da0] text-[11px] font-bold border border-[#7a8da0]/30">
+                          {pendingFeedback.filter(b => b.status === 'New').length} new
+                        </span>
+                      )}
+                    </h2>
+                    <p className="text-xs text-muted-foreground mt-2">Review suggestions and feature ideas submitted by testers. Accept to share team-wide or reject with a reason.</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="flex bg-card/50 p-1 border border-border rounded-md">
+                      {['Pending', 'Accepted', 'Rejected', 'All'].map(f => (
+                        <button key={f} onClick={() => setFeedbackFilter(f)} className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${feedbackFilter === f ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>{f}</button>
+                      ))}
+                    </div>
+                    <div className="relative">
+                      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                      <Input value={feedbackSearch} onChange={e => setFeedbackSearch(e.target.value)} placeholder="Search feedback..." className="pl-9 bg-card/50 border-border text-sm h-10 w-48 focus-visible:ring-1 focus-visible:ring-[#8c8279]/30" />
+                    </div>
+                  </div>
+                </div>
 
+                {filteredFeedback.length === 0 ? (
+                  <div className="text-center py-20 text-muted-foreground/60 border border-dashed border-border rounded-md bg-card/20 flex flex-col items-center gap-3">
+                    <MessageSquareDashed className="w-10 h-10 opacity-30" />
+                    <p className="text-sm">{feedbackFilter === 'Pending' ? 'No pending feedback. Testers haven\'t submitted any yet.' : 'No feedback matches your current filter.'}</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {filteredFeedback.map(fb => {
+                      const reporterName = users.find(u => u.id === fb.reporterId)?.username || 'Unknown';
+                      const isPending = fb.status === 'New';
+                      const isAccepted = fb.status === 'On Testing';
+                      return (
+                        <div key={fb.id} className="bg-card/50 border border-border rounded-md p-5 space-y-4 hover:border-[#7a8da0]/40 transition-colors">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-start gap-3">
+                              <div className="w-9 h-9 rounded-full bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-xs font-bold text-foreground/80 shrink-0">
+                                {getInitials(reporterName)}
+                              </div>
+                              <div>
+                                <p className="font-semibold text-sm text-foreground">{fb.title}</p>
+                                <p className="text-[11px] text-muted-foreground mt-0.5">by <span className="text-foreground/70 font-medium">{reporterName}</span> · {fb.createdAt ? new Date(fb.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</p>
+                              </div>
+                            </div>
+                            <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full border shrink-0 ${isPending ? 'text-[#b8956a] bg-[#b8956a]/10 border-[#b8956a]/20' : isAccepted ? 'text-[#7a9e7e] bg-[#7a9e7e]/10 border-[#7a9e7e]/20' : 'text-muted-foreground bg-card border-border'}`}>
+                              {isPending ? 'Pending Review' : isAccepted ? 'Accepted' : 'Rejected'}
+                            </span>
+                          </div>
 
+                          <p className="text-sm text-muted-foreground leading-relaxed pl-12">{fb.description}</p>
+
+                          {fb.adminComment && !isPending && (
+                            <div className={`ml-12 border rounded-md p-3 text-xs ${isAccepted ? 'bg-[#7a9e7e]/10 border-[#7a9e7e]/20 text-[#7a9e7e]' : 'bg-[#a05a50]/10 border-[#a05a50]/20 text-[#a05a50]'}`}>
+                              <span className="font-bold">{isAccepted ? '✅ note:' : '❌ Rejection reason:'}</span> {fb.adminComment}
+                            </div>
+                          )}
+
+                          {isPending && (
+                            rejectFeedbackId === fb.id ? (
+                              <div className="ml-12 bg-[#a05a50]/10 border border-[#a05a50]/20 p-4 rounded-md space-y-3">
+                                <h4 className="text-xs font-bold text-[#a05a50]">Rejection Reason</h4>
+                                <p className="text-[10px] text-[#a05a50]/80">This will delete the feedback and send a private message to the tester explaining why.</p>
+                                <textarea
+                                  value={rejectFeedbackReason}
+                                  onChange={e => setRejectFeedbackReason(e.target.value)}
+                                  placeholder="e.g. Out of scope for this sprint, already planned, duplicate idea..."
+                                  className="w-full h-20 bg-background border border-border rounded-md p-3 text-sm text-foreground focus:outline-none focus:border-[#a05a50]/50 resize-none"
+                                />
+                                <div className="flex items-center justify-end gap-2">
+                                  <Button onClick={() => { setRejectFeedbackId(null); setRejectFeedbackReason(''); }} variant="ghost" className="text-muted-foreground hover:text-foreground hover:bg-[#3a3530] h-8 text-xs">Cancel</Button>
+                                  <Button onClick={async () => {
+                                    if (!rejectFeedbackReason.trim()) return toast.warning('Please provide a rejection reason.');
+                                    toast.loading('Rejecting feedback...');
+                                    await deleteBugReport(fb.id);
+                                    setBugReports(prev => prev.filter(b => b.id !== fb.id));
+                                    const msgObj = {
+                                      senderId: currentUser.id,
+                                      senderName: currentUser.username,
+                                      senderRole: currentUser.role,
+                                      text: `📋 Feedback Review: Your suggestion "${fb.title}" was reviewed and not accepted at this time. Reason: ${rejectFeedbackReason}`,
+                                      receiverId: fb.reporterId,
+                                      imageUrl: null
+                                    };
+                                    await sendMessageDB(msgObj);
+                                    setRejectFeedbackId(null);
+                                    setRejectFeedbackReason('');
+                                    toast.dismiss();
+                                    toast.error('Feedback rejected and tester notified.');
+                                  }} className="bg-[#a05a50] hover:bg-[#a05a50]/90 text-foreground font-bold h-8 text-xs">Reject & Notify</Button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-end gap-2 pl-12">
+                                <Button
+                                  onClick={() => setRejectFeedbackId(fb.id)}
+                                  variant="ghost"
+                                  className="text-muted-foreground hover:text-[#a05a50] hover:bg-[#a05a50]/10 text-xs h-8"
+                                >
+                                  <ThumbsDown className="w-3.5 h-3.5 mr-1.5" /> Reject
+                                </Button>
+                                <Button
+                                  onClick={async () => {
+                                    toast.loading('Accepting feedback...');
+                                    await updateBugReport(fb.id, { status: 'On Testing', adminComment: `Accepted by ${currentUser.username}`, adminId: currentUser.id });
+                                    setBugReports(prev => prev.map(b => b.id === fb.id ? { ...b, status: 'On Testing', adminComment: `Accepted by ${currentUser.username}`, adminId: currentUser.id } : b));
+                                    const msgObj = {
+                                      senderId: currentUser.id,
+                                      senderName: currentUser.username,
+                                      senderRole: currentUser.role,
+                                      text: `✅ Feedback Accepted: Your suggestion "${fb.title}" has been accepted and will be shared with the development team!`,
+                                      receiverId: fb.reporterId,
+                                      imageUrl: null
+                                    };
+                                    await sendMessageDB(msgObj);
+                                    toast.dismiss();
+                                    toast.success('Feedback accepted and tester notified!');
+                                  }}
+                                  className="bg-[#7a9e7e]/20 hover:bg-[#7a9e7e]/30 text-[#7a9e7e] border border-[#7a9e7e]/30 hover:border-[#7a9e7e]/50 font-bold text-xs h-8"
+                                >
+                                  <ThumbsUp className="w-3.5 h-3.5 mr-1.5" /> Accept
+                                </Button>
+                              </div>
+                            )
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+            </motion.div>
+          </AnimatePresence>
         </main>
       </div>
     </motion.div>
