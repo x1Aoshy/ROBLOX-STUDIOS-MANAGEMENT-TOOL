@@ -1807,6 +1807,44 @@ export default function AdminPanel() {
                               <Select 
                                 value={bug.status} 
                                 onValueChange={async (val) => {
+                                  if (val === 'Not a Bug' && currentUser && currentUser.username && currentUser.username.toLowerCase() === 'gekkoph') {
+                                    const reason = prompt("Enter the reason for marking this report as 'Not a Bug' (this will permanently delete all files and records of this bug, and notify the tester):");
+                                    if (reason === null) return; // cancel
+                                    
+                                    toast.loading("Permanently deleting report files and records...");
+                                    
+                                    // 1. Delete associated files in storage
+                                    if (bug.files && bug.files.length > 0) {
+                                      const fileUrls = bug.files.filter((f: any) => f.url).map((f: any) => f.url);
+                                      if (fileUrls.length > 0) {
+                                        try {
+                                          await deleteFilesFromStorage(fileUrls);
+                                        } catch (e) {
+                                          console.error("Error deleting bug attachments:", e);
+                                        }
+                                      }
+                                    }
+                                    
+                                    // 2. Delete database record
+                                    await deleteBugReport(bug.id);
+                                    setBugReports(prev => prev.filter(b => b.id !== bug.id));
+                                    
+                                    // 3. Send system notification DM to the tester
+                                    const msgObj = {
+                                      senderId: currentUser.id,
+                                      senderName: currentUser.username,
+                                      senderRole: currentUser.role,
+                                      text: `System Alert: Your bug report "${bug.title}" was marked "Not a Bug" by gekkoph and has been permanently removed. Reason: ${reason || 'No specific reason provided.'}`,
+                                      receiverId: bug.reporterId,
+                                      imageUrl: null
+                                    };
+                                    await sendMessageDB(msgObj);
+                                    
+                                    toast.dismiss();
+                                    toast.success("Bug report deleted and tester notified successfully.");
+                                    return;
+                                  }
+
                                   const logText = `${currentUser.username} changed status to ${val}`;
                                   const updatedComments = appendComment(bug.adminComment, logText, 'System', 'Log');
                                   await updateBugReport(bug.id, { 

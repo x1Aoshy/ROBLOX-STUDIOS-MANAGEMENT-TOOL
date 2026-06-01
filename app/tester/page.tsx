@@ -9,10 +9,10 @@ import { Input } from "@/components/ui/input";
 import { 
   LogOut, Video, FileText, Download, MessageSquare, 
   ChevronDown, ChevronUp, AlertTriangle, User, Settings, Hash, Trash2, Bug, Lightbulb, CheckCircle2, Play, Plus, Camera, Smile, ListTodo, Send, Search, Home, Activity, CheckCircle,
-  Menu, ArrowLeft, Inbox, MessageSquareDashed, Bell
+  Menu, ArrowLeft, Inbox, MessageSquareDashed, Bell, ThumbsUp, ThumbsDown
 } from 'lucide-react';
 import { fetchMessages, sendMessageDB, fetchUsers, updateUserDB, deleteMessageDB, fetchBugReports, createBugReport, updateBugReport, deleteBugReport, uploadFileToStorage } from "@/lib/db";
-import { parseComments, appendComment } from "@/lib/comments";
+import { parseComments, appendComment, getBugReactions, saveBugReaction } from "@/lib/comments";
 import { supabase } from "@/lib/supabase";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -1435,6 +1435,104 @@ export default function TesterDashboard() {
                                         const showTesterActions = bug.status === 'On Testing';
                                         
                                         if (!showReopen && !showTesterActions) return null;
+                                        
+                                        const skippedDirectly = showReopen && !parseComments(bug.adminComment).some((c: any) => c.role === 'Log' && c.text.toLowerCase().includes('status to on testing'));
+                                        
+                                        if (skippedDirectly) {
+                                          const reactions = getBugReactions(bug.adminComment);
+                                          const userVotedYes = reactions.yes.includes(currentUser.username);
+                                          const userVotedDeny = reactions.deny.includes(currentUser.username);
+                                          
+                                          return (
+                                            <div className="mt-4 pt-4 border-t border-border/50 space-y-3">
+                                              <h4 className="text-[10px] font-bold uppercase text-[#b8956a] tracking-wide">Verification Reactions (Direct Admin Fix)</h4>
+                                              <p className="text-xs text-muted-foreground leading-relaxed">Admin marked this fixed directly. Testers, please confirm if it works or deny to reopen. 3 negative verification votes will automatically return it to Dev.</p>
+                                              
+                                              <div className="flex gap-3">
+                                                <Button 
+                                                  variant="outline" 
+                                                  onClick={async () => {
+                                                    const updated = saveBugReaction(bug.adminComment, currentUser.username, 'yes');
+                                                    await updateBugReport(bug.id, { adminComment: updated });
+                                                    setBugReports(prev => prev.map(b => b.id === bug.id ? { ...b, adminComment: updated } : b));
+                                                    toast.success("Reaction updated!");
+                                                  }}
+                                                  className={`flex-1 flex items-center justify-center gap-2 h-9 text-xs font-semibold ${
+                                                    userVotedYes 
+                                                      ? 'bg-[#7a9e7e]/20 text-[#7a9e7e] border-[#7a9e7e]/40' 
+                                                      : 'bg-card border-border hover:bg-[#3a3530] text-foreground'
+                                                  }`}
+                                                >
+                                                  <ThumbsUp className="w-4 h-4" />
+                                                  Confirm Fix ({reactions.yes.length})
+                                                </Button>
+                                                
+                                                <Button 
+                                                  variant="outline" 
+                                                  onClick={async () => {
+                                                    const currentDenyCount = reactions.deny.length;
+                                                    const isReopening = !userVotedDeny && (currentDenyCount + 1 >= 3);
+                                                    
+                                                    let promptText = "Please provide your feedback / reason for denying this fix:";
+                                                    if (isReopening) {
+                                                      promptText = "WARNING: Your vote will be the 3rd negative verification vote! This will automatically REOPEN this bug. Please explain the issue in detail:";
+                                                    }
+                                                    
+                                                    const feedback = prompt(promptText);
+                                                    if (feedback === null) return; // cancel
+                                                    
+                                                    let updated = saveBugReaction(bug.adminComment, currentUser.username, 'deny');
+                                                    if (feedback.trim()) {
+                                                      updated = appendComment(updated, `Verification Denied Feedback: ${feedback}`, currentUser.username, currentUser.role);
+                                                    }
+                                                    
+                                                    if (isReopening) {
+                                                      updated = appendComment(updated, `Bug automatically reopened due to 3 negative verification votes.`, 'System', 'Log');
+                                                      await updateBugReport(bug.id, { 
+                                                        status: 'Reopened', 
+                                                        adminComment: updated,
+                                                        adminId: currentUser.id
+                                                      });
+                                                      setBugReports(prev => prev.map(b => b.id === bug.id ? { 
+                                                        ...b, 
+                                                        status: 'Reopened', 
+                                                        adminComment: updated,
+                                                        adminId: currentUser.id
+                                                      } : b));
+                                                      
+                                                      // Notify the developer who marked it fixed (bug.adminId)
+                                                      if (bug.adminId) {
+                                                        const msgObj = {
+                                                          senderId: currentUser.id,
+                                                          senderName: currentUser.username,
+                                                          senderRole: currentUser.role,
+                                                          text: `System Alert: Bug report "${bug.title}" has been automatically Reopened due to 3 negative verification votes. Feedback from ${currentUser.username}: ${feedback}`,
+                                                          receiverId: bug.adminId,
+                                                          imageUrl: null
+                                                        };
+                                                        await sendMessageDB(msgObj);
+                                                      }
+                                                      
+                                                      toast.error("Bug reopened and developers notified!");
+                                                    } else {
+                                                      await updateBugReport(bug.id, { adminComment: updated });
+                                                      setBugReports(prev => prev.map(b => b.id === bug.id ? { ...b, adminComment: updated } : b));
+                                                      toast.success("Reaction updated!");
+                                                    }
+                                                  }}
+                                                  className={`flex-1 flex items-center justify-center gap-2 h-9 text-xs font-semibold ${
+                                                    userVotedDeny 
+                                                      ? 'bg-[#a05a50]/20 text-[#a05a50] border-[#a05a50]/40' 
+                                                      : 'bg-card border-border hover:bg-[#3a3530] text-foreground'
+                                                  }`}
+                                                >
+                                                  <ThumbsDown className="w-4 h-4" />
+                                                  Deny Fix ({reactions.deny.length})
+                                                </Button>
+                                              </div>
+                                            </div>
+                                          );
+                                        }
                                         
                                         return (
                                           <>
