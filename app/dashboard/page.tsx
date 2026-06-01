@@ -40,6 +40,7 @@ export default function DeveloperDashboard() {
   const [bugReports, setBugReports] = useState<any[]>([]);
   const [expandedBugId, setExpandedBugId] = useState<number | null>(null);
   const [bugComment, setBugComment] = useState("");
+  const [bugSubTab, setBugSubTab] = useState<'active' | 'report'>('active');
   const [expandedTaskId, setExpandedTaskId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterPriority, setFilterPriority] = useState("All");
@@ -202,10 +203,22 @@ export default function DeveloperDashboard() {
 
     const bugChannel = supabase.channel('realtime_bugs_dev')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'bug_reports' }, (payload: any) => {
+        const mapBug = (b: any) => {
+          if (!b) return b;
+          return {
+            ...b,
+            reporterId: b.reporterId !== undefined ? b.reporterId : b.reporterid,
+            adminComment: b.adminComment !== undefined ? b.adminComment : b.admincomment,
+            adminId: b.adminId !== undefined ? b.adminId : b.adminid,
+            createdAt: b.createdAt !== undefined ? b.createdAt : b.createdat
+          };
+        };
         if (payload.eventType === 'INSERT') {
-          setBugReports(prev => prev.some(b => b.id === payload.new.id) ? prev : [payload.new, ...prev]);
+          const mapped = mapBug(payload.new);
+          setBugReports(prev => prev.some(b => b.id === mapped.id) ? prev : [mapped, ...prev]);
         } else if (payload.eventType === 'UPDATE') {
-          setBugReports(prev => prev.map(b => b.id === payload.new.id ? payload.new : b));
+          const mapped = mapBug(payload.new);
+          setBugReports(prev => prev.map(b => b.id === mapped.id ? mapped : b));
         }
       }).subscribe();
 
@@ -375,7 +388,6 @@ export default function DeveloperDashboard() {
         if (file.size > 100 * 1024 * 1024) return toast.error("Maximum file size is 100MB.");
         toast.loading(`Uploading ${type}...`);
         try {
-          const { uploadFileToStorage } = await import('@/lib/db');
           const url = await uploadFileToStorage(file, `bugs/${currentUser.id}`);
           toast.dismiss();
           if (url) {
@@ -415,6 +427,32 @@ export default function DeveloperDashboard() {
     }
   };
 
+  const handleUpdateBugStatus = async (bugId: number, status: string) => {
+    const commentToSend = bugComment;
+    toast.loading(`Updating bug status to ${status}...`);
+    try {
+      await updateBugReport(bugId, {
+        status,
+        adminComment: commentToSend || null,
+        adminId: currentUser.id
+      });
+      // Optimistic update
+      setBugReports(prev => prev.map(b => b.id === bugId ? {
+        ...b,
+        status,
+        adminComment: commentToSend || b.adminComment,
+        adminId: currentUser.id
+      } : b));
+      setBugComment("");
+      toast.dismiss();
+      toast.success(`Bug status updated to ${status}.`);
+    } catch (err) {
+      toast.dismiss();
+      toast.error("Failed to update bug status.");
+      console.error(err);
+    }
+  };
+
   const handleUploadProgress = (taskId: number, currentDevFiles: any[]) => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -424,7 +462,6 @@ export default function DeveloperDashboard() {
         if (file.size > 300 * 1024 * 1024) return toast.error("File is too large! Maximum size is 300MB.");
         toast.loading("Uploading file to Supabase...");
         try {
-          const { uploadFileToStorage } = await import('@/lib/db');
           const url = await uploadFileToStorage(file, `progress/${taskId}`);
           toast.dismiss();
           if (url) {
@@ -494,7 +531,6 @@ export default function DeveloperDashboard() {
         if (file.size > 20 * 1024 * 1024) return toast.error("File is too large! Maximum size is 20MB.");
         const toastId = toast.loading("Uploading new avatar...");
         try {
-          const { uploadFileToStorage } = await import('@/lib/db');
           const url = await uploadFileToStorage(file, `avatars/${currentUser.id}`);
           if (url) {
             await updateUserDB(currentUser.id, { avatarUrl: url });
@@ -1302,206 +1338,252 @@ export default function DeveloperDashboard() {
           )}
 
           {activeTab === 'bugs' && (
-            <div className="max-w-[1600px] mx-auto space-y-10">
-              {/* SUBMIT REPORT FORM */}
-              <div className="bg-card border border-border rounded-md p-6">
-                <div className="mb-6 border-b border-border pb-4 flex justify-between items-center">
-                  <div>
-                    <h3 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-2">
-                      <Plus className="w-4 h-4 text-[#a05a50]" />
-                      Submit Bug Report
-                    </h3>
-                    <p className="text-xs text-muted-foreground mt-1">Discovered a new bug? Report it here so the team can track and resolve it.</p>
+            <div className="max-w-[1600px] mx-auto space-y-6">
+              {/* SUB-TABS SWITCH FOR QA CENTER */}
+              <div className="flex bg-card/30 p-1 border border-border/80 rounded-md w-full sm:w-64">
+                <button
+                  type="button"
+                  onClick={() => setBugSubTab('active')}
+                  className={`flex-1 py-2 rounded-md text-xs font-bold transition-all ${
+                    bugSubTab === 'active' 
+                      ? 'bg-[#3a3530] text-foreground border border-border/20 shadow-sm' 
+                      : 'text-muted-foreground hover:text-foreground/80'
+                  }`}
+                >
+                  Active Bugs
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBugSubTab('report')}
+                  className={`flex-1 py-2 rounded-md text-xs font-bold transition-all ${
+                    bugSubTab === 'report' 
+                      ? 'bg-[#a05a50] text-foreground border border-border/20 shadow-sm' 
+                      : 'text-muted-foreground hover:text-foreground/80'
+                  }`}
+                >
+                  Submit Report
+                </button>
+              </div>
+
+              {bugSubTab === 'report' && (
+                <div className="bg-card border border-border rounded-md p-6 animate-in fade-in-50 duration-200">
+                  <div className="mb-6 border-b border-border pb-4 flex justify-between items-center">
+                    <div>
+                      <h3 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-2">
+                        <Plus className="w-4 h-4 text-[#a05a50]" />
+                        Submit Bug Report
+                      </h3>
+                      <p className="text-xs text-muted-foreground mt-1">Discovered a new bug? Report it here so the team can track and resolve it.</p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div className="space-y-2 col-span-1 md:col-span-1">
+                        <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Bug Title</label>
+                        <Input value={newReport.title} onChange={e => setNewReport({...newReport, title: e.target.value, type: 'Bug'})} placeholder="E.g. Camera breaks during cutscene" className="bg-background border-border text-xs h-10" />
+                      </div>
+                      <div className="space-y-2">
+                        <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Severity</label>
+                        <select value={newReport.severity} onChange={e => setNewReport({...newReport, severity: e.target.value, type: 'Bug'})} className="w-full h-10 bg-background border border-border rounded-md px-3 text-xs text-foreground outline-none">
+                          <option value="Minor">Minor</option>
+                          <option value="Moderate">Moderate</option>
+                          <option value="Major">Major</option>
+                          <option value="Critical">Critical</option>
+                        </select>
+                      </div>
+                      <div className="space-y-2">
+                        <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Platform</label>
+                        <select value={newReport.platform} onChange={e => setNewReport({...newReport, platform: e.target.value, type: 'Bug'})} className="w-full h-10 bg-background border border-border rounded-md px-3 text-xs text-foreground outline-none">
+                          <option value="Desktop">Desktop</option>
+                          <option value="Mobile">Mobile</option>
+                          <option value="Console">Console</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Reproduction Steps & Details</label>
+                      <textarea value={newReport.description} onChange={e => setNewReport({...newReport, description: e.target.value, type: 'Bug'})} placeholder="Detailed steps on how to reproduce the bug..." className="w-full h-24 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none resize-none" />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+                      <div className="flex items-center gap-3">
+                        <Button onClick={() => handleAttachReportFile('video')} variant="outline" className="border-border bg-background hover:bg-[#3a3530] h-9 text-xs rounded-md">
+                          <Video className="w-3.5 h-3.5 mr-2 text-muted-foreground" /> Attach Media
+                        </Button>
+                        {newReport.files.length > 0 && (
+                          <div className="flex gap-2">
+                            {newReport.files.map((f, i) => (
+                              <span key={i} className="text-[10px] bg-background border border-border text-foreground/80 px-2.5 py-1 rounded-md flex items-center gap-1.5" title={f.name}>
+                                {f.name.length > 15 ? f.name.substring(0, 12) + "..." : f.name}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <Button onClick={() => { handleSubmitReport('Bug'); setBugSubTab('active'); }} className="bg-[#a05a50] text-foreground hover:bg-[#a05a50]/90 h-9 font-bold text-xs px-5 rounded-md">
+                        File Bug Report
+                      </Button>
+                    </div>
                   </div>
                 </div>
+              )}
 
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="space-y-2 col-span-1 md:col-span-1">
-                      <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Bug Title</label>
-                      <Input value={newReport.title} onChange={e => setNewReport({...newReport, title: e.target.value, type: 'Bug'})} placeholder="E.g. Camera breaks during cutscene" className="bg-background border-border text-xs h-10" />
-                    </div>
-                    <div className="space-y-2">
-                      <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Severity</label>
-                      <select value={newReport.severity} onChange={e => setNewReport({...newReport, severity: e.target.value, type: 'Bug'})} className="w-full h-10 bg-background border border-border rounded-md px-3 text-xs text-foreground outline-none">
+              {bugSubTab === 'active' && (
+                <div className="space-y-6 animate-in fade-in-50 duration-200">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <h2 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-3">
+                      <span className="w-8 h-8 rounded-full bg-card flex items-center justify-center border border-border"><ListTodo className="w-4 h-4 text-muted-foreground"/></span> 
+                      Active Bug Reports
+                    </h2>
+                    <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+                      <div className="flex flex-wrap bg-card/50 p-1 border border-border rounded-md w-full sm:w-auto">
+                        {['All', 'Open', 'On Testing', 'Fixed'].map(stat => (
+                          <button key={stat} onClick={() => setFilterStatusBugs(stat)} className={`flex-1 sm:flex-initial px-4 py-1.5 rounded-md text-sm font-bold transition-all ${filterStatusBugs === stat ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>{stat}</button>
+                        ))}
+                      </div>
+                      <div className="relative flex-1 sm:flex-initial w-full sm:w-auto">
+                        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                        <Input value={searchQueryBugs} onChange={e=>setSearchQueryBugs(e.target.value)} placeholder="Search reports..." className="pl-9 bg-card/50 border-border text-sm h-10 w-full sm:w-48 focus-visible:ring-1 focus-visible:ring-[#8c8279]/30" />
+                      </div>
+                      <select value={filterSeverityBugs} onChange={e=>setFilterSeverityBugs(e.target.value)} className="bg-card/50 border border-border rounded-md text-sm h-10 px-3 text-foreground/80 focus:outline-none w-full sm:w-auto">
+                        <option value="All">All Severities</option>
                         <option value="Minor">Minor</option>
                         <option value="Moderate">Moderate</option>
                         <option value="Major">Major</option>
                         <option value="Critical">Critical</option>
                       </select>
                     </div>
-                    <div className="space-y-2">
-                      <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Platform</label>
-                      <select value={newReport.platform} onChange={e => setNewReport({...newReport, platform: e.target.value, type: 'Bug'})} className="w-full h-10 bg-background border border-border rounded-md px-3 text-xs text-foreground outline-none">
-                        <option value="Desktop">Desktop</option>
-                        <option value="Mobile">Mobile</option>
-                        <option value="Console">Console</option>
-                      </select>
-                    </div>
                   </div>
 
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Reproduction Steps & Details</label>
-                    <textarea value={newReport.description} onChange={e => setNewReport({...newReport, description: e.target.value, type: 'Bug'})} placeholder="Detailed steps on how to reproduce the bug..." className="w-full h-24 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none resize-none" />
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
-                    <div className="flex items-center gap-3">
-                      <Button onClick={() => handleAttachReportFile('video')} variant="outline" className="border-border bg-background hover:bg-[#3a3530] h-9 text-xs rounded-md">
-                        <Video className="w-3.5 h-3.5 mr-2 text-muted-foreground" /> Attach Media
-                      </Button>
-                      {newReport.files.length > 0 && (
-                        <div className="flex gap-2">
-                          {newReport.files.map((f, i) => (
-                            <span key={i} className="text-[10px] bg-background border border-border text-foreground/80 px-2.5 py-1 rounded-md flex items-center gap-1.5" title={f.name}>
-                              {f.name.length > 15 ? f.name.substring(0, 12) + "..." : f.name}
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                  {bugReports.filter(bug => {
+                    if (bug.type === 'Feedback') return false;
+                    if (filterSeverityBugs !== 'All' && bug.severity !== filterSeverityBugs) return false;
+                    if (searchQueryBugs && !bug.title.toLowerCase().includes(searchQueryBugs.toLowerCase())) return false;
+                    if (filterStatusBugs === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
+                    if (filterStatusBugs === 'On Testing' && bug.status !== 'On Testing') return false;
+                    if (filterStatusBugs === 'Fixed' && bug.status !== 'Fixed') return false;
+                    return true;
+                  }).length === 0 ? (
+                    <div className="text-center py-16 text-muted-foreground/70 border border-dashed border-border rounded-md bg-card/20">
+                      No bug reports found.
                     </div>
-                    <Button onClick={() => handleSubmitReport('Bug')} className="bg-[#a05a50] text-foreground hover:bg-[#a05a50]/90 h-9 font-bold text-xs px-5 rounded-md">
-                      File Bug Report
-                    </Button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="h-px bg-border/40 my-6" />
-
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-                  <h2 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-3">
-                    <span className="w-8 h-8 rounded-full bg-card flex items-center justify-center border border-border"><ListTodo className="w-4 h-4 text-muted-foreground"/></span> 
-                    Active Bug Reports & Feedback
-                  </h2>
-                  <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
-                    <div className="flex flex-wrap bg-card/50 p-1 border border-border rounded-md w-full sm:w-auto">
-                      {['All', 'Open', 'On Testing', 'Fixed'].map(stat => (
-                        <button key={stat} onClick={() => setFilterStatusBugs(stat)} className={`flex-1 sm:flex-initial px-4 py-1.5 rounded-md text-sm font-bold transition-all ${filterStatusBugs === stat ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>{stat}</button>
-                      ))}
-                    </div>
-                    <div className="relative flex-1 sm:flex-initial w-full sm:w-auto">
-                      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                      <Input value={searchQueryBugs} onChange={e=>setSearchQueryBugs(e.target.value)} placeholder="Search reports..." className="pl-9 bg-card/50 border-border text-sm h-10 w-full sm:w-48 focus-visible:ring-1 focus-visible:ring-[#8c8279]/30" />
-                    </div>
-                    <select value={filterSeverityBugs} onChange={e=>setFilterSeverityBugs(e.target.value)} className="bg-card/50 border border-border rounded-md text-sm h-10 px-3 text-foreground/80 focus:outline-none w-full sm:w-auto">
-                      <option value="All">All Severities</option>
-                      <option value="Minor">Minor</option>
-                      <option value="Moderate">Moderate</option>
-                      <option value="Major">Major</option>
-                      <option value="Critical">Critical</option>
-                    </select>
-                  </div>
-                </div>
-
-                {bugReports.filter(bug => {
-                  if (bug.type === 'Feedback') return false;
-                  if (filterSeverityBugs !== 'All' && bug.severity !== filterSeverityBugs) return false;
-                  if (searchQueryBugs && !bug.title.toLowerCase().includes(searchQueryBugs.toLowerCase())) return false;
-                  if (filterStatusBugs === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
-                  if (filterStatusBugs === 'On Testing' && bug.status !== 'On Testing') return false;
-                  if (filterStatusBugs === 'Fixed' && bug.status !== 'Fixed') return false;
-                  return true;
-                }).length === 0 ? (
-                 <div className="text-center py-16 text-muted-foreground/70 border border-dashed border-border rounded-md bg-card/20">
-                   No bug reports found.
-                 </div>
-                ) : (
-                  <div className="space-y-4">
-                    {bugReports.filter(bug => {
-                      if (bug.type === 'Feedback') return false;
-                      if (filterSeverityBugs !== 'All' && bug.severity !== filterSeverityBugs) return false;
-                      if (searchQueryBugs && !bug.title.toLowerCase().includes(searchQueryBugs.toLowerCase())) return false;
-                      if (filterStatusBugs === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
-                      if (filterStatusBugs === 'On Testing' && bug.status !== 'On Testing') return false;
-                      if (filterStatusBugs === 'Fixed' && bug.status !== 'Fixed') return false;
-                      return true;
-                    }).sort((a, b) => {
-                      const sevMap: any = { Critical: 4, Major: 3, Moderate: 2, Minor: 1 };
-                      const aSev = sevMap[a.severity] || 0;
-                      const bSev = sevMap[b.severity] || 0;
-                      if (aSev !== bSev) return bSev - aSev;
-                      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-                    }).map(bug => {
-                    const isExpanded = expandedBugId === bug.id;
-                    const reporterName = users.find(u => u.id === bug.reporterId)?.username || 'Unknown Tester';
-                    return (
-                      <div key={bug.id} className={`rounded-md border transition-all duration-300 overflow-hidden ${isExpanded ? 'bg-card border-[#8c8279]/30' : 'bg-card/50 border-border/50 hover:bg-card/80 hover:border-[#8c8279]/30'}`}>
-                        <div onClick={() => setExpandedBugId(isExpanded ? null : bug.id)} className="p-5 flex flex-col md:flex-row md:items-center justify-between cursor-pointer select-none gap-4">
-                          <div className="flex items-center gap-4">
-                            <div className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${bug.type === 'Bug' ? 'bg-[#a05a50]/10 text-[#a05a50]' : 'bg-[#7a8da0]/10 text-[#7a8da0]'}`}>
-                              {bug.type === 'Bug' ? <Bug className="w-5 h-5"/> : <Lightbulb className="w-5 h-5"/>}
-                            </div>
-                            <div>
-                              <h3 className="font-bold text-foreground hover:text-foreground transition-colors">{bug.title}</h3>
-                              <p className="text-xs text-muted-foreground mt-1">Reported by: <span className="font-bold text-[#a05a50]">{reporterName}</span> • {new Date(bug.createdAt).toLocaleDateString()}</p>
-                            </div>
-                          </div>
-                          <div className="flex flex-col md:flex-row items-start md:items-center justify-between md:justify-end gap-3 md:gap-6 w-full md:w-auto pl-14 md:pl-0 mt-2 md:mt-0">
-                            <div className="flex gap-2">
-                              {bug.severity && <span className="text-[10px] px-2 py-1 rounded-md font-bold uppercase tracking-wide bg-[#a05a50]/10 text-[#a05a50] border border-[#a05a50]/20">{bug.severity}</span>}
-                              {bug.platform && <span className="text-[10px] px-2 py-1 rounded-md font-bold uppercase tracking-wide bg-[#7a8da0]/10 text-[#7a8da0] border border-[#7a8da0]/20">{bug.platform}</span>}
-                            </div>
-                            <div className="flex items-center gap-6">
-                              <span className={`text-[10px] px-3 py-1.5 rounded-full font-bold uppercase tracking-wide border ${
-                                bug.status === 'Fixed' ? 'text-[#7a9e7e] bg-[#7a9e7e]/10 border-[#7a9e7e]/20' :
-                                bug.status === 'In Progress' ? 'text-[#7a8da0] bg-[#7a8da0]/10 border-[#7a8da0]/20' :
-                                bug.status === 'Reopened' ? 'text-[#a05a50] bg-[#a05a50]/10 border-[#a05a50]/20' :
-                                bug.status === 'Not a Bug' ? 'text-muted-foreground bg-card/50 border-border' :
-                                'text-[#b8956a] bg-[#b8956a]/10 border-[#b8956a]/20'
-                              }`}>
-                                {bug.status}
-                              </span>
-                              {isExpanded ? <ChevronUp className="w-5 h-5 text-muted-foreground hidden md:block" /> : <ChevronDown className="w-5 h-5 text-muted-foreground transition-colors hidden md:block" />}
-                            </div>
-                          </div>
-                        </div>
-
-                        <AnimatePresence>
-                          {isExpanded && (
-                            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.15 }} className="border-t border-border bg-background/50">
-                              <div className="p-6 space-y-6 md:pl-[4.5rem]">
-                                
-                                <div>
-                                  <h4 className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-2">Description</h4>
-                                  <p className="text-sm text-foreground/80 leading-relaxed whitespace-pre-wrap">{bug.description}</p>
+                  ) : (
+                    <div className="space-y-4">
+                      {bugReports.filter(bug => {
+                        if (bug.type === 'Feedback') return false;
+                        if (filterSeverityBugs !== 'All' && bug.severity !== filterSeverityBugs) return false;
+                        if (searchQueryBugs && !bug.title.toLowerCase().includes(searchQueryBugs.toLowerCase())) return false;
+                        if (filterStatusBugs === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
+                        if (filterStatusBugs === 'On Testing' && bug.status !== 'On Testing') return false;
+                        if (filterStatusBugs === 'Fixed' && bug.status !== 'Fixed') return false;
+                        return true;
+                      }).sort((a, b) => {
+                        const sevMap: any = { Critical: 4, Major: 3, Moderate: 2, Minor: 1 };
+                        const aSev = sevMap[a.severity] || 0;
+                        const bSev = sevMap[b.severity] || 0;
+                        if (aSev !== bSev) return bSev - aSev;
+                        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+                      }).map(bug => {
+                        const isExpanded = expandedBugId === bug.id;
+                        const reporterName = users.find(u => u.id === bug.reporterId)?.username || 'Unknown Tester';
+                        return (
+                          <div key={bug.id} className={`rounded-md border transition-all duration-300 overflow-hidden ${isExpanded ? 'bg-card border-[#8c8279]/30' : 'bg-card/50 border-border/50 hover:bg-card/80 hover:border-[#8c8279]/30'}`}>
+                            <div onClick={() => setExpandedBugId(isExpanded ? null : bug.id)} className="p-5 flex flex-col md:flex-row md:items-center justify-between cursor-pointer select-none gap-4">
+                              <div className="flex items-center gap-4">
+                                <div className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${bug.type === 'Bug' ? 'bg-[#a05a50]/10 text-[#a05a50]' : 'bg-[#7a8da0]/10 text-[#7a8da0]'}`}>
+                                  {bug.type === 'Bug' ? <Bug className="w-5 h-5"/> : <Lightbulb className="w-5 h-5"/>}
                                 </div>
-
-                                {bug.files && bug.files.length > 0 && (
-                                  <div>
-                                    <h4 className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-3">Attachments</h4>
-                                    <div className="flex flex-wrap gap-3">
-                                      {bug.files.map((f:any, i:number) => (
-                                        <div key={i} onClick={() => f.url && window.open(f.url, '_blank')} className="flex items-center gap-3 bg-card border border-border p-2.5 rounded-md cursor-pointer hover:border-[#8c8279]/30 transition-colors">
-                                          {f.type === 'video' ? <Video className="w-4 h-4 text-muted-foreground" /> : <FileText className="w-4 h-4 text-muted-foreground" />} 
-                                          <span className="text-xs font-medium text-foreground/80">{f.name}</span>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  </div>
-                                )}
-
-                                {bug.adminComment && (
-                                  <div className="pt-4 border-t border-border/50 mt-4">
-                                    <h4 className="text-[10px] font-bold uppercase text-[#b8956a] tracking-wide mb-2">Admin Feedback</h4>
-                                    <p className="text-xs text-[#b8956a] bg-[#b8956a]/10 p-3 rounded-md italic">
-                                      "{bug.adminComment}"
-                                    </p>
-                                  </div>
-                                )}
-
-                                <div className="pt-4 border-t border-border/50 mt-4 flex flex-wrap gap-2">
-                                  <Button onClick={() => updateBugReport(bug.id, { status: 'On Testing' })} variant="outline" className="flex-1 bg-card border-[#7a8da0]/20 text-[#7a8da0] hover:bg-[#7a8da0]/10 hover:text-[#7a8da0] text-xs h-9">Mark On Testing</Button>
-                                  <Button onClick={() => updateBugReport(bug.id, { status: 'Fixed' })} variant="outline" className="flex-1 bg-card border-[#7a9e7e]/20 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 hover:text-[#7a9e7e] text-xs h-9">Mark Fixed</Button>
-                                  <Button onClick={() => updateBugReport(bug.id, { status: 'Reopened' })} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80 text-xs h-9">Reopen</Button>
+                                <div>
+                                  <h3 className="font-bold text-foreground hover:text-foreground transition-colors">{bug.title}</h3>
+                                  <p className="text-xs text-muted-foreground mt-1">Reported by: <span className="font-bold text-[#a05a50]">{reporterName}</span> • {new Date(bug.createdAt).toLocaleDateString()}</p>
                                 </div>
                               </div>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      </div>
-                    );
-                  })}
+                              <div className="flex flex-col md:flex-row items-start md:items-center justify-between md:justify-end gap-3 md:gap-6 w-full md:w-auto pl-14 md:pl-0 mt-2 md:mt-0">
+                                <div className="flex gap-2">
+                                  {bug.severity && <span className="text-[10px] px-2 py-1 rounded-md font-bold uppercase tracking-wide bg-[#a05a50]/10 text-[#a05a50] border border-[#a05a50]/20">{bug.severity}</span>}
+                                  {bug.platform && <span className="text-[10px] px-2 py-1 rounded-md font-bold uppercase tracking-wide bg-[#7a8da0]/10 text-[#7a8da0] border border-[#7a8da0]/20">{bug.platform}</span>}
+                                </div>
+                                <div className="flex items-center gap-6">
+                                  <span className={`text-[10px] px-3 py-1.5 rounded-full font-bold uppercase tracking-wide border ${
+                                    bug.status === 'Fixed' ? 'text-[#7a9e7e] bg-[#7a9e7e]/10 border-[#7a9e7e]/20' :
+                                    bug.status === 'In Progress' ? 'text-[#7a8da0] bg-[#7a8da0]/10 border-[#7a8da0]/20' :
+                                    bug.status === 'Reopened' ? 'text-[#a05a50] bg-[#a05a50]/10 border-[#a05a50]/20' :
+                                    bug.status === 'Not a Bug' ? 'text-muted-foreground bg-card/50 border-border' :
+                                    'text-[#b8956a] bg-[#b8956a]/10 border-[#b8956a]/20'
+                                  }`}>
+                                    {bug.status}
+                                  </span>
+                                  {isExpanded ? <ChevronUp className="w-5 h-5 text-muted-foreground hidden md:block" /> : <ChevronDown className="w-5 h-5 text-muted-foreground transition-colors hidden md:block" />}
+                                </div>
+                              </div>
+                            </div>
+
+                            <AnimatePresence>
+                              {isExpanded && (
+                                <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.15 }} className="border-t border-border bg-background/50">
+                                  <div className="p-6 space-y-6 md:pl-[4.5rem]">
+                                    
+                                    <div>
+                                      <h4 className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-2">Description</h4>
+                                      <p className="text-sm text-foreground/80 leading-relaxed whitespace-pre-wrap">{bug.description}</p>
+                                    </div>
+
+                                    {bug.files && bug.files.length > 0 && (
+                                      <div>
+                                        <h4 className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-3">Attachments</h4>
+                                        <div className="flex flex-wrap gap-3">
+                                          {bug.files.map((f:any, i:number) => (
+                                            <div key={i} onClick={() => f.url && window.open(f.url, '_blank')} className="flex items-center gap-3 bg-card border border-border p-2.5 rounded-md cursor-pointer hover:border-[#8c8279]/30 transition-colors">
+                                              {f.type === 'video' ? <Video className="w-4 h-4 text-muted-foreground" /> : <FileText className="w-4 h-4 text-muted-foreground" />} 
+                                              <span className="text-xs font-medium text-foreground/80">{f.name}</span>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    )}
+
+                                    {bug.adminComment && (
+                                      <div className="bg-[#b8956a]/10 border border-[#b8956a]/20 rounded-md p-4 mt-4 relative overflow-hidden flex flex-col gap-3">
+                                        <div className="absolute left-0 top-0 bottom-0 w-1 bg-[#b8956a]"></div>
+                                        <div className="flex items-center gap-2">
+                                          <div className="w-6 h-6 rounded-full bg-[#b8956a]/15 flex items-center justify-center border border-[#b8956a]/20 overflow-hidden shrink-0">
+                                            {users.find(u => u.id === (bug.adminId || bug.adminid))?.avatarUrl ? <img src={users.find(u => u.id === (bug.adminId || bug.adminid))!.avatarUrl} className="w-full h-full object-cover"/> : <User className="w-3 h-3 text-[#b8956a]" />}
+                                          </div>
+                                          <div>
+                                            <h4 className="text-[10px] font-bold uppercase text-[#b8956a] tracking-wide leading-none">Status Change Feedback</h4>
+                                            <span className="text-[10px] text-[#b8956a]/70 font-medium">From: {users.find(u => u.id === (bug.adminId || bug.adminid))?.username || 'Team Member'}</span>
+                                          </div>
+                                        </div>
+                                        <p className="text-sm text-[#b8956a]/80 leading-relaxed italic ml-8">"{bug.adminComment}"</p>
+                                      </div>
+                                    )}
+
+                                    <div className="space-y-2 mt-4 pt-4 border-t border-border/50">
+                                      <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Comment / Reason (Why are you changing this status?)</label>
+                                      <textarea
+                                        value={bugComment}
+                                        onChange={e => setBugComment(e.target.value)}
+                                        placeholder="Type your explanation here before clicking a status transition..."
+                                        className="w-full h-20 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[#8c8279]/30 resize-none placeholder:text-muted-foreground/50"
+                                      />
+                                    </div>
+
+                                    <div className="pt-4 flex flex-wrap gap-2">
+                                      <Button onClick={() => handleUpdateBugStatus(bug.id, 'On Testing')} variant="outline" className="flex-1 bg-card border-[#7a8da0]/20 text-[#7a8da0] hover:bg-[#7a8da0]/10 hover:text-[#7a8da0] text-xs h-9">Mark On Testing</Button>
+                                      <Button onClick={() => handleUpdateBugStatus(bug.id, 'Fixed')} variant="outline" className="flex-1 bg-card border-[#7a9e7e]/20 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 hover:text-[#7a9e7e] text-xs h-9">Mark Fixed</Button>
+                                      <Button onClick={() => handleUpdateBugStatus(bug.id, 'Reopened')} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80 text-xs h-9">Reopen</Button>
+                                    </div>
+                                  </div>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

@@ -11,7 +11,7 @@ import {
   Users, CheckCircle, XCircle, AlertCircle, ListTodo, ClipboardCheck, LogOut, Plus, Video, FileText, Download, MessageSquare, History, Archive, ChevronDown, ChevronUp, Search, Filter, Bell, User, Settings, Award, MessageCircle, Edit2, Trash2, Send, Hash, ImagePlus, Camera, Smile, Bug, Lightbulb, Home, Activity, Gamepad2, ShieldAlert, Inbox, ThumbsUp, ThumbsDown, MessageSquareDashed,
   Menu, ArrowLeft
 } from 'lucide-react';
-import { fetchUsers, fetchTasks, updateTaskDB, createTaskDB, createUserDB, deleteUserDB, updateUserDB, fetchMessages, sendMessageDB, deleteMessageDB, fetchBugReports, updateBugReport, deleteBugReport } from "@/lib/db";
+import { fetchUsers, fetchTasks, updateTaskDB, createTaskDB, createUserDB, deleteUserDB, updateUserDB, fetchMessages, sendMessageDB, deleteMessageDB, fetchBugReports, updateBugReport, deleteBugReport, uploadFileToStorage, deleteFilesFromStorage } from "@/lib/db";
 import { supabase } from "@/lib/supabase";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -226,10 +226,22 @@ export default function AdminPanel() {
 
     const bugChannel = supabase.channel('realtime_bugs_admin')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'bug_reports' }, (payload: any) => {
+        const mapBug = (b: any) => {
+          if (!b) return b;
+          return {
+            ...b,
+            reporterId: b.reporterId !== undefined ? b.reporterId : b.reporterid,
+            adminComment: b.adminComment !== undefined ? b.adminComment : b.admincomment,
+            adminId: b.adminId !== undefined ? b.adminId : b.adminid,
+            createdAt: b.createdAt !== undefined ? b.createdAt : b.createdat
+          };
+        };
         if (payload.eventType === 'INSERT') {
-          setBugReports(prev => prev.some(b => b.id === payload.new.id) ? prev : [payload.new, ...prev]);
+          const mapped = mapBug(payload.new);
+          setBugReports(prev => prev.some(b => b.id === mapped.id) ? prev : [mapped, ...prev]);
         } else if (payload.eventType === 'UPDATE') {
-          setBugReports(prev => prev.map(b => b.id === payload.new.id ? payload.new : b));
+          const mapped = mapBug(payload.new);
+          setBugReports(prev => prev.map(b => b.id === mapped.id ? mapped : b));
         }
       }).subscribe();
 
@@ -494,7 +506,6 @@ export default function AdminPanel() {
       const videoFiles = task.devFiles.filter((f: any) => f.type === 'video' && f.url).map((f: any) => f.url);
       if (videoFiles.length > 0) {
         try {
-          const { deleteFilesFromStorage } = await import('@/lib/db');
           await deleteFilesFromStorage(videoFiles);
           const newDevFiles = task.devFiles.map((f: any) => f.type === 'video' ? { ...f, url: null, name: f.name + ' (Deleted to save space)' } : f);
           updateSingleTask(taskId, { devFiles: newDevFiles });
@@ -531,7 +542,6 @@ export default function AdminPanel() {
         if (file.size > 300 * 1024 * 1024) return toast.error("File is too large! Maximum size is 300MB.");
         toast.loading(`Uploading ${type}...`);
         try {
-          const { uploadFileToStorage } = await import('@/lib/db');
           const url = await uploadFileToStorage(file, `admin_refs`);
           toast.dismiss();
           if (url) {
@@ -667,7 +677,6 @@ export default function AdminPanel() {
         if (file.size > 20 * 1024 * 1024) return toast.error("File is too large! Maximum size is 20MB.");
         const toastId = toast.loading("Uploading new avatar...");
         try {
-          const { uploadFileToStorage } = await import('@/lib/db');
           const url = await uploadFileToStorage(file, `avatars/${currentUser.id}`);
           if (url) {
             await updateUserDB(currentUser.id, { avatarUrl: url });

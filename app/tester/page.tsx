@@ -11,7 +11,7 @@ import {
   ChevronDown, ChevronUp, AlertTriangle, User, Settings, Hash, Trash2, Bug, Lightbulb, CheckCircle2, Play, Plus, Camera, Smile, ListTodo, Send, Search, Home, Activity, CheckCircle,
   Menu, ArrowLeft
 } from 'lucide-react';
-import { fetchMessages, sendMessageDB, fetchUsers, updateUserDB, deleteMessageDB, fetchBugReports, createBugReport, updateBugReport, deleteBugReport } from "@/lib/db";
+import { fetchMessages, sendMessageDB, fetchUsers, updateUserDB, deleteMessageDB, fetchBugReports, createBugReport, updateBugReport, deleteBugReport, uploadFileToStorage } from "@/lib/db";
 import { supabase } from "@/lib/supabase";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -44,8 +44,7 @@ export default function TesterDashboard() {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterSeverity, setFilterSeverity] = useState("All");
   const [filterStatus, setFilterStatus] = useState("Open");
-  const [reopenBugId, setReopenBugId] = useState<number | null>(null);
-  const [reopenComment, setReopenComment] = useState("");
+  const [bugComment, setBugComment] = useState("");
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
   const [showRecentActivity, setShowRecentActivity] = useState(false);
   const [showWorkflowMetric, setShowWorkflowMetric] = useState(false);
@@ -166,11 +165,21 @@ export default function TesterDashboard() {
 
     const bugChannel = supabase.channel('realtime_bugs_tester')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'bug_reports' }, (payload: any) => {
-        const pNew = payload.new as any;
-        const mapped = { ...pNew, reporterId: pNew.reporterId || pNew.reporterid, adminComment: pNew.adminComment || pNew.admincomment, createdAt: pNew.createdAt || pNew.createdat };
+        const mapBug = (b: any) => {
+          if (!b) return b;
+          return {
+            ...b,
+            reporterId: b.reporterId !== undefined ? b.reporterId : b.reporterid,
+            adminComment: b.adminComment !== undefined ? b.adminComment : b.admincomment,
+            adminId: b.adminId !== undefined ? b.adminId : b.adminid,
+            createdAt: b.createdAt !== undefined ? b.createdAt : b.createdat
+          };
+        };
         if (payload.eventType === 'INSERT') {
+          const mapped = mapBug(payload.new);
           setBugReports(prev => prev.some(b => b.id === mapped.id) ? prev : [mapped, ...prev]);
         } else if (payload.eventType === 'UPDATE') {
+          const mapped = mapBug(payload.new);
           setBugReports(prev => prev.map(b => b.id === mapped.id ? mapped : b));
         }
       }).subscribe();
@@ -337,7 +346,6 @@ export default function TesterDashboard() {
     
     if (avatarFile) {
       try {
-        const { uploadFileToStorage } = await import('@/lib/db');
         const url = await uploadFileToStorage(avatarFile, `avatars/${currentUser.id}`);
         if (url) updates.avatarUrl = url;
       } catch (err) {
@@ -386,7 +394,6 @@ export default function TesterDashboard() {
         if (file.size > 100 * 1024 * 1024) return toast.error("Maximum file size is 100MB.");
         toast.loading(`Uploading ${type}...`);
         try {
-          const { uploadFileToStorage } = await import('@/lib/db');
           const url = await uploadFileToStorage(file, `bugs/${currentUser.id}`);
           toast.dismiss();
           if (url) {
@@ -424,6 +431,32 @@ export default function TesterDashboard() {
       toast.success("Submitted successfully! Developers will review it soon.");
       setNewReport({ title: '', description: '', type: 'Bug', files: [], severity: 'Moderate', platform: 'Desktop' });
       setActiveTab('my_reports');
+    }
+  };
+
+  const handleUpdateBugStatus = async (bugId: number, status: string) => {
+    const commentToSend = bugComment;
+    toast.loading(`Updating bug status to ${status}...`);
+    try {
+      await updateBugReport(bugId, {
+        status,
+        adminComment: commentToSend || null,
+        adminId: currentUser.id
+      });
+      // Optimistic update
+      setBugReports(prev => prev.map(b => b.id === bugId ? {
+        ...b,
+        status,
+        adminComment: commentToSend || b.adminComment,
+        adminId: currentUser.id
+      } : b));
+      setBugComment("");
+      toast.dismiss();
+      toast.success(`Bug status updated to ${status}.`);
+    } catch (err) {
+      toast.dismiss();
+      toast.error("Failed to update bug status.");
+      console.error(err);
     }
   };
 
@@ -1024,13 +1057,21 @@ export default function TesterDashboard() {
                                     </div>
                                   )}
 
-                                  {bug.reporterId === currentUser.id && (
-                                    <div className="pt-4 border-t border-border/50 mt-4 flex flex-wrap gap-2">
-                                      <Button onClick={() => updateBugReport(bug.id, { status: 'On Testing' })} variant="outline" className="flex-1 bg-card border-[#7a8da0]/20 text-[#7a8da0] hover:bg-[#7a8da0]/10 hover:text-[#7a8da0] text-xs h-9">Mark On Testing</Button>
-                                      <Button onClick={() => updateBugReport(bug.id, { status: 'Fixed' })} variant="outline" className="flex-1 bg-card border-[#7a9e7e]/20 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 hover:text-[#7a9e7e] text-xs h-9">Mark Fixed</Button>
-                                      <Button onClick={() => updateBugReport(bug.id, { status: 'Reopened' })} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80 text-xs h-9">Reopen</Button>
-                                    </div>
-                                  )}
+                                  <div className="space-y-2 mt-4 pt-4 border-t border-border/50">
+                                    <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Comment / Reason (Why are you changing this status?)</label>
+                                    <textarea
+                                      value={bugComment}
+                                      onChange={e => setBugComment(e.target.value)}
+                                      placeholder="Type your explanation here before clicking a status transition..."
+                                      className="w-full h-20 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[#8c8279]/30 resize-none placeholder:text-muted-foreground/50"
+                                    />
+                                  </div>
+
+                                  <div className="pt-4 flex flex-wrap gap-2">
+                                    <Button onClick={() => handleUpdateBugStatus(bug.id, 'On Testing')} variant="outline" className="flex-1 bg-card border-[#7a8da0]/20 text-[#7a8da0] hover:bg-[#7a8da0]/10 hover:text-[#7a8da0] text-xs h-9">Mark On Testing</Button>
+                                    <Button onClick={() => handleUpdateBugStatus(bug.id, 'Fixed')} variant="outline" className="flex-1 bg-card border-[#7a9e7e]/20 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 hover:text-[#7a9e7e] text-xs h-9">Mark Fixed</Button>
+                                    <Button onClick={() => handleUpdateBugStatus(bug.id, 'Reopened')} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80 text-xs h-9">Reopen</Button>
+                                  </div>
 
                                   {bug.reporterId === currentUser.id && (
                                     <div className="mt-6 pt-4 border-t border-border/50 flex justify-end">
