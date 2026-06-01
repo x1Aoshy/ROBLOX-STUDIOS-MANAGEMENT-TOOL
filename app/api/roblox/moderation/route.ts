@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 
+export const dynamic = 'force-dynamic';
+
 // Helper to check if a user is an authorized Admin
 async function checkAdminAuth(userId: string): Promise<boolean> {
   if (!userId) return false;
