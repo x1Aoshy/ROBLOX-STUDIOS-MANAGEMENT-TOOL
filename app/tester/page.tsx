@@ -119,8 +119,8 @@ export default function TesterDashboard() {
       } catch (e) {}
     }
     
-    // Sync with bugReports status "On Testing"
-    const onTestingBugs = bugReports.filter(b => b.type !== 'Feedback' && b.status === 'On Testing');
+    // Sync with bugReports status "Fixed Pending to test"
+    const onTestingBugs = bugReports.filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test');
     let updated = [...loaded];
     let changed = false;
     
@@ -167,8 +167,7 @@ export default function TesterDashboard() {
   const [myStatus, setMyStatus] = useState<'online' | 'dnd' | 'snooze'>('online');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [presenceFilter, setPresenceFilter] = useState<'devs' | 'testers'>('devs');
-  const [reactionParticles, setReactionParticles] = useState<{ id: number; bugId: number; type: 'yes' | 'deny'; x: number }[]>([]);
-  const statusChannelRef = useRef<any>(null);
+    const statusChannelRef = useRef<any>(null);
 
   // Profile States
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -181,20 +180,7 @@ export default function TesterDashboard() {
   const currentUserRef = useRef(currentUser);
   useEffect(() => { currentUserRef.current = currentUser; }, [currentUser]);
 
-  const triggerReactionAnimation = (bugId: number, type: 'yes' | 'deny') => {
-    const count = 6;
-    const newParticles = Array.from({ length: count }).map((_, i) => ({
-      id: Math.random() + Date.now() + i,
-      bugId,
-      type,
-      x: (Math.random() * 80 - 40)
-    }));
-    setReactionParticles(prev => [...prev, ...newParticles]);
-    setTimeout(() => {
-      setReactionParticles(prev => prev.filter(p => !newParticles.some(np => np.id === p.id)));
-    }, 1200);
-  };
-
+  
   useEffect(() => {
     if (activeTab === 'chat') {
       scrollToBottom();
@@ -344,7 +330,7 @@ export default function TesterDashboard() {
         } else if (payload.eventType === 'UPDATE') {
           const mapped = mapBug(payload.new);
           const oldBug = bugReports.find(b => b.id === mapped.id);
-          if (mapped.status === 'On Testing' && (!oldBug || oldBug.status !== 'On Testing') && mapped.type !== 'Feedback') {
+          if (mapped.status === 'Fixed Pending to test' && (!oldBug || oldBug.status !== 'Fixed Pending to test') && mapped.type !== 'Feedback') {
                   playNotificationSound();
                   toast(`Bug Ready for Testing: "${mapped.title}"`, {
               style: {
@@ -712,7 +698,7 @@ export default function TesterDashboard() {
               </div>
               <nav className="flex-1 flex flex-col gap-1">
                 {(() => {
-                  const pendingConfirmCount = bugReports.filter(b => b.type !== 'Feedback' && b.status === 'On Testing').length;
+                  const pendingConfirmCount = bugReports.filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test').length;
                   return [
                     { id: 'home', icon: Home, label: 'Overview' },
                     { id: 'bugs', icon: Bug, label: 'Bug Center' },
@@ -755,7 +741,7 @@ export default function TesterDashboard() {
         </div>
         <nav className="flex-1 py-6 flex flex-col gap-1 px-3">
           {(() => {
-            const pendingConfirmCount = bugReports.filter(b => b.type !== 'Feedback' && b.status === 'On Testing').length;
+            const pendingConfirmCount = bugReports.filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test').length;
             return [
               { id: 'home', icon: Home, label: 'Overview' },
               { id: 'bugs', icon: Bug, label: 'Bug Center' },
@@ -802,7 +788,7 @@ export default function TesterDashboard() {
             {/* Bell Notifications */}
             <div className="relative">
               {(() => {
-                const pendingConfirmCount = bugReports.filter(b => b.type !== 'Feedback' && b.status === 'On Testing').length;
+                const pendingConfirmCount = bugReports.filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test').length;
                 return (
                   <button 
                     onClick={() => { setIsNotificationsOpen(!isNotificationsOpen); setIsProfileOpen(false); }}
@@ -1023,10 +1009,10 @@ export default function TesterDashboard() {
                     </div>
                     
                     <div className="flex-1 flex flex-col justify-end">
-                      <p className="text-xs font-bold text-muted-foreground mb-1 uppercase tracking-wide">{showWorkflowMetric ? 'On Testing' : 'My Submissions'}</p>
+                      <p className="text-xs font-bold text-muted-foreground mb-1 uppercase tracking-wide">{showWorkflowMetric ? 'Fixed Pending to test' : 'My Submissions'}</p>
                       <p className="text-4xl font-bold text-foreground">
                         {showWorkflowMetric 
-                          ? bugReports.filter(b=>b.status==='On Testing').length
+                          ? bugReports.filter(b=>b.status==='Fixed Pending to test').length
                           : bugReports.filter(b=>b.reporterId===currentUser.id).length}
                       </p>
                     </div>
@@ -1134,7 +1120,7 @@ export default function TesterDashboard() {
                   
                   <div className="flex flex-col gap-2.5 max-h-[480px] overflow-y-auto pr-1">
                     {(() => {
-                      const filteredList = users.filter(u => u.id !== currentUser.id).filter(u => {
+                      const filteredList = users.filter(u => {
                         const isTester = u.role.toLowerCase().includes('tester') || u.role.toLowerCase().includes('qa');
                         if (presenceFilter === 'devs') {
                           return !isTester;
@@ -1341,7 +1327,7 @@ export default function TesterDashboard() {
 
                   {bugReports.filter(bug => {
                     if (bug.type === 'Feedback') return false;
-                    if (bug.status === 'On Testing' || bug.status === 'Fixed') return false;
+                    if (bug.status === 'Fixed Pending to test' || bug.status === 'Fixed') return false;
                     if (bugFilterScope === 'my' && bug.reporterId !== currentUser.id) return false;
                     if (filterSeverity !== 'All' && bug.severity !== filterSeverity) return false;
                     if (searchQuery && !bug.title.toLowerCase().includes(searchQuery.toLowerCase())) return false;
@@ -1354,7 +1340,7 @@ export default function TesterDashboard() {
                     <div className="space-y-4">
                       {bugReports.filter(bug => {
                         if (bug.type === 'Feedback') return false;
-                        if (bug.status === 'On Testing' || bug.status === 'Fixed') return false;
+                        if (bug.status === 'Fixed Pending to test' || bug.status === 'Fixed') return false;
                         if (bugFilterScope === 'my' && bug.reporterId !== currentUser.id) return false;
                         if (filterSeverity !== 'All' && bug.severity !== filterSeverity) return false;
                         if (searchQuery && !bug.title.toLowerCase().includes(searchQuery.toLowerCase())) return false;
@@ -1487,7 +1473,7 @@ export default function TesterDashboard() {
 
                                     {(() => {
                                         const showReopen = bug.status === 'Fixed';
-                                        const showTesterActions = bug.status === 'On Testing';
+                                        const showTesterActions = bug.status === 'Fixed Pending to test';
                                         
                                         if (!showReopen && !showTesterActions) return null;
                                         
@@ -1509,8 +1495,7 @@ export default function TesterDashboard() {
                                                      whileHover={{ scale: 1.03 }}
                                                      whileTap={{ scale: 0.97 }}
                                                      onClick={async () => {
-                                                       triggerReactionAnimation(bug.id, 'yes');
-                                                       const updated = saveBugReaction(bug.adminComment, currentUser.username, 'yes');
+                                                                                                              const updated = saveBugReaction(bug.adminComment, currentUser.username, 'yes');
                                                        const parsedReactions = getBugReactions(updated);
                                                        
                                                        if (parsedReactions.yes.length >= 3) {
@@ -1545,21 +1530,7 @@ export default function TesterDashboard() {
                                                      Confirm Fix ({reactions.yes.length})
                                                    </motion.button>
                                                    
-                                                   <AnimatePresence>
-                                                     {reactionParticles.filter(p => p.bugId === bug.id && p.type === 'yes').map(p => (
-                                                       <motion.div
-                                                         key={p.id}
-                                                         initial={{ opacity: 1, y: 0, scale: 0.6, x: p.x }}
-                                                         animate={{ opacity: 0, y: -70, scale: 1.6, rotate: p.x * 1.5 }}
-                                                         exit={{ opacity: 0 }}
-                                                         transition={{ duration: 1.0, ease: "easeOut" }}
-                                                         className="absolute pointer-events-none text-[#7a9e7e] flex items-center justify-center"
-                                                         style={{ left: '50%', top: '-10px', transform: 'translateX(-50%)', zIndex: 50 }}
-                                                       >
-                                                         <ThumbsUp className="w-5 h-5 fill-current" />
-                                                       </motion.div>
-                                                     ))}
-                                                   </AnimatePresence>
+                                                   
                                                  </div>
                                                  
                                                  <div className="flex-1 relative">
@@ -1567,8 +1538,7 @@ export default function TesterDashboard() {
                                                      whileHover={{ scale: 1.03 }}
                                                      whileTap={{ scale: 0.97 }}
                                                      onClick={async () => {
-                                                       triggerReactionAnimation(bug.id, 'deny');
-                                                       const currentDenyCount = reactions.deny.length;
+                                                                                                              const currentDenyCount = reactions.deny.length;
                                                        const isReopening = !userVotedDeny && (currentDenyCount + 1 >= 3);
                                                        
                                                        let promptText = "Please provide your feedback / reason for denying this fix:";
@@ -1627,21 +1597,7 @@ export default function TesterDashboard() {
                                                      Deny Fix ({reactions.deny.length})
                                                    </motion.button>
                                                    
-                                                   <AnimatePresence>
-                                                     {reactionParticles.filter(p => p.bugId === bug.id && p.type === 'deny').map(p => (
-                                                       <motion.div
-                                                         key={p.id}
-                                                         initial={{ opacity: 1, y: 0, scale: 0.6, x: p.x }}
-                                                         animate={{ opacity: 0, y: -70, scale: 1.6, rotate: p.x * 1.5 }}
-                                                         exit={{ opacity: 0 }}
-                                                         transition={{ duration: 1.0, ease: "easeOut" }}
-                                                         className="absolute pointer-events-none text-[#a05a50] flex items-center justify-center"
-                                                         style={{ left: '50%', top: '-10px', transform: 'translateX(-50%)', zIndex: 50 }}
-                                                       >
-                                                         <ThumbsDown className="w-5 h-5 fill-current" />
-                                                       </motion.div>
-                                                     ))}
-                                                   </AnimatePresence>
+                                                   
                                                  </div>
                                               </div>
                                             </div>
@@ -1717,7 +1673,7 @@ export default function TesterDashboard() {
                   <div className="flex bg-card/50 p-1 border border-border rounded-md w-full sm:w-auto">
                     {[
                       { key: 'All', label: 'All' },
-                      { key: 'On Testing', label: 'Pending to Test' },
+                      { key: 'Fixed Pending to test', label: 'Pending to Test' },
                       { key: 'Fixed', label: 'Confirmed Fixed' }
                     ].map(item => (
                       <button 
@@ -1775,7 +1731,7 @@ export default function TesterDashboard() {
                 {(() => {
                   const testingBugs = bugReports.filter(b => {
                     if (b.type === 'Feedback') return false;
-                    if (b.status !== 'On Testing' && b.status !== 'Fixed') return false;
+                    if (b.status !== 'Fixed Pending to test' && b.status !== 'Fixed') return false;
                     if (testingStatusFilter !== 'All' && b.status !== testingStatusFilter) return false;
                     if (testingPlatformFilter !== 'All' && b.platform !== testingPlatformFilter) return false;
                     if (testingSeverityFilter !== 'All' && b.severity !== testingSeverityFilter) return false;
@@ -1799,13 +1755,13 @@ export default function TesterDashboard() {
                           <div key={bug.id} className={`rounded-md border transition-all duration-300 overflow-hidden ${isExpanded ? 'bg-card border-[#8c8279]/30' : 'bg-card/50 border-border/50 hover:bg-card/80 hover:border-[#8c8279]/30'}`}>
                             <div onClick={() => setExpandedBugId(isExpanded ? null : bug.id)} className="group p-5 flex flex-col md:flex-row md:items-center justify-between cursor-pointer select-none gap-4">
                               <div className="flex items-center gap-4">
-                                <div className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${bug.status === 'On Testing' ? 'bg-[#b8956a]/10 text-[#b8956a]' : 'bg-[#7a9e7e]/10 text-[#7a9e7e]'}`}>
+                                <div className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${bug.status === 'Fixed Pending to test' ? 'bg-[#b8956a]/10 text-[#b8956a]' : 'bg-[#7a9e7e]/10 text-[#7a9e7e]'}`}>
                                   <Bug className="w-5 h-5"/>
                                 </div>
                                 <div>
                                   <h3 className="font-bold text-foreground group-hover:text-foreground transition-colors">{bug.title}</h3>
                                   <p className="text-xs text-muted-foreground mt-1">
-                                    Reported by: <span className="font-semibold text-foreground/80">{reporterName}</span> • Status: <span className={`font-bold ${bug.status === 'On Testing' ? 'text-[#b8956a]' : 'text-[#7a9e7e]'}`}>{bug.status === 'On Testing' ? 'Pending to Test' : 'Confirmed Fixed'}</span>
+                                    Reported by: <span className="font-semibold text-foreground/80">{reporterName}</span> • Status: <span className={`font-bold ${bug.status === 'Fixed Pending to test' ? 'text-[#b8956a]' : 'text-[#7a9e7e]'}`}>{bug.status === 'Fixed Pending to test' ? 'Pending to Test' : 'Confirmed Fixed'}</span>
                                   </p>
                                 </div>
                               </div>
@@ -1903,7 +1859,7 @@ export default function TesterDashboard() {
                                     
                                     {(() => {
                                       const showReopen = bug.status === 'Fixed';
-                                      const showTesterActions = bug.status === 'On Testing';
+                                      const showTesterActions = bug.status === 'Fixed Pending to test';
                                       
                                       if (!showReopen && !showTesterActions) return null;
                                       
@@ -2011,7 +1967,7 @@ export default function TesterDashboard() {
                 const myFeedback = bugReports.filter(b => b.type === 'Feedback' && b.reporterId === currentUser.id);
                 const filteredFeedback = myFeedback.filter(fb => {
                   const matchSearch = !feedbackSearch || fb.title.toLowerCase().includes(feedbackSearch.toLowerCase()) || fb.description?.toLowerCase().includes(feedbackSearch.toLowerCase());
-                  const matchStatus = feedbackFilter === 'All' || (feedbackFilter === 'Pending' && fb.status === 'New') || (feedbackFilter === 'Accepted' && (fb.status === 'On Testing' || fb.status === 'In Progress')) || (feedbackFilter === 'Rejected' && fb.status === 'Fixed');
+                  const matchStatus = feedbackFilter === 'All' || (feedbackFilter === 'Pending' && fb.status === 'New') || (feedbackFilter === 'Accepted' && (fb.status === 'Fixed Pending to test' || fb.status === 'In Progress')) || (feedbackFilter === 'Rejected' && fb.status === 'Fixed');
                   return matchSearch && matchStatus;
                 });
 
@@ -2051,7 +2007,7 @@ export default function TesterDashboard() {
                       <div className="space-y-4">
                         {filteredFeedback.map(fb => {
                           const isPending = fb.status === 'New';
-                          const isAccepted = fb.status === 'On Testing' || fb.status === 'In Progress';
+                          const isAccepted = fb.status === 'Fixed Pending to test' || fb.status === 'In Progress';
                           const isRejected = fb.status === 'Fixed';
                           
                           return (

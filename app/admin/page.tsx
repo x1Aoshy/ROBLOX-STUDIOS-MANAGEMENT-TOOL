@@ -34,6 +34,8 @@ export default function AdminPanel() {
   const [currentUser, setCurrentUser] = useState<any>(null);
 
   const [activeTab, setActiveTab] = useState('home');
+  const [taskSubTab, setTaskSubTab] = useState<'assign' | 'review' | 'history'>('assign');
+  const [testerSubTab, setTesterSubTab] = useState<'bugs' | 'feedback'>('bugs');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [mobileShowChannels, setMobileShowChannels] = useState(true);
   const [selectedDevId, setSelectedDevId] = useState<string>("none");
@@ -762,12 +764,9 @@ export default function AdminPanel() {
               <nav className="flex-1 flex flex-col gap-1">
                 {[
                   {id:'home', icon:Home, label:'Overview'},
-                  {id:'review', icon:ClipboardCheck, label:'Review Center'}, 
-                  {id:'tasks', icon:ListTodo, label:'Assign Tasks'},
-                  {id:'history', icon:History, label:'Task History'},
+                  {id:'tasks', icon:ListTodo, label:'Task Management'},
                   {id:'team', icon:Users, label:'Manage Team'},
-                  {id:'bugs', icon:Bug, label:'QA Center', badge: bugReports.filter(b => b.type !== 'Feedback' && (b.status === 'New' || b.status === 'Reopened')).length},
-                  {id:'feedback', icon:Inbox, label:'Feedback Desk', badge: bugReports.filter(b => b.type === 'Feedback' && b.status === 'New').length},
+                  {id:'tester_center', icon:ShieldAlert, label:'Tester Center', badge: bugReports.filter(b => b.status === 'New' || b.status === 'Reopened').length},
                   {id:'roblox', icon:Gamepad2, label:'Game Moderation'},
                   {id:'chat', icon:MessageCircle, label:'Studio Comms'}
                 ].map(item => (
@@ -804,12 +803,9 @@ export default function AdminPanel() {
         <nav className="flex-1 py-6 flex flex-col gap-1 px-3">
           {[
             {id:'home', icon:Home, label:'Overview'},
-            {id:'review', icon:ClipboardCheck, label:'Review Center'}, 
-            {id:'tasks', icon:ListTodo, label:'Assign Tasks'},
-            {id:'history', icon:History, label:'Task History'},
+            {id:'tasks', icon:ListTodo, label:'Task Management'},
             {id:'team', icon:Users, label:'Manage Team'},
-            {id:'bugs', icon:Bug, label:'QA Center', badge: bugReports.filter(b => b.type !== 'Feedback' && (b.status === 'New' || b.status === 'Reopened')).length},
-            {id:'feedback', icon:Inbox, label:'Feedback Desk', badge: bugReports.filter(b => b.type === 'Feedback' && b.status === 'New').length},
+            {id:'tester_center', icon:ShieldAlert, label:'Tester Center', badge: bugReports.filter(b => b.status === 'New' || b.status === 'Reopened').length},
             {id:'roblox', icon:Gamepad2, label:'Game Moderation'},
             {id:'chat', icon:MessageCircle, label:'Studio Comms'}
           ].map(item => (
@@ -831,7 +827,7 @@ export default function AdminPanel() {
             <button onClick={() => setIsMobileMenuOpen(true)} className="md:hidden p-2 -ml-2 text-muted-foreground hover:text-foreground">
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="text-lg md:text-xl font-bold tracking-tight text-foreground">{activeTab === 'home' ? 'Admin Overview' : activeTab === 'chat' ? 'Communications' : activeTab === 'bugs' ? 'QA Center' : activeTab === 'feedback' ? 'Feedback Desk' : activeTab === 'team' ? 'Team Management' : activeTab === 'history' ? 'Task History' : activeTab === 'tasks' ? 'Task Management' : activeTab === 'settings' ? 'Account Settings' : activeTab === 'roblox' ? 'Game Moderation' : 'Review Center'}</h1>
+            <h1 className="text-lg md:text-xl font-bold tracking-tight text-foreground">{activeTab === 'home' ? 'Admin Overview' : activeTab === 'chat' ? 'Communications' : activeTab === 'tester_center' ? 'Tester Center' : activeTab === 'team' ? 'Team Management' : activeTab === 'tasks' ? 'Task Management' : activeTab === 'settings' ? 'Account Settings' : activeTab === 'roblox' ? 'Game Moderation' : 'Admin Panel'}</h1>
           </div>
           
           <div className="relative z-50">
@@ -1082,7 +1078,7 @@ export default function AdminPanel() {
                   
                   <div className="flex flex-col gap-2.5 max-h-[480px] overflow-y-auto pr-1">
                     {(() => {
-                      const filteredList = users.filter(u => u.id !== currentUser.id).filter(u => {
+                      const filteredList = users.filter(u => {
                         const isTester = u.role.toLowerCase().includes('tester') || u.role.toLowerCase().includes('qa');
                         if (presenceFilter === 'devs') {
                           return !isTester;
@@ -1396,7 +1392,7 @@ export default function AdminPanel() {
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                 {(() => {
                   const filtered = users.filter(u => {
                     if (u.role === 'Admin') return false;
@@ -1408,38 +1404,38 @@ export default function AdminPanel() {
 
                   if (filtered.length === 0) {
                     return (
-                      <div className="text-center py-12 text-muted-foreground text-xs border border-dashed border-border rounded-md bg-card/10">
+                      <div className="col-span-full text-center py-12 text-muted-foreground text-xs border border-dashed border-border rounded-md bg-card/10">
                         No team accounts found matching the criteria.
                       </div>
                     );
                   }
 
                   return filtered.map(user => (
-                    <div key={user.id} className="p-3 px-4 bg-card/40 hover:bg-card/75 rounded-md border border-border/40 hover:border-border/80 transition-all">
+                    <div key={user.id} className="p-2.5 px-3 bg-card/40 hover:bg-card/75 rounded-md border border-border/40 hover:border-border/80 transition-all">
                       {editingUserId === user.id ? (
-                        <div className="flex flex-wrap items-center gap-4">
-                          <div className="flex-1 min-w-[150px] space-y-1">
+                        <div className="flex flex-col gap-2">
+                          <div className="space-y-1">
                             <label className="text-[9px] uppercase text-muted-foreground font-bold">Role / Title</label>
-                            <Input value={editUserForm.role} onChange={e => setEditUserForm({...editUserForm, role: e.target.value})} className="bg-background border-border h-8 text-xs text-foreground" />
+                            <Input value={editUserForm.role} onChange={e => setEditUserForm({...editUserForm, role: e.target.value})} className="bg-background border-border h-7 text-xs text-foreground" />
                           </div>
-                          <div className="flex-1 min-w-[150px] space-y-1">
+                          <div className="space-y-1">
                             <label className="text-[9px] uppercase text-muted-foreground font-bold">New Password</label>
-                            <Input value={editUserForm.password} onChange={e => setEditUserForm({...editUserForm, password: e.target.value})} className="bg-background border-border h-8 text-xs text-foreground" type="password" />
+                            <Input value={editUserForm.password} onChange={e => setEditUserForm({...editUserForm, password: e.target.value})} className="bg-background border-border h-7 text-xs text-foreground" type="password" />
                           </div>
-                          <div className="flex gap-2 mt-4">
-                            <Button onClick={() => saveUserEdits(user.id)} className="bg-[#b8956a] hover:bg-[#b8956a]/90 text-black h-8 px-4 text-xs font-semibold rounded">Save</Button>
-                            <Button onClick={() => setEditingUserId(null)} variant="outline" className="border-border text-muted-foreground h-8 text-xs rounded">Cancel</Button>
+                          <div className="flex gap-2 mt-2">
+                            <Button onClick={() => saveUserEdits(user.id)} className="flex-1 bg-[#b8956a] hover:bg-[#b8956a]/90 text-black h-7 text-[10px] font-semibold rounded">Save</Button>
+                            <Button onClick={() => setEditingUserId(null)} variant="outline" className="flex-1 border-border text-muted-foreground h-7 text-[10px] rounded">Cancel</Button>
                           </div>
                         </div>
                       ) : (
-                        <div className="flex justify-between items-center group gap-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-full bg-[#3a3530] flex items-center justify-center font-bold text-xs text-foreground border border-[#8c8279]/30 overflow-hidden shrink-0">
+                        <div className="flex justify-between items-center group gap-3">
+                          <div className="flex items-center gap-2">
+                            <div className="w-7 h-7 rounded-full bg-[#3a3530] flex items-center justify-center font-bold text-[10px] text-foreground border border-[#8c8279]/30 overflow-hidden shrink-0">
                               {user.avatarUrl ? <img src={user.avatarUrl} alt="A" className="w-full h-full object-cover"/> : getInitials(user.username)}
                             </div>
                             <div className="min-w-0">
                               <p className="font-bold text-xs text-foreground truncate">{user.username}</p>
-                              <span className="inline-block text-[9px] text-muted-foreground bg-muted-foreground/10 px-2 py-0.5 rounded font-semibold uppercase mt-0.5 truncate max-w-[140px]">{user.role}</span>
+                              <span className="inline-block text-[9px] text-muted-foreground bg-muted-foreground/10 px-1.5 py-0.5 rounded font-semibold uppercase truncate max-w-[120px]">{user.role}</span>
                             </div>
                           </div>
                           <div className="flex gap-1.5 shrink-0 select-none">
@@ -1459,7 +1455,30 @@ export default function AdminPanel() {
             </div>
           )}
 
-          {activeTab === 'review' && (
+          {activeTab === 'tasks' && (
+            <div className="w-full space-y-6">
+              {/* SUB-NAVBAR FOR TASKS */}
+              <div className="flex bg-[#3a3530]/50 border border-border/80 rounded-md p-1 gap-1 max-w-md mx-auto mb-8 mt-2">
+                {[
+                  { id: 'assign', label: 'Assign Tasks', icon: ListTodo },
+                  { id: 'review', label: 'Review Center', icon: ClipboardCheck },
+                  { id: 'history', label: 'Task History', icon: History }
+                ].map(tab => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setTaskSubTab(tab.id as any)}
+                    className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-bold uppercase tracking-wider rounded transition-all duration-300 ${
+                      taskSubTab === tab.id 
+                        ? 'bg-card border border-border shadow-sm text-foreground' 
+                        : 'text-muted-foreground opacity-60 hover:opacity-100'
+                    }`}
+                  >
+                    <tab.icon className="w-4 h-4"/> {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {taskSubTab === 'review' && (
             <div className="space-y-8">
               <div className="border-b border-border pb-6 flex items-center justify-between">
                 <div>
@@ -1514,7 +1533,7 @@ export default function AdminPanel() {
             </div>
           )}
 
-          {activeTab === 'tasks' && (
+              {taskSubTab === 'assign' && (
             <div className="space-y-8">
               <div className="flex justify-between items-end border-b border-border pb-6">
                 <div>
@@ -1715,7 +1734,7 @@ export default function AdminPanel() {
             </div>
           )}
 
-          {activeTab === 'history' && (
+              {taskSubTab === 'history' && (
             <div className="space-y-6">
                <div className="border-b border-border pb-6 mb-6 flex items-center justify-between">
                 <div>
@@ -1812,9 +1831,33 @@ export default function AdminPanel() {
                 </div>
               )}
             </div>
+              )}
+            </div>
           )}
 
-          {activeTab === 'bugs' && (
+          {activeTab === 'tester_center' && (
+            <div className="w-full space-y-6">
+              {/* SUB-NAVBAR FOR TESTER CENTER */}
+              <div className="flex bg-[#3a3530]/50 border border-border/80 rounded-md p-1 gap-1 max-w-[300px] mx-auto mb-8 mt-2">
+                {[
+                  { id: 'bugs', label: 'QA Center', icon: Bug },
+                  { id: 'feedback', label: 'Feedback Desk', icon: Inbox }
+                ].map(tab => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setTesterSubTab(tab.id as any)}
+                    className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-bold uppercase tracking-wider rounded transition-all duration-300 ${
+                      testerSubTab === tab.id 
+                        ? 'bg-card border border-border shadow-sm text-foreground' 
+                        : 'text-muted-foreground opacity-60 hover:opacity-100'
+                    }`}
+                  >
+                    <tab.icon className="w-4 h-4"/> {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {testerSubTab === 'bugs' && (
             <div className="max-w-[1600px] mx-auto space-y-10 p-6">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
                 <div>
@@ -1826,7 +1869,7 @@ export default function AdminPanel() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
                   <div className="flex flex-wrap bg-card/50 p-1 border border-border rounded-md w-full sm:w-auto">
-                    {['All', 'Open', 'On Testing', 'Fixed'].map(stat => (
+                    {['All', 'Open', 'Fixed Pending to test', 'Fixed'].map(stat => (
                       <button key={stat} onClick={() => setFilterStatusBugs(stat)} className={`flex-1 sm:flex-initial px-4 py-1.5 rounded-md text-sm font-bold transition-all ${filterStatusBugs === stat ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>{stat}</button>
                     ))}
                   </div>
@@ -1848,8 +1891,8 @@ export default function AdminPanel() {
                 if (bug.type === 'Feedback') return false;
                 if (filterSeverityBugs !== 'All' && bug.severity !== filterSeverityBugs) return false;
                 if (searchQueryBugs && !bug.title.toLowerCase().includes(searchQueryBugs.toLowerCase())) return false;
-                if (filterStatusBugs === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
-                if (filterStatusBugs === 'On Testing' && bug.status !== 'On Testing') return false;
+                if (filterStatusBugs === 'Open' && (bug.status === 'Fixed' || bug.status === 'Fixed Pending to test')) return false;
+                if (filterStatusBugs === 'Fixed Pending to test' && bug.status !== 'Fixed Pending to test') return false;
                 if (filterStatusBugs === 'Fixed' && bug.status !== 'Fixed') return false;
                 return true;
               }).length === 0 ? (
@@ -1862,8 +1905,8 @@ export default function AdminPanel() {
                     if (bug.type === 'Feedback') return false;
                     if (filterSeverityBugs !== 'All' && bug.severity !== filterSeverityBugs) return false;
                     if (searchQueryBugs && !bug.title.toLowerCase().includes(searchQueryBugs.toLowerCase())) return false;
-                    if (filterStatusBugs === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
-                    if (filterStatusBugs === 'On Testing' && bug.status !== 'On Testing') return false;
+                    if (filterStatusBugs === 'Open' && (bug.status === 'Fixed' || bug.status === 'Fixed Pending to test')) return false;
+                    if (filterStatusBugs === 'Fixed Pending to test' && bug.status !== 'Fixed Pending to test') return false;
                     if (filterStatusBugs === 'Fixed' && bug.status !== 'Fixed') return false;
                     return true;
                   }).sort((a, b) => {
@@ -1957,7 +2000,7 @@ export default function AdminPanel() {
                                   <SelectItem value="New">New</SelectItem>
                                   <SelectItem value="Reopened">Reopened</SelectItem>
                                   <SelectItem value="In Progress">In Progress</SelectItem>
-                                  <SelectItem value="On Testing">On Testing</SelectItem>
+                                  <SelectItem value="Fixed Pending to test">On Testing</SelectItem>
                                   <SelectItem value="Not a Bug">Not a Bug</SelectItem>
                                   <SelectItem value="Fixed">Fixed</SelectItem>
                                 </SelectContent>
@@ -2104,11 +2147,11 @@ export default function AdminPanel() {
             </div>
           )}
 
-          {activeTab === 'feedback' && (() => {
+              {testerSubTab === 'feedback' && (() => {
             const pendingFeedback = bugReports.filter(b => b.type === 'Feedback');
             const filteredFeedback = pendingFeedback.filter(fb => {
               const matchSearch = !feedbackSearch || fb.title.toLowerCase().includes(feedbackSearch.toLowerCase()) || fb.description?.toLowerCase().includes(feedbackSearch.toLowerCase());
-              const matchStatus = feedbackFilter === 'All' || (feedbackFilter === 'Pending' && fb.status === 'New') || (feedbackFilter === 'Accepted' && fb.status === 'On Testing') || (feedbackFilter === 'Rejected' && fb.status === 'Fixed');
+              const matchStatus = feedbackFilter === 'All' || (feedbackFilter === 'Pending' && fb.status === 'New') || (feedbackFilter === 'Accepted' && fb.status === 'Fixed Pending to test') || (feedbackFilter === 'Rejected' && fb.status === 'Fixed');
               return matchSearch && matchStatus;
             });
             return (
@@ -2152,7 +2195,7 @@ export default function AdminPanel() {
                     {filteredFeedback.map(fb => {
                       const reporterName = users.find(u => u.id === fb.reporterId)?.username || 'Unknown';
                       const isPending = fb.status === 'New';
-                      const isAccepted = fb.status === 'On Testing';
+                      const isAccepted = fb.status === 'Fixed Pending to test';
                       return (
                         <div key={fb.id} className="bg-card/50 border border-border rounded-md p-5 space-y-4 hover:border-[#7a8da0]/40 transition-colors">
                           <div className="flex items-start justify-between gap-3">
@@ -2224,8 +2267,8 @@ export default function AdminPanel() {
                                 <Button
                                   onClick={async () => {
                                     toast.loading('Accepting feedback...');
-                                    await updateBugReport(fb.id, { status: 'On Testing', adminComment: `Accepted by ${currentUser.username}`, adminId: currentUser.id });
-                                    setBugReports(prev => prev.map(b => b.id === fb.id ? { ...b, status: 'On Testing', adminComment: `Accepted by ${currentUser.username}`, adminId: currentUser.id } : b));
+                                    await updateBugReport(fb.id, { status: 'Fixed Pending to test', adminComment: `Accepted by ${currentUser.username}`, adminId: currentUser.id });
+                                    setBugReports(prev => prev.map(b => b.id === fb.id ? { ...b, status: 'Fixed Pending to test', adminComment: `Accepted by ${currentUser.username}`, adminId: currentUser.id } : b));
                                     const msgObj = {
                                       senderId: currentUser.id,
                                       senderName: currentUser.username,
@@ -2252,7 +2295,9 @@ export default function AdminPanel() {
                 )}
               </div>
             );
-          })()}
+              })()}
+            </div>
+          )}
 
           {activeTab === 'roblox' && (
             <div className="max-w-[1600px] mx-auto space-y-8 p-6">
