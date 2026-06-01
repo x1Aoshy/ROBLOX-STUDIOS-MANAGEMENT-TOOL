@@ -509,6 +509,9 @@ export default function AdminPanel() {
     updateSingleTask(taskId, { status: 'Completed', feedback: '', progressMessage: '' }); 
     toast.success("Task approved."); 
     const task = tasks.find(t => t.id === taskId);
+    if (task) {
+      await sendMessageDB({ senderId: currentUser.id, senderName: currentUser.username, senderRole: currentUser.role, text: `System Alert: Your task "${task.title}" has been approved by ${currentUser.username}.`, receiverId: task.devId, imageUrl: null });
+    } 
     if (task && task.devFiles) {
       const videoFiles = task.devFiles.filter((f: any) => f.type === 'video' && f.url).map((f: any) => f.url);
       if (videoFiles.length > 0) {
@@ -520,13 +523,24 @@ export default function AdminPanel() {
       }
     }
   };
-  const handleReject = (taskId: number, feedbackMsg: string) => { if (!feedbackMsg) return toast.warning("Provide feedback."); updateSingleTask(taskId, { status: 'Needs Revision', feedback: feedbackMsg, progressMessage: '' }); toast.error("Task returned."); };
+  const handleReject = async (taskId: number, feedbackMsg: string) => { 
+    if (!feedbackMsg) return toast.warning("Provide feedback."); 
+    updateSingleTask(taskId, { status: 'Needs Revision', feedback: feedbackMsg, progressMessage: '' }); 
+    toast.error("Task returned."); 
+    const task = tasks.find(t => t.id === taskId);
+    if (task) {
+      await sendMessageDB({ senderId: currentUser.id, senderName: currentUser.username, senderRole: currentUser.role, text: `System Alert: Your task "${task.title}" was returned by ${currentUser.username}. Reason: ${feedbackMsg}`, receiverId: task.devId, imageUrl: null });
+    }
+  };
   
   const handleCreateTask = async () => {
     if (!newTask.title || newTask.devId === 'none' || !newTask.dueDate) return toast.warning("Title, Dev, and Due Date required.");
     const newTaskObj = { title: newTask.title, description: newTask.description, devId: newTask.devId, priority: newTask.priority, dueDate: newTask.dueDate, status: 'Todo', feedback: '', devFiles: [], adminFiles: newTask.adminFiles, progressMessage: '' };
     const savedTask = await createTaskDB(newTaskObj);
-    if (savedTask) saveTasksToDB([savedTask, ...tasks]);
+    if (savedTask) {
+      saveTasksToDB([savedTask, ...tasks]);
+      await sendMessageDB({ senderId: currentUser.id, senderName: currentUser.username, senderRole: currentUser.role, text: `System Alert: A new task "${newTask.title}" has been assigned to you by ${currentUser.username}.`, receiverId: newTask.devId, imageUrl: null });
+    }
     setIsAddingTask(false);
     setNewTask({ title: '', description: '', devId: 'none', priority: 'Medium', dueDate: '', adminFiles: [] });
     toast.success("Task assigned successfully.");

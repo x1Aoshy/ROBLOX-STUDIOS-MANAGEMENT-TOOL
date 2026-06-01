@@ -325,22 +325,11 @@ export default function DeveloperDashboard() {
 
     const taskChannel = supabase.channel('realtime_dev_tasks')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, (payload: any) => {
-        const getAdminName = () => {
-          const admin = usersRef.current.find(u => u.role === 'Admin');
-          return admin ? admin.username : 'Admin';
-        };
+
 
         if (payload.eventType === 'INSERT') {
           setTasks(prev => prev.some(t => t.id === payload.new.id) ? prev : [payload.new, ...prev]);
-          if (payload.new.devId === user.id) {
-            toast.info(`${getAdminName()} assigned you a new task: ${payload.new.title}`);
-          }
         } else if (payload.eventType === 'UPDATE') {
-          const oldTask = tasksRef.current.find(t => t.id === payload.new.id);
-          if (oldTask && oldTask.status !== payload.new.status && payload.new.devId === user.id) {
-            if (payload.new.status === 'Needs Revision') toast.error(`${getAdminName()} requested changes on: ${payload.new.title}`);
-            if (payload.new.status === 'Completed') toast.success(`${getAdminName()} approved task: ${payload.new.title}`);
-          }
           setTasks(prev => prev.map(t => t.id === payload.new.id ? payload.new : t));
         } else if (payload.eventType === 'DELETE') {
           setTasks(prev => prev.filter(t => t.id !== payload.old.id));
