@@ -32,6 +32,7 @@ import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { ChatSystem } from "@/components/features/ChatSystem";
 import { TaskBoard } from "@/components/features/TaskBoard";
 import { BugTracker } from "@/components/features/BugTracker";
+import { OnboardingTutorial } from "@/components/features/OnboardingTutorial";
 
 const getInitials = (name: string) => {
   if (!name) return "U";
@@ -59,6 +60,7 @@ export default function DeveloperDashboard() {
   // Settings States
   const [editName, setEditName] = useState("");
   const [editPassword, setEditPassword] = useState("");
+  const [showTutorial, setShowTutorial] = useState(false);
 
   // 1. Initial Mount: Fetch Supabase Auth User Profile
   useEffect(() => {
@@ -103,6 +105,11 @@ export default function DeveloperDashboard() {
 
       setCurrentUser(profile);
       setEditName(profile.username);
+      
+      const tutorialDone = localStorage.getItem("tutorial_completed");
+      if (!tutorialDone) {
+        setShowTutorial(true);
+      }
       setMounted(true);
     };
     loadUser();
@@ -860,6 +867,11 @@ export default function DeveloperDashboard() {
           </AnimatePresence>
         </main>
       </div>
+      <AnimatePresence>
+        {showTutorial && (
+          <OnboardingTutorial role="Developer" onClose={() => setShowTutorial(false)} />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

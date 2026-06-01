@@ -24,6 +24,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { ChatSystem } from "@/components/features/ChatSystem";
 import { BugTracker } from "@/components/features/BugTracker";
+import { OnboardingTutorial } from "@/components/features/OnboardingTutorial";
 
 const getInitials = (name: string) => {
   if (!name) return "U";
@@ -52,6 +53,7 @@ export default function TesterDashboard() {
   const [editName, setEditName] = useState("");
   const [editPassword, setEditPassword] = useState("");
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [showTutorial, setShowTutorial] = useState(false);
 
   // 1. Initial Mount: Fetch Supabase Auth User Profile
   useEffect(() => {
@@ -96,6 +98,11 @@ export default function TesterDashboard() {
 
       setCurrentUser(profile);
       setEditName(profile.username);
+      
+      const tutorialDone = localStorage.getItem("tutorial_completed");
+      if (!tutorialDone) {
+        setShowTutorial(true);
+      }
       setMounted(true);
     };
     loadUser();
@@ -801,6 +808,11 @@ export default function TesterDashboard() {
           </AnimatePresence>
         </main>
       </div>
+      <AnimatePresence>
+        {showTutorial && (
+          <OnboardingTutorial role="Tester" onClose={() => setShowTutorial(false)} />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

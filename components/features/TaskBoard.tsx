@@ -153,13 +153,13 @@ export function TaskBoard({
       <div className="bg-card border border-border/80 p-5 rounded-md shadow-sm">
         <h2 className="text-base font-bold text-foreground">
           {!isAdmin 
-            ? "Colabora en tus tareas asignadas y envía evidencias" 
-            : "Supervisa el progreso, asigna tareas y evalúa controles de calidad"}
+            ? "Collaborate on your assigned tasks and submit evidence" 
+            : "Oversee progress, assign tasks, and evaluate quality control"}
         </h2>
         <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
           {!isAdmin 
-            ? "Utiliza este tablero dinámico para comenzar tus tareas asignadas, subir archivos de Roblox Studio (.rbxm) y enviarlas para control de calidad."
-            : "Crea tareas para los desarrolladores, envía pings de actualización de progreso en tiempo real y aprueba o rechaza evidencias de QA."}
+            ? "Use this dynamic board to start your assigned tasks, upload Roblox Studio files (.rbxm), and submit them for quality control."
+            : "Create tasks for developers, send real-time progress update pings, and approve or reject QA evidence."}
         </p>
       </div>
       
@@ -389,7 +389,8 @@ export function TaskBoard({
                     onClick={() => onNavigateToTab('chat')}
                     className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded shadow-md shadow-primary/10 flex items-center gap-1.5"
                   >
-                    <span>💬 Ir al Chat del Equipo</span>
+                    <MessageCircle className="w-4 h-4" />
+                    <span>Go to Team Chat</span>
                   </Button>
                 )
               ) : (
@@ -398,7 +399,8 @@ export function TaskBoard({
                     onClick={() => setIsAddingTask(true)}
                     className="bg-[#b8956a] hover:bg-[#b8956a]/85 active:scale-95 transition-all duration-200 text-black h-9 px-5 text-xs font-bold rounded shadow-md shadow-[#b8956a]/15 flex items-center gap-1.5"
                   >
-                    <span>➕ Crear tu Primer Tarea</span>
+                    <Plus className="w-4 h-4" />
+                    <span>Create your First Task</span>
                   </Button>
                 ) : (
                   onNavigateToTab && (
@@ -406,7 +408,8 @@ export function TaskBoard({
                       onClick={() => onNavigateToTab('team')}
                       className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded shadow-md shadow-primary/10 flex items-center gap-1.5"
                     >
-                      <span>👤 Administrar Miembros del Equipo</span>
+                      <User className="w-4 h-4" />
+                      <span>Manage Team Members</span>
                     </Button>
                   )
                 )

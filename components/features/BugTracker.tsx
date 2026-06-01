@@ -261,17 +261,17 @@ export function BugTracker({
       <div className="bg-card border border-border/80 p-5 rounded-md shadow-sm">
         <h2 className="text-base font-bold text-foreground">
           {isTester 
-            ? "Verifica y reporta fallas de programación en el servidor Roblox" 
+            ? "Verify and report scripting bugs on the Roblox server" 
             : isAdmin 
-              ? "Supervisa el registro de fallas, audita comentarios de QA y aprueba correcciones"
-              : "Investiga reportes de fallas asignadas y marca las correcciones"}
+              ? "Oversee bug logs, audit QA comments, and approve fixes"
+              : "Investigate assigned bug reports and submit corrections"}
         </h2>
         <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
           {isTester 
-            ? "Reporta incidencias, adjunta capturas o evidencias de video de Roblox Studio, y realiza el seguimiento de fallas hasta que los desarrolladores las solucionen."
+            ? "Report incidents, attach screenshots or video evidence from Roblox Studio, and track issues until developers fix them."
             : isAdmin 
-              ? "Gestiona el inventario de reportes de bugs, verifica correcciones manuales y rechaza o aprueba parches completados."
-              : "Revisa los reportes de bugs activos, reprodúcelos en Roblox Studio, y márcalos como solucionados una vez que el parche esté en el servidor."}
+              ? "Manage the inventory of bug reports, verify manual corrections, and reject or approve completed patches."
+              : "Review active bug reports, reproduce them in Roblox Studio, and mark them as solved once the patch is live."}
         </p>
       </div>
       
@@ -551,7 +551,8 @@ export function BugTracker({
                     onClick={() => setActiveSubTab('report')}
                     className="bg-[#b8956a] hover:bg-[#b8956a]/85 active:scale-95 transition-all duration-200 text-black h-9 px-5 text-xs font-bold rounded shadow-md shadow-[#b8956a]/15 flex items-center gap-1.5"
                   >
-                    <span>➕ Reportar tu Primer Bug</span>
+                    <Plus className="w-4 h-4" />
+                    <span>Report your First Bug</span>
                   </Button>
                 ) : (
                   onNavigateToTab && (
@@ -559,7 +560,8 @@ export function BugTracker({
                       onClick={() => onNavigateToTab('chat')}
                       className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded shadow-md shadow-primary/10 flex items-center gap-1.5"
                     >
-                      <span>💬 Ir al Chat del Equipo</span>
+                      <MessageSquare className="w-4 h-4" />
+                      <span>Go to Team Chat</span>
                     </Button>
                   )
                 )}
