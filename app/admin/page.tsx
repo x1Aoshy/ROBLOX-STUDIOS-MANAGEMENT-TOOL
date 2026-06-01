@@ -296,7 +296,7 @@ export default function AdminPanel() {
       supabase.removeChannel(userChannel);
       if (sChannel) supabase.removeChannel(sChannel);
     };
-  }, [router, activeChat]);
+  }, [router]);
 
   const scrollToBottom = () => setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
 

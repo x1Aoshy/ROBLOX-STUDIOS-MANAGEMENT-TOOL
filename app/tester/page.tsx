@@ -237,7 +237,7 @@ export default function TesterDashboard() {
       supabase.removeChannel(userChannel);
       if (sChannel) supabase.removeChannel(sChannel);
     };
-  }, [router, activeChat]);
+  }, [router]);
 
   const switchChat = (id: string) => {
     setActiveChat(id);

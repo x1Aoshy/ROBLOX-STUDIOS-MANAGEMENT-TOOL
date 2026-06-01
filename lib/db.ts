@@ -49,8 +49,8 @@ export const createTaskDB = async (newTask: any) => {
 // --- CHAT EN TIEMPO REAL (WEBSOCKETS) ---
 export const fetchMessages = async () => {
   // Traemos los últimos 50 mensajes del servidor
-  const { data } = await supabase.from('messages').select('*').order('createdAt', { ascending: true }).limit(50);
-  return data || [];
+  const { data } = await supabase.from('messages').select('*').order('createdAt', { ascending: false }).limit(50);
+  return data ? data.reverse() : [];
 };
 
 export const sendMessageDB = async (message: any) => {
