@@ -352,6 +352,8 @@ export default function TesterDashboard() {
             });
           }
           setBugReports(prev => prev.map(b => b.id === mapped.id ? mapped : b));
+        } else if (payload.eventType === 'DELETE') {
+          setBugReports(prev => prev.filter(b => b.id !== payload.old.id));
         }
       }).subscribe();
 
@@ -1183,11 +1185,19 @@ export default function TesterDashboard() {
                   { id: 'bugs', label: 'QA Center', icon: Bug },
                   { id: 'testing', label: 'Testing Desk', icon: CheckCircle },
                   { id: 'feedback', label: 'Feedback Desk', icon: Inbox }
-                ].map(tab => (
-                  <button key={tab.id} onClick={() => setTesterSubTab(tab.id as any)} className={`flex-1 flex items-center justify-center gap-2 py-2 text-[10px] sm:text-xs font-bold uppercase tracking-wider rounded transition-all duration-300 ${testerSubTab === tab.id ? 'bg-card border border-border shadow-sm text-foreground' : 'text-muted-foreground opacity-60 hover:opacity-100'}`}>
-                    <tab.icon className="w-4 h-4"/> {tab.label}
-                  </button>
-                ))}
+                ].map(tab => {
+                  const pendingBugsCount = bugReports.filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test').length;
+                  return (
+                    <button key={tab.id} onClick={() => setTesterSubTab(tab.id as any)} className={`relative flex-1 flex items-center justify-center gap-2 py-2 text-[10px] sm:text-xs font-bold uppercase tracking-wider rounded transition-all duration-300 ${testerSubTab === tab.id ? 'bg-card border border-border shadow-sm text-foreground' : 'text-muted-foreground opacity-60 hover:opacity-100'}`}>
+                      <tab.icon className="w-4 h-4"/> {tab.label}
+                      {tab.id === 'testing' && pendingBugsCount > 0 && (
+                        <span className={`absolute -top-1.5 -right-1 sm:right-2 min-w-[18px] h-[18px] flex items-center justify-center rounded-full text-[10px] font-bold text-white shadow-lg animate-pulse ${pendingBugsCount <= 2 ? 'bg-[#7a9e7e]' : pendingBugsCount <= 4 ? 'bg-[#b8956a]' : 'bg-[#a05a50]'}`}>
+                          {pendingBugsCount}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
               {testerSubTab === 'bugs' && (
             <div className="max-w-[1600px] mx-auto space-y-6">
