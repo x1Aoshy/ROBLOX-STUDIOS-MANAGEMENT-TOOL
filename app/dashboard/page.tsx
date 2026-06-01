@@ -2060,15 +2060,7 @@ export default function DeveloperDashboard() {
                                       
                                       return (
                                         <>
-                                          <div className="space-y-2 mt-4 pt-4 border-t border-border/50">
-                                            <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Comment / Reason (Why are you changing this status?)</label>
-                                            <textarea
-                                              value={bugComment}
-                                              onChange={e => setBugComment(e.target.value)}
-                                              placeholder="Explain transition reason (optional)"
-                                              className="w-full h-20 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[#8c8279]/30 resize-none placeholder:text-muted-foreground/50"
-                                            />
-                                          </div>
+
 
                                           <div className="pt-4 flex flex-wrap gap-2">
                                             {showTesterActions && (
@@ -2302,15 +2294,7 @@ export default function DeveloperDashboard() {
                                       
                                       return (
                                         <div className="space-y-4 pt-4 border-t border-border/50">
-                                          <div className="space-y-2">
-                                            <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Transition Notes</label>
-                                            <textarea
-                                              value={bugComment}
-                                              onChange={e => setBugComment(e.target.value)}
-                                              placeholder="Explain transition reason (optional)"
-                                              className="w-full h-20 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[#8c8279]/30 resize-none placeholder:text-muted-foreground/50"
-                                            />
-                                          </div>
+
                                           
                                           <div className="flex gap-2">
                                             {showTesterActions && (
