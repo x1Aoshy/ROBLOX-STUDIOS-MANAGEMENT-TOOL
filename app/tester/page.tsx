@@ -1,0 +1,1155 @@
+"use client"
+
+import React, { useState, useEffect, useRef } from 'react';
+import { useRouter } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { 
+  LogOut, Video, FileText, Download, MessageSquare, 
+  ChevronDown, ChevronUp, AlertTriangle, User, Settings, Hash, Trash2, Bug, Lightbulb, CheckCircle2, Play, Plus, Camera, Smile, ListTodo, Send, Search, Home, Activity, CheckCircle
+} from 'lucide-react';
+import { fetchMessages, sendMessageDB, fetchUsers, updateUserDB, deleteMessageDB, fetchBugReports, createBugReport, updateBugReport, deleteBugReport } from "@/lib/db";
+import { supabase } from "@/lib/supabase";
+import { ThemeToggle } from "@/components/ThemeToggle";
+
+const getInitials = (name: string) => {
+  if (!name) return "U";
+  const parts = name.trim().split(/[\s_]+/);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return name.substring(0, 2).toUpperCase();
+};
+
+const TypingIndicator = () => (
+  <div className="flex gap-1.5 bg-[#3a3530] px-4 py-3 rounded-md w-fit items-center">
+    <span className="text-sm text-muted-foreground italic">typing...</span>
+  </div>
+);
+
+export default function TesterDashboard() {
+  const router = useRouter();
+  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [mounted, setMounted] = useState(false);
+  const [activeTab, setActiveTab] = useState<'home' | 'database' | 'submit' | 'my_reports' | 'chat' | 'settings'>('home');
+  const [users, setUsers] = useState<any[]>([]);
+  
+  // Bug Report States
+  const [bugReports, setBugReports] = useState<any[]>([]);
+  const [newReport, setNewReport] = useState({ title: '', description: '', type: 'Bug' as 'Bug'|'Feedback', files: [] as any[], severity: 'Moderate', platform: 'Desktop' });
+  const [expandedBugId, setExpandedBugId] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterSeverity, setFilterSeverity] = useState("All");
+  const [filterStatus, setFilterStatus] = useState("Open");
+  const [reopenBugId, setReopenBugId] = useState<number | null>(null);
+  const [reopenComment, setReopenComment] = useState("");
+  const [currentTime, setCurrentTime] = useState<Date | null>(null);
+  const [showRecentActivity, setShowRecentActivity] = useState(false);
+  const [showWorkflowMetric, setShowWorkflowMetric] = useState(false);
+
+  useEffect(() => {
+    setCurrentTime(new Date());
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Chat States
+  const [messages, setMessages] = useState<any[]>([]);
+  const [newMessageText, setNewMessageText] = useState("");
+  const [activeChat, setActiveChat] = useState("global");
+  const [unreadMessages, setUnreadMessages] = useState<{[key:string]: boolean}>({});
+  const [reactionTargetId, setReactionTargetId] = useState<number | null>(null);
+  const EMOJIS = ["👍", "🔥", "🚀", "❤️", "😂", "✨", "👀", "🙌", "✅", "🎉", "🤔", "💡", "🎮", "🔨", "💀", "😭", "🤡", "☠️"];
+  const [typingUsers, setTypingUsers] = useState<{[key:string]: string}>({});
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const typingTimeoutRef = useRef<any>(null);
+  const broadcastChannelRef = useRef<any>(null);
+
+  const [userStatuses, setUserStatuses] = useState<{[key:string]: string}>({});
+  const [myStatus, setMyStatus] = useState<'online' | 'dnd' | 'snooze'>('online');
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const statusChannelRef = useRef<any>(null);
+
+  // Profile States
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editPassword, setEditPassword] = useState("");
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+
+  useEffect(() => {
+    const userStr = localStorage.getItem('currentUser');
+    if (!userStr) { router.push('/'); return; }
+    const user = JSON.parse(userStr);
+    
+    if (user.tokenExpiry && Date.now() > user.tokenExpiry) {
+      toast.error("Session expired.");
+      localStorage.removeItem('currentUser');
+      router.push('/');
+      return;
+    }
+    if (user.role !== 'Tester') { router.push('/'); return; }
+    
+    setCurrentUser(user);
+    setEditName(user.username);
+    const savedStatus = localStorage.getItem('myStatus') as any;
+    if (savedStatus) setMyStatus(savedStatus);
+    
+    const loadData = async () => {
+      const dbBugs = await fetchBugReports();
+      const dbMsgs = await fetchMessages();
+      const dbUsers = await fetchUsers();
+      setBugReports(dbBugs); // Testers see all bugs now in Bug Database
+      setMessages(dbMsgs);
+      setUsers(dbUsers);
+      setMounted(true);
+      scrollToBottom();
+    };
+    loadData();
+
+    const msgChannel = supabase.channel('realtime_tester_msgs')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (payload) => {
+        if (payload.eventType === 'INSERT') {
+          setMessages(prev => prev.some(m => m.id === payload.new.id) ? prev : [...prev, payload.new]);
+          if (payload.new.senderId !== user.id && payload.new.receiverId === user.id && activeChat !== payload.new.senderId) {
+            setUnreadMessages(prev => ({ ...prev, [payload.new.senderId]: true }));
+          }
+          if ((payload.new.receiverId === 'global' || !payload.new.receiverId) && activeChat !== 'global' && payload.new.senderId !== user.id) {
+            setUnreadMessages(prev => ({ ...prev, 'global': true }));
+          }
+          scrollToBottom();
+        } else if (payload.eventType === 'UPDATE') {
+          setMessages(prev => prev.map(m => m.id === payload.new.id ? payload.new : m));
+        } else if (payload.eventType === 'DELETE') {
+          setMessages(prev => prev.filter(m => m.id !== payload.old.id));
+        }
+      }).subscribe();
+
+    const bugChannel = supabase.channel('realtime_bugs_tester')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'bug_reports' }, (payload) => {
+        const pNew = payload.new as any;
+        const mapped = { ...pNew, reporterId: pNew.reporterId || pNew.reporterid, adminComment: pNew.adminComment || pNew.admincomment, createdAt: pNew.createdAt || pNew.createdat };
+        if (payload.eventType === 'INSERT') {
+          setBugReports(prev => prev.some(b => b.id === mapped.id) ? prev : [mapped, ...prev]);
+        } else if (payload.eventType === 'UPDATE') {
+          setBugReports(prev => prev.map(b => b.id === mapped.id ? mapped : b));
+        }
+      }).subscribe();
+
+    const typingChannel = supabase.channel('typing_events', { config: { broadcast: { self: false } } });
+    typingChannel.on('broadcast', { event: 'typing' }, (payload) => {
+      const { userId, username, chatId, isTyping } = payload.payload;
+      if (chatId === activeChat) {
+        setTypingUsers(prev => {
+          const newTyping = { ...prev };
+          if (isTyping) newTyping[userId] = username;
+          else delete newTyping[userId];
+          return newTyping;
+        });
+        scrollToBottom();
+      }
+    }).subscribe();
+
+    broadcastChannelRef.current = typingChannel;
+
+    const sChannel = supabase.channel('status_events', { config: { broadcast: { self: false } } });
+    sChannel.on('broadcast', { event: 'status_update' }, (payload) => {
+      const { userId, status } = payload.payload;
+      setUserStatuses(prev => ({ ...prev, [userId]: status }));
+    }).on('broadcast', { event: 'request_status' }, () => {
+      const saved = localStorage.getItem('myStatus') || 'online';
+      sChannel.send({
+        type: 'broadcast',
+        event: 'status_update',
+        payload: { userId: user.id, status: saved }
+      });
+    }).subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        const saved = localStorage.getItem('myStatus') || 'online';
+        sChannel.send({ type: 'broadcast', event: 'request_status', payload: {} });
+        sChannel.send({
+          type: 'broadcast',
+          event: 'status_update',
+          payload: { userId: user.id, status: saved }
+        });
+      }
+    });
+    statusChannelRef.current = sChannel;
+
+    return () => { 
+      supabase.removeChannel(msgChannel); 
+      supabase.removeChannel(typingChannel); 
+      supabase.removeChannel(bugChannel); 
+      if (sChannel) supabase.removeChannel(sChannel);
+    };
+  }, [router, activeChat]);
+
+  const switchChat = (id: string) => {
+    setActiveChat(id);
+    setUnreadMessages(prev => ({ ...prev, [id]: false }));
+    scrollToBottom();
+  };
+
+  const scrollToBottom = () => setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+
+  const handleTyping = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setNewMessageText(e.target.value);
+    if (broadcastChannelRef.current) {
+      broadcastChannelRef.current.send({ type: 'broadcast', event: 'typing', payload: { userId: currentUser.id, username: currentUser.username, chatId: activeChat, isTyping: true } });
+      clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = setTimeout(() => {
+        broadcastChannelRef.current.send({ type: 'broadcast', event: 'typing', payload: { userId: currentUser.id, username: currentUser.username, chatId: activeChat, isTyping: false } });
+      }, 2000);
+    }
+  };
+
+  const handleDeleteMessage = async (id: string) => {
+    await deleteMessageDB(id);
+  };
+
+  const handleSendMessage = async (e: React.FormEvent, imageUrl: string | null = null) => {
+    if (e) e.preventDefault();
+    if (!newMessageText.trim() && !imageUrl) return;
+    const msgObj = { senderId: currentUser.id, senderName: currentUser.username, senderRole: currentUser.role, text: newMessageText, receiverId: activeChat, imageUrl: imageUrl };
+    setNewMessageText(""); 
+    if (broadcastChannelRef.current) broadcastChannelRef.current.send({ type: 'broadcast', event: 'typing', payload: { userId: currentUser.id, username: currentUser.username, chatId: activeChat, isTyping: false } });
+    await sendMessageDB(msgObj);
+  };
+
+  const handleSendImage = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = (e: any) => {
+      const file = e.target.files[0];
+      if (file) {
+        if (file.size > 100 * 1024 * 1024) return toast.error("Maximum 100MB allowed.");
+        const reader = new FileReader();
+        reader.onloadstart = () => toast.loading("Uploading image...");
+        reader.onloadend = async () => {
+          const base64Url = reader.result as string;
+          await handleSendMessage(null as any, base64Url);
+          toast.dismiss();
+          toast.success("Image sent!");
+        };
+        reader.readAsDataURL(file);
+      }
+    };
+    input.click();
+  };
+
+  const handleAddReaction = async (msgId: number, emoji: string, currentReactions: any) => {
+    const reactions = currentReactions || {};
+    const count = reactions[emoji] || 0;
+    const newReactions = { ...reactions, [emoji]: count + 1 };
+    await supabase.from('messages').update({ reactions: newReactions }).eq('id', msgId);
+    setReactionTargetId(null);
+  };
+
+  const handleSaveProfile = async () => {
+    if (!editName) return toast.warning("Name cannot be empty.");
+    toast.loading("Updating profile...");
+    const updates: any = { username: editName };
+    if (editPassword) updates.password = editPassword;
+    
+    if (avatarFile) {
+      try {
+        const { uploadFileToStorage } = await import('@/lib/db');
+        const url = await uploadFileToStorage(avatarFile, `avatars/${currentUser.id}`);
+        if (url) updates.avatarUrl = url;
+      } catch (err) {
+        console.error("Failed to upload avatar", err);
+      }
+    }
+    
+    await updateUserDB(currentUser.id, updates);
+    const updatedUser = { ...currentUser, ...updates };
+    setCurrentUser(updatedUser);
+    localStorage.setItem('currentUser', JSON.stringify(updatedUser));
+    setEditPassword("");
+    setAvatarFile(null);
+    toast.dismiss();
+    toast.success("Profile updated!");
+  };
+
+  const handleLogout = () => {
+    const toastId = toast.loading("Logging out...");
+    localStorage.removeItem('currentUser');
+    setTimeout(() => {
+      toast.success("Logged out successfully", { id: toastId });
+      router.push('/');
+    }, 600);
+  };
+
+  const handleUpdateStatus = (newStatus: 'online' | 'dnd' | 'snooze') => {
+    setMyStatus(newStatus);
+    localStorage.setItem('myStatus', newStatus);
+    if (statusChannelRef.current) {
+      statusChannelRef.current.send({
+        type: 'broadcast',
+        event: 'status_update',
+        payload: { userId: currentUser.id, status: newStatus }
+      });
+    }
+  };
+
+  const handleAttachReportFile = (type: 'video'|'file') => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    if (type === 'video') input.accept = 'video/*,image/*';
+    input.onchange = async (e: any) => {
+      const file = e.target.files[0];
+      if (file) {
+        if (file.size > 100 * 1024 * 1024) return toast.error("Maximum file size is 100MB.");
+        toast.loading(`Uploading ${type}...`);
+        try {
+          const { uploadFileToStorage } = await import('@/lib/db');
+          const url = await uploadFileToStorage(file, `bugs/${currentUser.id}`);
+          toast.dismiss();
+          if (url) {
+            toast.success("File attached.");
+            setNewReport({ ...newReport, files: [...newReport.files, { name: file.name, type: file.type.includes('video') ? 'video' : 'file', url }] });
+          } else {
+            toast.error("Upload failed.");
+          }
+        } catch (err) {
+          toast.dismiss();
+          toast.error("Upload error.");
+          console.error(err);
+        }
+      }
+    };
+    input.click();
+  };
+
+  const handleSubmitReport = async () => {
+    if (!newReport.title || !newReport.description) return toast.warning("Title and Description are required.");
+    toast.loading(`Submitting ${newReport.type}...`);
+    const reportObj = {
+      title: newReport.title,
+      description: newReport.description,
+      type: newReport.type,
+      status: 'New',
+      reporterId: currentUser.id,
+      severity: newReport.type === 'Bug' ? newReport.severity : null,
+      platform: newReport.type === 'Bug' ? newReport.platform : null,
+      files: newReport.files
+    };
+    const saved = await createBugReport(reportObj);
+    toast.dismiss();
+    if (saved) {
+      toast.success("Submitted successfully! Developers will review it soon.");
+      setNewReport({ title: '', description: '', type: 'Bug', files: [], severity: 'Moderate', platform: 'Desktop' });
+      setActiveTab('my_reports');
+    }
+  };
+
+  const getStatusColor = (status: string) => {
+    switch(status) {
+      case 'Fixed': return 'text-[#7a9e7e] bg-[#7a9e7e]/10 border-[#7a9e7e]/20';
+      case 'In Progress': return 'text-[#7a8da0] bg-[#7a8da0]/10 border-[#7a8da0]/20';
+      case 'Reopened': return 'text-[#a05a50] bg-[#a05a50]/10 border-[#a05a50]/20';
+      case 'Not a Bug': return 'text-muted-foreground bg-card/50 border-border';
+      default: return 'text-[#b8956a] bg-[#b8956a]/10 border-[#b8956a]/20';
+    }
+  };
+
+  if (!mounted || !currentUser) return null;
+
+  return (
+    <motion.div 
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.4 }}
+      className="min-h-screen flex bg-background text-foreground font-sans selection:bg-[#3a3530] relative w-full"
+    >
+      {isProfileOpen && <div className="fixed inset-0 z-40" onClick={() => setIsProfileOpen(false)}></div>}
+      
+      <aside className="fixed inset-y-0 left-0 z-50 bg-background border-r border-border w-16 hover:w-64 group overflow-hidden flex flex-col transition-all duration-300">
+        <div className="h-20 flex items-center px-4 border-b border-border shrink-0">
+          <div className="bg-foreground h-8 w-8 rounded-md flex items-center justify-center shrink-0"><span className="text-background font-bold text-sm">ZD</span></div>
+          <span className="ml-3 font-bold text-foreground whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300">ZeroDown Hub</span>
+        </div>
+        <nav className="flex-1 py-6 flex flex-col gap-1 px-3">
+          {[
+            { id: 'home', icon: Home, label: 'Overview' },
+            { id: 'database', icon: Search, label: 'Bug Database' },
+            { id: 'submit', icon: Plus, label: 'Submit Report' },
+            { id: 'my_reports', icon: ListTodo, label: 'My Submissions' },
+            { id: 'chat', icon: MessageSquare, label: 'Global Chat' },
+          ].map(item => (
+            <button key={item.id} onClick={() => setActiveTab(item.id as any)} className={`flex items-center h-11 px-2 rounded-md relative transition-all duration-200 ${activeTab === item.id ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground/80 hover:bg-card'}`}>
+              {activeTab === item.id && <div className="absolute left-0 w-0.5 h-5 bg-foreground rounded-r-sm" />}
+              <div className="relative flex items-center justify-center ml-1 shrink-0">
+                <item.icon className="w-5 h-5" />
+              </div>
+              <span className="ml-4 text-sm font-medium whitespace-nowrap overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity duration-300">{item.label}</span>
+            </button>
+          ))}
+        </nav>
+      </aside>
+
+      <div className="flex-1 ml-16 flex flex-col">
+        <header className="h-20 flex items-center justify-between px-10 border-b border-border bg-background sticky top-0 z-40">
+          <h1 className="text-xl font-bold tracking-tight text-foreground">
+            {activeTab === 'home' ? 'Overview' :
+             activeTab === 'database' ? 'Global Bug Database' :
+             activeTab === 'chat' ? 'Global Chat' : 
+             activeTab === 'settings' ? 'Settings' : 
+             activeTab === 'my_reports' ? 'My Submissions' :
+             activeTab === 'submit' ? 'Submit Report' : 'Dashboard'}
+          </h1>
+          <div className="relative z-50">
+            <button onClick={() => setIsProfileOpen(!isProfileOpen)} className="w-9 h-9 rounded-full bg-[#3a3530] hover:bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-xs font-semibold text-foreground/90 focus:outline-none overflow-hidden">
+              {currentUser.avatarUrl ? <img src={currentUser.avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : getInitials(currentUser.username)}
+            </button>
+            <AnimatePresence>
+              {isProfileOpen && (
+                <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4 }} transition={{ duration: 0.15 }} className="absolute right-0 top-full mt-2 w-56 bg-card border border-border rounded-md py-1 z-50">
+                  <div className="px-4 py-3 border-b border-border mb-1">
+                    <p className="font-medium text-foreground text-sm truncate">{currentUser.username}</p>
+                    <p className="text-xs text-muted-foreground truncate">Tester</p>
+                  </div>
+
+                  {/* segment status switcher in dropdown */}
+                  <div className="px-4 py-2 border-b border-border mb-1">
+                    <p className="text-[9px] font-bold uppercase text-muted-foreground/70 mb-1.5">My Status</p>
+                    <div className="flex bg-[#3a3530]/50 border border-border rounded p-0.5 gap-0.5 w-full">
+                      {(['online', 'dnd', 'snooze'] as const).map(s => {
+                        const title = s === 'online' ? 'Online' : s === 'dnd' ? 'Do Not Disturb' : 'Snooze';
+                        const dotColor = s === 'online' ? 'bg-[#7a9e7e]' : s === 'dnd' ? 'bg-[#a05a50]' : 'bg-[#b8956a]';
+                        return (
+                          <button
+                            key={s}
+                            onClick={(e) => { e.stopPropagation(); handleUpdateStatus(s); }}
+                            title={title}
+                            className={`flex-1 py-1.5 flex items-center justify-center gap-1 rounded transition-all text-[10px] font-medium ${
+                              myStatus === s 
+                                ? 'bg-card border border-border shadow-sm text-foreground' 
+                                : 'text-muted-foreground opacity-60 hover:opacity-100'
+                            }`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} />
+                            <span className="capitalize">{s}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="px-1.5">
+                    <button onClick={() => { setActiveTab('settings'); setIsProfileOpen(false); }} className="w-full flex items-center gap-2 px-2.5 py-2 text-sm text-foreground/80 hover:bg-[#3a3530] hover:text-foreground rounded-md transition-colors"><Settings className="w-4 h-4" /> Settings</button>
+                  </div>
+                  <div className="h-px bg-border my-1"></div>
+                  <div className="px-1.5">
+                    <button onClick={handleLogout} className="w-full flex items-center gap-2 px-2.5 py-2 text-sm text-[#a05a50] hover:bg-[#a05a50]/10 hover:text-[#a05a50] rounded-md transition-colors"><LogOut className="w-4 h-4" /> Log Out</button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </header>
+
+        <main className="flex-1 overflow-y-auto scrollbar-hide p-10 max-w-[1600px] mx-auto w-full">
+          
+          {activeTab === 'home' && (
+            <div className="max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
+              {/* MAIN CONTENT (Left Col, Span 3) */}
+              <div className="lg:col-span-3 space-y-8">
+                {/* GREETING SECTION */}
+                <div>
+                  <h2 className="text-xl font-medium text-foreground mb-1">Hey {currentUser.username}, welcome.</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Today is {currentTime ? currentTime.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : '...'} • {currentTime ? currentTime.toLocaleTimeString() : '...'}
+                  </p>
+                </div>
+
+                {/* STAT CARDS - BENTO GRID */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Activity Summary with Switch (Vertical) */}
+                  <div className="col-span-1 bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 h-56 flex flex-col justify-between hover:border-[#8c8279]/30">
+                    <div className="flex justify-between items-start mb-4">
+                      <div>
+                        <h3 className="text-sm font-bold text-foreground">My Reporting</h3>
+                        <p className="text-xs text-muted-foreground">{showRecentActivity ? 'This Month' : 'Today'}</p>
+                      </div>
+                      {/* Segmented Switcher */}
+                      <div className="flex bg-[#3a3530]/50 border border-border/80 rounded-md p-0.5 gap-0.5 shrink-0 self-center">
+                        {[
+                          { val: false, label: "Today" },
+                          { val: true, label: "Month" }
+                        ].map(tab => (
+                          <button
+                            key={String(tab.val)}
+                            onClick={() => setShowRecentActivity(tab.val)}
+                            className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all duration-300 ${
+                              showRecentActivity === tab.val 
+                                ? 'bg-card border border-border shadow-sm text-foreground' 
+                                : 'text-muted-foreground opacity-60 hover:opacity-100'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    
+                    <div className="flex-1 flex flex-col justify-end">
+                      <p className="text-xs font-bold text-muted-foreground mb-1 uppercase tracking-wide">Reported</p>
+                      <p className="text-4xl font-bold text-foreground">
+                        {showRecentActivity 
+                          ? bugReports.filter(b=>b.reporterId===currentUser.id && new Date(b.createdAt).getMonth()===new Date().getMonth()).length
+                          : bugReports.filter(b=>b.reporterId===currentUser.id && new Date(b.createdAt).toDateString()===new Date().toDateString()).length}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* QA Workflow with Switch */}
+                  <div className="col-span-1 bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 h-56 flex flex-col justify-between hover:border-[#8c8279]/30">
+                    <div className="flex justify-between items-start mb-4">
+                      <div>
+                        <h3 className="text-sm font-bold text-foreground">QA Workflow</h3>
+                        <p className="text-xs text-muted-foreground">{showWorkflowMetric ? 'Ready to Test' : 'My Total Reports'}</p>
+                      </div>
+                      {/* Segmented Switcher */}
+                      <div className="flex bg-[#3a3530]/50 border border-border/80 rounded-md p-0.5 gap-0.5 shrink-0 self-center">
+                        {[
+                          { val: false, label: "Total" },
+                          { val: true, label: "Testing" }
+                        ].map(tab => (
+                          <button
+                            key={String(tab.val)}
+                            onClick={() => setShowWorkflowMetric(tab.val)}
+                            className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all duration-300 ${
+                              showWorkflowMetric === tab.val 
+                                ? 'bg-card border border-border shadow-sm text-foreground' 
+                                : 'text-muted-foreground opacity-60 hover:opacity-100'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    
+                    <div className="flex-1 flex flex-col justify-end">
+                      <p className="text-xs font-bold text-muted-foreground mb-1 uppercase tracking-wide">{showWorkflowMetric ? 'On Testing' : 'My Submissions'}</p>
+                      <p className="text-4xl font-bold text-foreground">
+                        {showWorkflowMetric 
+                          ? bugReports.filter(b=>b.status==='On Testing').length
+                          : bugReports.filter(b=>b.reporterId===currentUser.id).length}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* GRAPHS AND RECENT ACTIVITY */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Custom Tailwind Chart */}
+                  <div className="bg-card border border-border rounded-md p-6">
+                    <h3 className="text-sm font-bold text-foreground mb-6 flex items-center gap-2"><Bug className="w-4 h-4 text-[#a05a50]"/> Reports By Severity</h3>
+                    <div className="space-y-4">
+                      {['Critical', 'Major', 'Moderate', 'Minor'].map((sev, idx) => {
+                        const count = bugReports.filter(b => b.severity === sev).length;
+                        const max = bugReports.length || 1;
+                        const percentage = Math.round((count / max) * 100);
+                        const colors = ['bg-[#a05a50]', 'bg-[#b8956a]', 'bg-[#b8956a]', 'bg-[#7a8da0]'];
+                        return (
+                          <div key={sev} className="space-y-1.5">
+                            <div className="flex justify-between text-xs font-bold">
+                              <span className="text-foreground/80">{sev}</span>
+                              <span className="text-muted-foreground">{count} reports</span>
+                            </div>
+                            <div className="h-2.5 w-full bg-background rounded-full overflow-hidden border border-border/50">
+                              <motion.div initial={{ width: 0 }} animate={{ width: `${percentage}%` }} transition={{ duration: 1, delay: idx * 0.1 }} className={`h-full ${colors[idx]} rounded-full`} />
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Recent Activity */}
+                  <div className="bg-card border border-border rounded-md p-6">
+                    <h3 className="text-sm font-bold text-foreground mb-6 flex items-center gap-2"><Activity className="w-4 h-4 text-[#7a9e7e]"/> Recent Activity</h3>
+                    <div className="space-y-4">
+                      {bugReports.slice(0, 3).map((bug, i) => (
+                        <div key={i} className="flex items-start gap-3 p-3 rounded-md bg-background/50 border border-border/50 hover:border-[#8c8279]/30 transition-colors cursor-pointer" onClick={() => { setActiveTab('my_reports'); setExpandedBugId(bug.id); }}>
+                          <div className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${bug.type === 'Bug' ? 'bg-[#a05a50]/10 text-[#a05a50]' : 'bg-[#7a8da0]/10 text-[#7a8da0]'}`}>
+                            {bug.type === 'Bug' ? <Bug className="w-4 h-4"/> : <Lightbulb className="w-4 h-4"/>}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-bold text-foreground/90 truncate">{bug.title}</p>
+                            <p className="text-xs text-muted-foreground truncate mt-0.5">{bug.status} • {bug.severity}</p>
+                          </div>
+                        </div>
+                      ))}
+                      {bugReports.length === 0 && <p className="text-xs text-muted-foreground text-center py-4">No recent activity.</p>}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* SIDEBAR PRESENCE (Right Col, Span 1) */}
+              <div className="lg:col-span-1">
+                {/* TEAM PRESENCE WIDGET (Thin & Long) */}
+                <div className="bg-card border border-border rounded-md p-5 flex flex-col gap-4 w-full transition-all duration-300 hover:border-[#8c8279]/30 lg:sticky lg:top-24">
+                  <div className="flex items-center justify-between border-b border-border/50 pb-2.5">
+                    <span className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider flex items-center gap-1.5">
+                      <Activity className="w-3.5 h-3.5 text-[#7a9e7e]" /> Team Presence
+                    </span>
+                    <span className="text-[10px] font-medium bg-[#7a9e7e]/10 text-[#7a9e7e] px-2 py-0.5 rounded-full">
+                      {Object.values(userStatuses).filter(s => s === 'online' || s === 'dnd' || s === 'snooze').length} Connected
+                    </span>
+                  </div>
+                  
+                  <div className="flex flex-col gap-2.5 max-h-[480px] overflow-y-auto pr-1">
+                    {users.filter(u => u.id !== currentUser.id).map(u => {
+                      const status = userStatuses[u.id] || 'offline';
+                      const statusColor = 
+                        status === 'online' ? 'bg-[#7a9e7e]' : 
+                        status === 'dnd' ? 'bg-[#a05a50]' : 
+                        status === 'snooze' ? 'bg-[#b8956a]' : 
+                        'bg-zinc-500/50';
+                        
+                      const statusLabel = 
+                        status === 'online' ? 'Online' : 
+                        status === 'dnd' ? 'DND' : 
+                        status === 'snooze' ? 'Snooze' : 
+                        'Offline';
+                      
+                      return (
+                        <div key={u.id} className="flex items-center justify-between bg-background/50 border border-border/40 rounded p-2.5 hover:border-[#8c8279]/20 transition-all select-none">
+                          <div className="flex items-center gap-3">
+                            <div className="relative">
+                              <div className="w-8 h-8 rounded-full bg-[#3a3530] flex items-center justify-center text-[10px] font-bold text-foreground overflow-hidden border border-border/50">
+                                {u.avatarUrl ? <img src={u.avatarUrl} alt="" className="w-full h-full object-cover" /> : getInitials(u.username)}
+                              </div>
+                              <span className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-background ${statusColor}`} />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-bold text-xs text-foreground truncate max-w-[100px]">{u.username}</p>
+                              <p className="text-[10px] text-muted-foreground truncate capitalize">{u.role === 'Admin' ? 'Admin' : u.role}</p>
+                            </div>
+                          </div>
+                          <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
+                            status === 'online' ? 'bg-[#7a9e7e]/10 text-[#7a9e7e]' :
+                            status === 'dnd' ? 'bg-[#a05a50]/10 text-[#a05a50]' :
+                            status === 'snooze' ? 'bg-[#b8956a]/10 text-[#b8956a]' :
+                            'bg-zinc-500/10 text-zinc-500'
+                          }`}>
+                            {statusLabel}
+                          </span>
+                        </div>
+                      );
+                    })}
+                    {users.filter(u => u.id !== currentUser.id).length === 0 && (
+                      <span className="text-xs text-muted-foreground italic py-2 text-center">No other team members yet.</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'submit' && (
+            <div className="max-w-[1600px] mx-auto space-y-10">
+              
+              {/* SUBMIT REPORT FORM */}
+              <section>
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                  <h2 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-3">
+                    <span className="w-8 h-8 rounded-full bg-card flex items-center justify-center border border-border"><Plus className="w-4 h-4 text-muted-foreground"/></span> 
+                    Submit Report
+                  </h2>
+                  <div className="flex gap-2 p-1 bg-card/50 border border-border rounded-md">
+                    <button onClick={() => setNewReport({...newReport, type: 'Bug'})} className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${newReport.type === 'Bug' ? 'bg-[#a05a50] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>Bug</button>
+                    <button onClick={() => setNewReport({...newReport, type: 'Feedback'})} className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${newReport.type === 'Feedback' ? 'bg-[#7a8da0] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>Feedback</button>
+                  </div>
+                </div>
+                
+                <div className="bg-card/30 border border-border/50 rounded-md p-8 relative overflow-hidden">
+                  
+                  <div className="space-y-6 relative z-10">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="space-y-2">
+                        <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">Title</label>
+                        <Input value={newReport.title} onChange={e => setNewReport({...newReport, title: e.target.value})} placeholder={newReport.type === 'Feedback' ? "E.g. Add a dark mode to the lobby" : "E.g. Player falls through floor in Lobby"} className="h-12 bg-background border-border focus-visible:ring-[#8c8279]/50 rounded-md" />
+                      </div>
+                      
+                      {newReport.type === 'Bug' && (
+                        <>
+                          <div className="space-y-2">
+                            <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">Severity</label>
+                            <select value={newReport.severity} onChange={e => setNewReport({...newReport, severity: e.target.value})} className="w-full h-12 bg-background border border-border focus:ring-[#8c8279]/50 rounded-md px-4 text-sm text-foreground outline-none">
+                              <option value="Minor">Minor</option>
+                              <option value="Moderate">Moderate</option>
+                              <option value="Major">Major</option>
+                              <option value="Critical">Critical</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">Platform</label>
+                            <select value={newReport.platform} onChange={e => setNewReport({...newReport, platform: e.target.value})} className="w-full h-12 bg-background border border-border focus:ring-[#8c8279]/50 rounded-md px-4 text-sm text-foreground outline-none">
+                              <option value="Desktop">Desktop</option>
+                              <option value="Mobile">Mobile</option>
+                              <option value="Console">Console</option>
+                            </select>
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">Detailed Description</label>
+                      <textarea value={newReport.description} onChange={e => setNewReport({...newReport, description: e.target.value})} placeholder="Steps to reproduce or feedback details..." className="w-full h-32 bg-background border border-border rounded-md p-4 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-[#8c8279]/50 resize-none" />
+                    </div>
+
+                    <div className="space-y-3">
+                      <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">Attachments (Max 100MB)</label>
+                      <div className="flex gap-3">
+                        <Button onClick={() => handleAttachReportFile('video')} variant="outline" className="border-border bg-background hover:bg-[#3a3530] h-11 px-6 rounded-md"><Video className="w-4 h-4 mr-2 text-muted-foreground" /> Image/Video</Button>
+                      </div>
+                      {newReport.files.length > 0 && (
+                        <div className="flex flex-wrap gap-2 pt-2">
+                          {newReport.files.map((f, i) => (
+                            <span key={i} className="text-xs bg-background border border-border text-foreground/80 px-3 py-1.5 rounded-md flex items-center gap-2">
+                              {f.type === 'video' ? <Video className="w-3 h-3 text-muted-foreground"/> : <FileText className="w-3 h-3 text-muted-foreground"/>} {f.name}
+                              <Trash2 onClick={() => setNewReport({...newReport, files: newReport.files.filter((_, idx)=>idx!==i)})} className="w-3 h-3 ml-2 text-muted-foreground/70 hover:text-[#a05a50] cursor-pointer" />
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-4 flex justify-end">
+                      <Button onClick={() => {
+                        handleSubmitReport();
+                      }} className="h-12 px-8 bg-foreground text-background hover:bg-foreground/90 rounded-md font-bold transition-all">
+                        Submit Report
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {(activeTab === 'my_reports' || activeTab === 'database') && (
+            <div className="max-w-[1600px] mx-auto space-y-10">
+              {/* BUG REPORTS LIST (Shared for My Reports and Database) */}
+              <section>
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                  <h2 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-3">
+                    <span className="w-8 h-8 rounded-full bg-card flex items-center justify-center border border-border">
+                      {activeTab === 'database' ? <Search className="w-4 h-4 text-muted-foreground"/> : <ListTodo className="w-4 h-4 text-muted-foreground"/>}
+                    </span> 
+                    {activeTab === 'database' ? 'Global Bug Database' : 'My Submissions'}
+                  </h2>
+                  <div className="flex items-center gap-2">
+                    <div className="flex bg-card/50 p-1 border border-border rounded-md mr-2">
+                      {['All', 'Open', 'On Testing', 'Fixed'].map(stat => (
+                        <button key={stat} onClick={() => setFilterStatus(stat)} className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${filterStatus === stat ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>{stat}</button>
+                      ))}
+                    </div>
+                    <div className="relative">
+                      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                      <Input value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} placeholder="Search reports..." className="pl-9 bg-card/50 border-border text-sm h-10 w-48 focus-visible:ring-1 focus-visible:ring-[#8c8279]/30" />
+                    </div>
+                    <select value={filterSeverity} onChange={e=>setFilterSeverity(e.target.value)} className="bg-card/50 border border-border rounded-md text-sm h-10 px-3 text-foreground/80 focus:outline-none">
+                      <option value="All">All Severities</option>
+                      <option value="Minor">Minor</option>
+                      <option value="Moderate">Moderate</option>
+                      <option value="Major">Major</option>
+                      <option value="Critical">Critical</option>
+                    </select>
+                  </div>
+                </div>
+
+                {bugReports.filter(bug => {
+                  if (activeTab === 'my_reports' && bug.reporterId !== currentUser.id) return false;
+                  if (filterSeverity !== 'All' && bug.severity !== filterSeverity) return false;
+                  if (searchQuery && !bug.title.toLowerCase().includes(searchQuery.toLowerCase())) return false;
+                  if (filterStatus === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
+                  if (filterStatus === 'On Testing' && bug.status !== 'On Testing') return false;
+                  if (filterStatus === 'Fixed' && bug.status !== 'Fixed') return false;
+                  return true;
+                }).length === 0 ? (
+                   <div className="text-center py-16 text-muted-foreground/70 border border-dashed border-border rounded-md bg-card/20">
+                     No reports found.
+                   </div>
+                ) : (
+                  <div className="space-y-4">
+                    {bugReports.filter(bug => {
+                      if (activeTab === 'my_reports' && bug.reporterId !== currentUser.id) return false;
+                      if (filterSeverity !== 'All' && bug.severity !== filterSeverity) return false;
+                      if (searchQuery && !bug.title.toLowerCase().includes(searchQuery.toLowerCase())) return false;
+                      if (filterStatus === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
+                      if (filterStatus === 'On Testing' && bug.status !== 'On Testing') return false;
+                      if (filterStatus === 'Fixed' && bug.status !== 'Fixed') return false;
+                      return true;
+                    }).sort((a, b) => {
+                      const sevMap: any = { Critical: 4, Major: 3, Moderate: 2, Minor: 1 };
+                      const aSev = sevMap[a.severity] || 0;
+                      const bSev = sevMap[b.severity] || 0;
+                      if (aSev !== bSev) return bSev - aSev;
+                      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+                    }).map(bug => {
+                      const isExpanded = expandedBugId === bug.id;
+                      const reporterName = users.find(u => u.id === bug.reporterId)?.username || 'Unknown';
+                      return (
+                        <div key={bug.id} className={`rounded-md border transition-all duration-300 overflow-hidden ${isExpanded ? 'bg-card border-[#8c8279]/30' : 'bg-card/50 border-border/50 hover:bg-card/80 hover:border-[#8c8279]/30'}`}>
+                          <div onClick={() => setExpandedBugId(isExpanded ? null : bug.id)} className="group p-5 flex flex-col md:flex-row md:items-center justify-between cursor-pointer select-none gap-4">
+                            <div className="flex items-center gap-4">
+                              <div className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 border border-border bg-card`}>
+                                {bug.type === 'Bug' ? <Bug className="w-5 h-5 text-muted-foreground"/> : <Lightbulb className="w-5 h-5 text-muted-foreground"/>}
+                              </div>
+                              <div>
+                                <h3 className="font-bold text-foreground group-hover:text-foreground transition-colors">{bug.title}</h3>
+                                <div className="flex items-center gap-2 mt-1">
+                                  <p className="text-xs text-muted-foreground">{new Date(bug.createdAt).toLocaleDateString()}</p>
+                                  {activeTab === 'database' && (
+                                    <>
+                                      <span className="text-[#8c8279]/30">•</span>
+                                      <span className="text-xs font-medium text-muted-foreground flex items-center gap-1"><User className="w-3 h-3"/> {reporterName}</span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex flex-col md:flex-row items-start md:items-center justify-between md:justify-end gap-3 md:gap-6 w-full md:w-auto pl-14 md:pl-0 mt-2 md:mt-0">
+                              <div className="flex gap-2">
+                                {bug.severity && <span className="text-[10px] px-2 py-1 rounded-md font-bold uppercase tracking-wide bg-[#a05a50]/10 text-[#a05a50] border border-[#a05a50]/20">{bug.severity}</span>}
+                                {bug.platform && <span className="text-[10px] px-2 py-1 rounded-md font-bold uppercase tracking-wide bg-[#7a8da0]/10 text-[#7a8da0] border border-[#7a8da0]/20">{bug.platform}</span>}
+                              </div>
+                              <div className="flex items-center gap-4">
+                                <span className={`text-[10px] px-3 py-1.5 rounded-full font-bold uppercase tracking-wide border ${getStatusColor(bug.status)}`}>
+                                  {bug.status}
+                                </span>
+                                {isExpanded ? <ChevronUp className="w-5 h-5 text-muted-foreground hidden md:block" /> : <ChevronDown className="w-5 h-5 text-muted-foreground group-hover:text-foreground/80 transition-colors hidden md:block" />}
+                              </div>
+                            </div>
+                          </div>
+
+                          <AnimatePresence>
+                            {isExpanded && (
+                              <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.15 }} className="border-t border-border bg-background/50">
+                                <div className="p-6 space-y-6 md:pl-[4.5rem]">
+                                  
+                                  <div>
+                                    <h4 className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-2">Description</h4>
+                                    <p className="text-sm text-foreground/80 leading-relaxed whitespace-pre-wrap">{bug.description}</p>
+                                  </div>
+
+                                  {bug.files && bug.files.length > 0 && (
+                                    <div>
+                                      <h4 className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-3">Attachments</h4>
+                                      <div className="flex flex-wrap gap-3">
+                                        {bug.files.map((f:any, i:number) => (
+                                          <div key={i} onClick={() => f.url && window.open(f.url, '_blank')} className="flex items-center gap-3 bg-card border border-border p-2.5 rounded-md cursor-pointer hover:border-[#8c8279]/30 transition-colors">
+                                            {f.type === 'video' ? <Video className="w-4 h-4 text-muted-foreground" /> : <FileText className="w-4 h-4 text-muted-foreground" />} 
+                                            <span className="text-xs font-medium text-foreground/80">{f.name}</span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {bug.adminComment && (
+                                    <div className="bg-[#b8956a]/10 border border-[#b8956a]/20 rounded-md p-4 mt-4 relative overflow-hidden flex flex-col gap-3">
+                                      <div className="absolute left-0 top-0 bottom-0 w-1 bg-[#b8956a]"></div>
+                                      <div className="flex items-center gap-2">
+                                        <div className="w-6 h-6 rounded-full bg-[#b8956a]/15 flex items-center justify-center border border-[#b8956a]/20 overflow-hidden shrink-0">
+                                          {users.find(u => u.id === (bug.adminId || bug.adminid))?.avatarUrl ? <img src={users.find(u => u.id === (bug.adminId || bug.adminid))!.avatarUrl} className="w-full h-full object-cover"/> : <User className="w-3 h-3 text-[#b8956a]" />}
+                                        </div>
+                                        <div>
+                                          <h4 className="text-[10px] font-bold uppercase text-[#b8956a] tracking-wide leading-none">Developer Comment</h4>
+                                          <span className="text-[10px] text-[#b8956a]/70 font-medium">From: {users.find(u => u.id === (bug.adminId || bug.adminid))?.username || 'Admin'}</span>
+                                        </div>
+                                      </div>
+                                      <p className="text-sm text-[#b8956a]/80 leading-relaxed italic ml-8">"{bug.adminComment}"</p>
+                                    </div>
+                                  )}
+
+                                  {bug.status === 'On Testing' && bug.reporterId === currentUser.id && (
+                                    <div className="mt-6 p-4 rounded-md border border-[#7a8da0]/20 bg-[#7a8da0]/10 flex flex-col md:flex-row items-center justify-between gap-4">
+                                      <div>
+                                        <h4 className="text-sm font-bold text-[#7a8da0]">Ready for Testing</h4>
+                                        <p className="text-xs text-[#7a8da0]/80 mt-1">A developer has requested that you verify this fix.</p>
+                                      </div>
+                                      <div className="flex flex-col gap-3 w-full md:w-auto">
+                                        <div className="flex items-center gap-3">
+                                          <Button onClick={() => setReopenBugId(bug.id)} className="flex-1 md:flex-none bg-[#a05a50]/10 hover:bg-[#a05a50]/15 text-[#a05a50] border border-[#a05a50]/20">Not Fixed (Re-Open)</Button>
+                                          <Button onClick={async () => await updateBugReport(bug.id, { status: 'Fixed' })} className="flex-1 md:flex-none bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 text-foreground font-bold">Mark as Fixed</Button>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {(bug.status === 'Fixed' || bug.status === 'On Testing') && bug.reporterId === currentUser.id && (
+                                    <div className="mt-4">
+                                      {reopenBugId === bug.id ? (
+                                        <div className="bg-[#a05a50]/10 border border-[#a05a50]/20 p-4 rounded-md flex flex-col gap-3 mt-2">
+                                          <h4 className="text-xs font-bold text-[#a05a50]">Why are you re-opening this bug?</h4>
+                                          <textarea value={reopenComment} onChange={e=>setReopenComment(e.target.value)} placeholder="Explain what is still broken..." className="w-full h-20 bg-background border border-border rounded-md p-3 text-sm text-foreground focus:outline-none focus:border-[#a05a50]/50 resize-none" />
+                                          <div className="flex items-center justify-end gap-3">
+                                            <Button onClick={() => { setReopenBugId(null); setReopenComment(""); }} variant="ghost" className="text-muted-foreground hover:text-foreground hover:bg-[#3a3530] h-8 text-xs">Cancel</Button>
+                                            <Button onClick={async () => {
+                                              if (!reopenComment.trim()) return toast.warning("Please provide a reason.");
+                                              toast.loading("Re-opening bug...");
+                                              await updateBugReport(bug.id, { status: 'Reopened', description: bug.description + `\n\n[Reopened by Tester]: ${reopenComment}` });
+                                              setReopenBugId(null);
+                                              setReopenComment("");
+                                              toast.dismiss();
+                                              toast.success("Bug re-opened!");
+                                            }} className="bg-[#a05a50] hover:bg-[#a05a50]/90 text-foreground font-bold h-8 text-xs">Confirm Re-Open</Button>
+                                          </div>
+                                        </div>
+                                      ) : bug.status === 'Fixed' ? (
+                                        <div className="flex justify-end">
+                                          <Button onClick={() => setReopenBugId(bug.id)} variant="outline" className="border-[#a05a50]/20 text-[#a05a50] hover:bg-[#a05a50]/10 text-xs h-8">Wait, it's not fixed! (Re-Open)</Button>
+                                        </div>
+                                      ) : null}
+                                    </div>
+                                  )}
+
+                                  {bug.reporterId === currentUser.id && (
+                                    <div className="mt-6 pt-4 border-t border-border/50 flex justify-end">
+                                      <Button onClick={async (e) => {
+                                        e.stopPropagation();
+                                        if(confirm("Are you sure you want to delete this report? This action cannot be undone.")) {
+                                          toast.loading("Deleting report...");
+                                          await deleteBugReport(bug.id);
+                                          setBugReports(prev => prev.filter(b => b.id !== bug.id));
+                                          toast.dismiss();
+                                          toast.success("Report deleted successfully.");
+                                        }
+                                      }} variant="ghost" className="text-muted-foreground hover:text-[#a05a50] hover:bg-[#a05a50]/10 text-xs h-8">
+                                        <Trash2 className="w-3.5 h-3.5 mr-2" /> Delete Report
+                                      </Button>
+                                    </div>
+                                  )}
+                                </div>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+            </div>
+          )}
+
+          {activeTab === 'chat' && (
+            <div className="flex h-[75vh] bg-card border border-border rounded-md overflow-hidden">
+              <div className="w-64 border-r border-border bg-background flex flex-col">
+                <div className="p-4 border-b border-border"><h2 className="font-bold text-sm text-muted-foreground uppercase tracking-wide">Channels</h2></div>
+                <div className="flex-1 overflow-y-auto p-3 space-y-6">
+                  <div>
+                    <button onClick={() => switchChat('global')} className={`w-full flex items-center gap-3 px-3 py-2 rounded-md transition-colors relative ${activeChat === 'global' ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:bg-card'}`}>
+                      <Hash className="w-4 h-4" /> <span className="font-medium text-sm">Global Chat</span>
+                      {unreadMessages['global'] && <span className="absolute right-3 w-2 h-2 rounded-full bg-[#7a8da0]"></span>}
+                    </button>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-muted-foreground/70 px-3 mb-2 block">Direct Messages</span>
+                    {users.filter(u => u.id !== currentUser.id).map(u => (
+                      <button key={u.id} onClick={() => switchChat(u.id)} className={`w-full flex items-center gap-3 px-3 py-2 rounded-md transition-colors mb-1 relative ${activeChat === u.id ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:bg-card'}`}>
+                        <div className="relative shrink-0">
+                          <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold overflow-hidden ${u.role === 'Admin' ? 'bg-[#b8956a]/15 text-[#b8956a] border border-[#b8956a]/20' : u.role === 'Scripter' ? 'bg-[#3a3530] text-foreground/80' : 'bg-[#a05a50]/10 text-[#a05a50] border border-[#a05a50]/20'}`}>
+                            {u.avatarUrl ? <img src={u.avatarUrl} alt={u.username} className="w-full h-full object-cover"/> : getInitials(u.username)}
+                          </div>
+                          <span className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-background ${
+                            userStatuses[u.id] === 'online' ? 'bg-[#7a9e7e]' :
+                            userStatuses[u.id] === 'dnd' ? 'bg-[#a05a50]' :
+                            userStatuses[u.id] === 'snooze' ? 'bg-[#b8956a]' :
+                            'bg-zinc-500'
+                          }`} />
+                        </div>
+                        <span className="font-medium text-sm truncate">{u.username}</span>
+                        {unreadMessages[u.id] && <span className="absolute right-3 w-2 h-2 rounded-full bg-[#7a8da0]"></span>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex-1 flex flex-col bg-background relative">
+                <div className="p-4 border-b border-border bg-background flex items-center gap-3">
+                  {activeChat === 'global' ? <Hash className="w-5 h-5 text-muted-foreground"/> : <User className="w-5 h-5 text-muted-foreground"/>}
+                  <h2 className="font-bold text-foreground">{activeChat === 'global' ? 'Global Chat' : users.find(u=>u.id===activeChat)?.username || 'Unknown'}</h2>
+                </div>
+                
+                <div className="flex-1 overflow-y-auto p-6 space-y-6">
+                  {activeChat === 'global' ? (
+                    <div className="text-center pb-8 border-b border-border/50 mb-8">
+                      <div className="w-16 h-16 bg-card rounded-md flex items-center justify-center mx-auto mb-4 border border-border">
+                        <Hash className="w-8 h-8 text-muted-foreground" />
+                      </div>
+                      <h3 className="text-xl font-bold text-foreground">Welcome to Global</h3>
+                      <p className="text-sm text-muted-foreground mt-2">Chat with Admins, Scripters, and other Testers here.</p>
+                    </div>
+                  ) : (
+                    <div className="text-center pb-8 border-b border-border/50 mb-8">
+                      <div className="w-20 h-20 bg-card rounded-full flex items-center justify-center mx-auto mb-4 border border-border overflow-hidden">
+                        {users.find(u=>u.id===activeChat)?.avatarUrl ? <img src={users.find(u=>u.id===activeChat)!.avatarUrl} className="w-full h-full object-cover"/> : getInitials(users.find(u=>u.id===activeChat)?.username || '')}
+                      </div>
+                      <h3 className="text-xl font-bold text-foreground">{users.find(u=>u.id===activeChat)?.username}</h3>
+                      <p className="text-sm text-muted-foreground mt-2">This is the start of your direct message history.</p>
+                    </div>
+                  )}
+
+                  {messages.filter(m => activeChat === 'global' ? m.receiverId === 'global' || !m.receiverId : (m.senderId === currentUser.id && m.receiverId === activeChat) || (m.senderId === activeChat && m.receiverId === currentUser.id)).map(msg => {
+                    const isMe = msg.senderId === currentUser.id;
+                    const isAdmin = msg.senderRole === 'Admin';
+                    const isTester = msg.senderRole === 'Tester';
+                    const senderData = users.find(u => u.id === msg.senderId);
+
+                    return (
+                      <div key={msg.id} className={`flex gap-3 ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
+                        <div className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold text-foreground shrink-0 overflow-hidden bg-[#8c8279] border border-[#8c8279]/30`}>
+                          {senderData?.avatarUrl ? <img src={senderData.avatarUrl} alt="Avatar" className="w-full h-full object-cover"/> : getInitials(msg.senderName)}
+                        </div>
+                        <div className={`max-w-[70%] flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                          <div className="flex items-baseline gap-2 mb-1 px-1">
+                            {!isMe && <span className="text-[11px] font-bold text-foreground/80">{msg.senderName} <span className="text-[10px] text-muted-foreground/70 font-normal ml-1">({msg.senderRole})</span></span>}
+                            <span className="text-[10px] text-muted-foreground/70">{new Date(msg.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
+                          </div>
+                          <div onContextMenu={(e) => { e.preventDefault(); if(msg.text !== 'This message was deleted') setReactionTargetId(msg.id); }} className={`px-4 py-2.5 text-sm flex flex-col gap-2 relative group cursor-pointer 
+                            ${isMe ? 'bg-foreground text-background rounded-md rounded-tr-sm' : 
+                              isAdmin ? 'bg-[#b8956a]/10 border border-[#b8956a]/20 text-[#b8956a]/90 rounded-md rounded-tl-sm' : 
+                              'bg-[#3a3530] text-foreground rounded-md rounded-tl-sm'} 
+                            ${msg.text === 'This message was deleted' ? 'italic opacity-60' : ''}`}>
+                            
+                            {msg.imageUrl && <img src={msg.imageUrl} alt="Chat attachment" className="rounded-md max-h-48 object-cover mt-1" />}
+                            {msg.text && <span>{msg.text}</span>}
+                            
+                            {isMe && msg.text !== 'This message was deleted' && (
+                              <button onClick={() => handleDeleteMessage(msg.id)} className={`absolute top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 p-1.5 rounded-full bg-[#3a3530]/90 hover:bg-[#a05a50]/15 hover:text-[#a05a50] text-muted-foreground transition-all ${isMe ? '-left-10' : '-right-10'}`}>
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+
+                            <AnimatePresence>
+                              {reactionTargetId === msg.id && (
+                                <motion.div initial={{opacity:0, scale:0.8, y:10}} animate={{opacity:1, scale:1, y:0}} exit={{opacity:0, scale:0.8}} transition={{ duration: 0.15 }} className={`absolute -top-12 ${isMe ? 'right-0' : 'left-0'} bg-[#3a3530] border border-[#8c8279]/30 rounded-full flex gap-1 p-1 z-50`}>
+                                  {EMOJIS.map(e => <button key={e} onClick={(ev)=>{ev.stopPropagation(); handleAddReaction(msg.id, e, msg.reactions)}} className="w-8 h-8 flex items-center justify-center hover:bg-card rounded-full transition-all hover:opacity-80 text-lg">{e}</button>)}
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                            
+                            {msg.reactions && Object.keys(msg.reactions).length > 0 && (
+                              <div className={`mt-1 flex flex-wrap gap-1 ${isMe ? 'justify-end mr-1' : 'justify-start ml-1'}`}>
+                                {Object.entries(msg.reactions).map(([e, count]: any) => (
+                                  <span key={e} onClick={(ev) => { ev.stopPropagation(); handleAddReaction(msg.id, e, msg.reactions); }} className="text-[11px] leading-none bg-[#3a3530]/80 text-foreground/80 px-1.5 py-1 rounded-full border border-[#8c8279]/30 flex flex-row items-center gap-1 cursor-pointer hover:bg-card transition-colors">
+                                    <span>{e}</span> <span className="font-medium">{count}</span>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                })}
+
+                {Object.values(typingUsers).length > 0 && (
+                  <div className="flex gap-3 flex-row items-end mb-2">
+                    <div className="ml-12 text-xs text-muted-foreground italic">
+                      {Object.values(typingUsers).length === 1 ? `${Object.values(typingUsers)[0]} is typing...` : 'Multiple people are typing...'}
+                    </div>
+                  </div>
+                )}
+                <div ref={messagesEndRef} />
+              </div>
+
+              <div className="p-4 bg-background border-t border-border/50 relative">
+                {showEmojiPicker && (
+                  <div className="absolute bottom-full right-4 mb-2 bg-card border border-border rounded-md p-3 flex flex-wrap gap-2 w-64 z-50">
+                    {EMOJIS.map(e => (
+                      <button key={e} type="button" onClick={() => { setNewMessageText(prev => prev + e); setShowEmojiPicker(false); }} className="text-xl hover:bg-[#3a3530] p-1.5 rounded-md transition-colors">{e}</button>
+                    ))}
+                  </div>
+                )}
+                <form onSubmit={handleSendMessage} className="max-w-[1600px] mx-auto relative flex items-center gap-2">
+                  <div className="relative flex items-center w-full">
+                    <Input 
+                      value={newMessageText} 
+                      onChange={handleTyping} 
+                      placeholder={activeChat === 'global' ? "Message Global Chat..." : "Send a direct message..."} 
+                      className="w-full pl-12 pr-12 py-6 bg-card/50 border-border text-foreground rounded-md focus-visible:ring-[#a05a50]" 
+                    />
+                    <button type="button" onClick={handleSendImage} className="absolute left-3 top-1/2 -translate-y-1/2 p-2 text-muted-foreground hover:text-foreground transition-colors z-10">
+                      <Camera className="w-5 h-5" />
+                    </button>
+                    <button type="button" onClick={() => setShowEmojiPicker(!showEmojiPicker)} className="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-muted-foreground hover:text-foreground transition-colors z-10">
+                      <Smile className="w-5 h-5" />
+                    </button>
+                  </div>
+                  <Button type="submit" disabled={!newMessageText.trim()} className="h-12 w-12 rounded-md bg-foreground hover:bg-foreground/90 text-background shrink-0 transition-all">
+                    <Send className="w-5 h-5" />
+                  </Button>
+                </form>
+              </div>
+            </div>
+            </div>
+          )}
+
+          {activeTab === 'settings' && (
+            <div className="max-w-2xl mx-auto space-y-8">
+              <div>
+                <h2 className="text-2xl font-bold text-foreground tracking-tight">Account Settings</h2>
+                <p className="text-sm text-muted-foreground mt-1">Manage your tester profile and credentials.</p>
+              </div>
+
+              <div className="bg-card border border-border rounded-md p-6 md:p-8 space-y-6">
+                <div className="flex flex-col md:flex-row items-start md:items-center gap-6 pb-6 border-b border-border">
+                  <div className="w-20 h-20 rounded-full bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-xl font-bold text-foreground/80 overflow-hidden shrink-0 relative group">
+                    {(avatarFile ? URL.createObjectURL(avatarFile) : currentUser.avatarUrl) ? <img src={avatarFile ? URL.createObjectURL(avatarFile) : currentUser.avatarUrl} alt="Avatar" className="w-full h-full object-cover"/> : getInitials(currentUser.username)}
+                    <label className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 cursor-pointer transition-opacity">
+                      <Camera className="w-6 h-6 text-foreground" />
+                      <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files && e.target.files[0] && setAvatarFile(e.target.files[0])} />
+                    </label>
+                  </div>
+                  <div className="space-y-3 flex-1">
+                    <p className="text-sm text-muted-foreground">Click the avatar to upload a new profile picture. Max size 10MB.</p>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-muted-foreground uppercase tracking-wide">Username</label>
+                    <Input value={editName} onChange={e=>setEditName(e.target.value)} className="bg-background border-border text-foreground rounded-md h-11" />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-muted-foreground uppercase tracking-wide">New Password</label>
+                    <Input type="password" value={editPassword} onChange={e=>setEditPassword(e.target.value)} placeholder="Leave blank to keep same" className="bg-background border-border text-foreground rounded-md h-11" />
+                  </div>
+                </div>
+
+                <div className="pt-4 flex justify-end">
+                  <Button onClick={handleSaveProfile} className="h-11 px-6 bg-foreground text-background hover:bg-foreground/90 font-bold rounded-md transition-all">
+                    Save Changes
+                  </Button>
+                </div>
+              </div>
+
+              <div className="bg-card border border-border rounded-md p-6 md:p-8">
+                <h2 className="text-xl font-semibold text-foreground mb-2">Appearance</h2>
+                <p className="text-sm text-muted-foreground mb-6">Switch between light and dark mode.</p>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium text-foreground/80">Theme</span>
+                  <ThemeToggle />
+                </div>
+              </div>
+            </div>
+          )}
+
+        </main>
+      </div>
+
+    </motion.div>
+  );
+}

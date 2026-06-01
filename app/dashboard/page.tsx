@@ -1,27 +1,19 @@
 "use client"
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from "next/navigation";
-import { motion, AnimatePresence, Variants } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { 
   ListTodo, Clock, CheckCircle, Send, LogOut, 
   Video, FileText, Download, UploadCloud, MessageSquare, 
-  ChevronDown, ChevronUp, Search, Play, Bell, AlertTriangle, User, Settings
+  ChevronDown, ChevronUp, Search, Play, Bell, AlertTriangle, User, Settings, MessageCircle, Hash, ImagePlus, Camera, Trash2, Smile, Bug, Lightbulb, Home, Activity
 } from 'lucide-react';
-import { getDB, saveDB, INITIAL_TASKS } from "@/lib/db";
-
-// SOLUCIÓN: Agregamos el tipo "Variants" para que TypeScript lo valide en producción
-const staggerContainer: Variants = { 
-  hidden: { opacity: 0 }, 
-  show: { opacity: 1, transition: { staggerChildren: 0.05 } } 
-};
-const staggerItem: Variants = { 
-  hidden: { opacity: 0, y: 15 }, 
-  show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 300, damping: 24 } } 
-};
+import {  fetchTasks, updateTaskDB, fetchMessages, sendMessageDB, fetchUsers, updateUserDB, deleteMessageDB, uploadFileToStorage, fetchBugReports, updateBugReport } from "@/lib/db";
+import { supabase } from "@/lib/supabase";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 const getInitials = (name: string) => {
   if (!name) return "U";
@@ -30,36 +22,355 @@ const getInitials = (name: string) => {
   return name.substring(0, 2).toUpperCase();
 };
 
+const TypingIndicator = () => (
+  <span className="text-xs text-muted-foreground italic">typing...</span>
+);
+
 export default function DeveloperDashboard() {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
   
-  const [activeTab, setActiveTab] = useState('active');
+  const [activeTab, setActiveTab] = useState('home');
   const [tasks, setTasks] = useState<any[]>([]);
+  const [users, setUsers] = useState<any[]>([]);
+  const [bugReports, setBugReports] = useState<any[]>([]);
+  const [expandedBugId, setExpandedBugId] = useState<number | null>(null);
+  const [bugComment, setBugComment] = useState("");
   const [expandedTaskId, setExpandedTaskId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [filterPriority, setFilterPriority] = useState("All");
+  const [searchQueryBugs, setSearchQueryBugs] = useState("");
+  const [filterSeverityBugs, setFilterSeverityBugs] = useState("All");
+  const [filterStatusBugs, setFilterStatusBugs] = useState("Open");
+  const [showRecentActivity, setShowRecentActivity] = useState(false);
+  const [showWorkflowMetric, setShowWorkflowMetric] = useState(false);
+  const [currentTime, setCurrentTime] = useState<Date | null>(null);
+
+  useEffect(() => {
+    setCurrentTime(new Date());
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
   
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [userStatuses, setUserStatuses] = useState<{[key:string]: string}>({});
+  const [myStatus, setMyStatus] = useState<'online' | 'dnd' | 'snooze'>('online');
+  const statusChannelRef = useRef<any>(null);
+
+  // CHAT STATES
+  const [messages, setMessages] = useState<any[]>([]);
+  const [newMessage, setNewMessage] = useState("");
+  const [activeChat, setActiveChat] = useState("global");
+  const [unreadMessages, setUnreadMessages] = useState<{[key:string]: boolean}>({});
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [reactionTargetId, setReactionTargetId] = useState<number | null>(null);
+  const EMOJIS = ["👍", "🔥", "🚀", "❤️", "😂", "✨", "👀", "🙌", "✅", "🎉", "🤔", "💡", "🎮", "🔨", "💀", "😭", "🤡", "☠️"];
+  const [typingUsers, setTypingUsers] = useState<{[key:string]: string}>({});
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const typingTimeoutRef = useRef<any>(null);
+  const broadcastChannelRef = useRef<any>(null);
+  const tasksRef = useRef<any[]>([]);
+  const usersRef = useRef<any[]>([]);
+  useEffect(() => { tasksRef.current = tasks; }, [tasks]);
+  useEffect(() => { usersRef.current = users; }, [users]);
+
+  // SETTINGS STATES
+  const [editName, setEditName] = useState("");
+  const [editPassword, setEditPassword] = useState("");
 
   useEffect(() => {
     const userStr = localStorage.getItem('currentUser');
-    if (!userStr || JSON.parse(userStr).role === 'Admin') { router.push('/'); return; }
+    if (!userStr) { router.push('/'); return; }
+    const user = JSON.parse(userStr);
     
-    setCurrentUser(JSON.parse(userStr));
-    setTasks(getDB('tasks', INITIAL_TASKS));
-    setMounted(true);
-  }, [router]);
+    if (user.tokenExpiry && Date.now() > user.tokenExpiry) {
+      toast.error("Session expired.");
+      localStorage.removeItem('currentUser');
+      router.push('/');
+      return;
+    }
+    if (user.role === 'Admin') { router.push('/'); return; }
+    
+    setCurrentUser(user);
+    setEditName(user.username);
+    const savedStatus = localStorage.getItem('myStatus') as any;
+    if (savedStatus) setMyStatus(savedStatus);
+    
+    const loadData = async () => {
+      const dbTasks = await fetchTasks();
+      const dbMsgs = await fetchMessages();
+      const dbUsers = await fetchUsers();
+      const dbBugs = await fetchBugReports();
+      setTasks(dbTasks);
+      setMessages(dbMsgs);
+      setUsers(dbUsers);
+      setBugReports(dbBugs);
+      setMounted(true);
+      scrollToBottom();
+    };
+    loadData();
 
-  const updateTask = (id: number, updates: any) => {
-    const updated = tasks.map(t => t.id === id ? { ...t, ...updates } : t);
-    setTasks(updated);
-    saveDB('tasks', updated);
+    const msgChannel = supabase.channel('realtime_dev_msgs')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (payload) => {
+        if (payload.eventType === 'INSERT') {
+          setMessages(prev => prev.some(m => m.id === payload.new.id) ? prev : [...prev, payload.new]);
+          if (payload.new.senderId !== user.id && payload.new.receiverId === user.id && activeChat !== payload.new.senderId) {
+            setUnreadMessages(prev => ({ ...prev, [payload.new.senderId]: true }));
+          }
+          if ((payload.new.receiverId === 'global' || !payload.new.receiverId) && activeChat !== 'global' && payload.new.senderId !== user.id) {
+            setUnreadMessages(prev => ({ ...prev, 'global': true }));
+          }
+          scrollToBottom();
+        } else if (payload.eventType === 'UPDATE') {
+          setMessages(prev => prev.map(m => m.id === payload.new.id ? payload.new : m));
+        } else if (payload.eventType === 'DELETE') {
+          setMessages(prev => prev.filter(m => m.id !== payload.old.id));
+        }
+      }).subscribe();
+
+    const taskChannel = supabase.channel('realtime_dev_tasks')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, (payload) => {
+        const getAdminName = () => {
+          const admin = usersRef.current.find(u => u.role === 'Admin');
+          return admin ? admin.username : 'Admin';
+        };
+
+        if (payload.eventType === 'INSERT') {
+          setTasks(prev => prev.some(t => t.id === payload.new.id) ? prev : [payload.new, ...prev]);
+          if (payload.new.devId === user.id) {
+            toast.info(`${getAdminName()} assigned you a new task: ${payload.new.title}`);
+          }
+        } else if (payload.eventType === 'UPDATE') {
+          const oldTask = tasksRef.current.find(t => t.id === payload.new.id);
+          if (oldTask && oldTask.status !== payload.new.status && payload.new.devId === user.id) {
+            if (payload.new.status === 'Needs Revision') toast.error(`${getAdminName()} requested changes on: ${payload.new.title}`);
+            if (payload.new.status === 'Completed') toast.success(`${getAdminName()} approved task: ${payload.new.title}`);
+          }
+          setTasks(prev => prev.map(t => t.id === payload.new.id ? payload.new : t));
+        } else if (payload.eventType === 'DELETE') {
+          setTasks(prev => prev.filter(t => t.id !== payload.old.id));
+        }
+      }).subscribe();
+
+    const bugChannel = supabase.channel('realtime_bugs_dev')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'bug_reports' }, (payload) => {
+        if (payload.eventType === 'INSERT') {
+          setBugReports(prev => prev.some(b => b.id === payload.new.id) ? prev : [payload.new, ...prev]);
+        } else if (payload.eventType === 'UPDATE') {
+          setBugReports(prev => prev.map(b => b.id === payload.new.id ? payload.new : b));
+        }
+      }).subscribe();
+
+    const typingChannel = supabase.channel('typing_events', { config: { broadcast: { self: false } } });
+    typingChannel.on('broadcast', { event: 'typing' }, (payload) => {
+      const { userId, username, chatId, isTyping } = payload.payload;
+      if (chatId === activeChat) {
+        setTypingUsers(prev => {
+          const newTyping = { ...prev };
+          if (isTyping) newTyping[userId] = username;
+          else delete newTyping[userId];
+          return newTyping;
+        });
+        scrollToBottom();
+      }
+    }).subscribe();
+
+    broadcastChannelRef.current = typingChannel;
+
+    const sChannel = supabase.channel('status_events', { config: { broadcast: { self: false } } });
+    sChannel.on('broadcast', { event: 'status_update' }, (payload) => {
+      const { userId, status } = payload.payload;
+      setUserStatuses(prev => ({ ...prev, [userId]: status }));
+    }).on('broadcast', { event: 'request_status' }, () => {
+      const saved = localStorage.getItem('myStatus') || 'online';
+      sChannel.send({
+        type: 'broadcast',
+        event: 'status_update',
+        payload: { userId: user.id, status: saved }
+      });
+    }).subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        const saved = localStorage.getItem('myStatus') || 'online';
+        sChannel.send({ type: 'broadcast', event: 'request_status', payload: {} });
+        sChannel.send({
+          type: 'broadcast',
+          event: 'status_update',
+          payload: { userId: user.id, status: saved }
+        });
+      }
+    });
+    statusChannelRef.current = sChannel;
+
+    return () => { 
+      supabase.removeChannel(msgChannel); 
+      supabase.removeChannel(typingChannel); 
+      supabase.removeChannel(taskChannel); 
+      supabase.removeChannel(bugChannel); 
+      if (sChannel) supabase.removeChannel(sChannel);
+    };
+  }, [router, activeChat]);
+
+  const scrollToBottom = () => setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+
+  const handleUpdateStatus = (newStatus: 'online' | 'dnd' | 'snooze') => {
+    setMyStatus(newStatus);
+    localStorage.setItem('myStatus', newStatus);
+    if (statusChannelRef.current) {
+      statusChannelRef.current.send({
+        type: 'broadcast',
+        event: 'status_update',
+        payload: { userId: currentUser.id, status: newStatus }
+      });
+    }
+  };
+
+  const updateTask = async (id: number, updates: any) => {
+    setTasks(tasks.map(t => t.id === id ? { ...t, ...updates } : t));
+    await updateTaskDB(id, updates);
+  };
+
+  const handleTyping = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setNewMessage(e.target.value);
+    if (broadcastChannelRef.current) {
+      broadcastChannelRef.current.send({ type: 'broadcast', event: 'typing', payload: { userId: currentUser.id, username: currentUser.username, chatId: activeChat, isTyping: true } });
+      clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = setTimeout(() => {
+        broadcastChannelRef.current.send({ type: 'broadcast', event: 'typing', payload: { userId: currentUser.id, username: currentUser.username, chatId: activeChat, isTyping: false } });
+      }, 2000);
+    }
+  };
+
+  const handleDeleteMessage = async (id: string) => {
+    await deleteMessageDB(id);
+  };
+
+  const handleSendMessage = async (e: React.FormEvent, imageUrl: string | null = null) => {
+    if (e) e.preventDefault();
+    if (!newMessage.trim() && !imageUrl) return;
+    const msgObj = { senderId: currentUser.id, senderName: currentUser.username, senderRole: currentUser.role, text: newMessage, receiverId: activeChat, imageUrl: imageUrl };
+    setNewMessage("");
+    if (broadcastChannelRef.current) broadcastChannelRef.current.send({ type: 'broadcast', event: 'typing', payload: { userId: currentUser.id, username: currentUser.username, chatId: activeChat, isTyping: false } });
+    await sendMessageDB(msgObj);
+  };
+
+  const handleSendImage = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = (e: any) => {
+      const file = e.target.files[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onloadstart = () => toast.loading("Uploading image...");
+        reader.onloadend = async () => {
+          const base64Url = reader.result as string;
+          await handleSendMessage(null as any, base64Url);
+          toast.dismiss();
+          toast.success("Image sent!");
+        };
+        reader.readAsDataURL(file);
+      }
+    };
+    input.click();
+  };
+
+  const handleUploadProgress = (taskId: number, currentDevFiles: any[]) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.onchange = async (e: any) => {
+      const file = e.target.files[0];
+      if (file) {
+        if (file.size > 300 * 1024 * 1024) return toast.error("File is too large! Maximum size is 300MB.");
+        toast.loading("Uploading file to Supabase...");
+        try {
+          const { uploadFileToStorage } = await import('@/lib/db');
+          const url = await uploadFileToStorage(file, `progress/${taskId}`);
+          toast.dismiss();
+          if (url) {
+            toast.success("File uploaded successfully!");
+            updateTask(taskId, { devFiles: [...(currentDevFiles || []), { name: file.name, type: file.type.includes('video') ? 'video' : 'file', url }] });
+          } else {
+            toast.error("Failed to upload file.");
+          }
+        } catch (err) {
+          toast.dismiss();
+          toast.error("Upload error. Please refresh the page.");
+          console.error(err);
+        }
+      }
+    };
+    input.click();
+  };
+
+  const handleAddReaction = async (msgId: number, emoji: string, currentReactions: any) => {
+    const reactions = currentReactions || {};
+    const count = reactions[emoji] || 0;
+    const newReactions = { ...reactions, [emoji]: count + 1 };
+    await supabase.from('messages').update({ reactions: newReactions }).eq('id', msgId);
+    setReactionTargetId(null);
+  };
+
+  const switchChat = (id: string) => {
+    setActiveChat(id);
+    setTypingUsers({});
+    setUnreadMessages(prev => { const next = {...prev}; delete next[id]; return next; });
+    scrollToBottom();
   };
 
   const handleLogout = () => {
+    const toastId = toast.loading("Logging out...");
     localStorage.removeItem('currentUser');
-    router.push('/');
+    setTimeout(() => {
+      toast.success("Logged out successfully", { id: toastId });
+      router.push('/');
+    }, 600);
+  };
+
+  const handleSaveProfile = async () => {
+    if (!editName) return toast.warning("Name cannot be empty.");
+    toast.loading("Updating profile...");
+    const updates: any = { username: editName };
+    if (editPassword) updates.password = editPassword;
+    
+    await updateUserDB(currentUser.id, updates);
+    const updatedUser = { ...currentUser, ...updates };
+    setCurrentUser(updatedUser);
+    localStorage.setItem('currentUser', JSON.stringify(updatedUser));
+    
+    toast.dismiss();
+    toast.success("Profile updated successfully.");
+    setEditPassword("");
+  };
+
+  const handleChangeAvatar = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = async (e: any) => {
+      const file = e.target.files[0];
+      if (file) {
+        if (file.size > 20 * 1024 * 1024) return toast.error("File is too large! Maximum size is 20MB.");
+        const toastId = toast.loading("Uploading new avatar...");
+        try {
+          const { uploadFileToStorage } = await import('@/lib/db');
+          const url = await uploadFileToStorage(file, `avatars/${currentUser.id}`);
+          if (url) {
+            await updateUserDB(currentUser.id, { avatarUrl: url });
+            const updatedUser = { ...currentUser, avatarUrl: url };
+            setCurrentUser(updatedUser);
+            localStorage.setItem('currentUser', JSON.stringify(updatedUser));
+            toast.success("Avatar updated!", { id: toastId });
+          } else {
+            toast.error("Upload failed.", { id: toastId });
+          }
+        } catch (err) {
+          toast.error("Upload error. Please refresh the page.", { id: toastId });
+          console.error(err);
+        }
+      }
+    };
+    input.click();
   };
 
   if (!mounted || !currentUser) return null;
@@ -70,111 +381,123 @@ export default function DeveloperDashboard() {
   activeTasksList.sort((a, b) => priorityWeight[b.priority || 'Medium'] - priorityWeight[a.priority || 'Medium']);
 
   const activeTasksCount = activeTasksList.length;
-  let workloadColor = "bg-emerald-500 text-white shadow-[0_0_10px_rgba(16,185,129,0.4)]"; 
-  if (activeTasksCount > 3 && activeTasksCount <= 5) workloadColor = "bg-orange-500 text-white shadow-[0_0_10px_rgba(249,115,22,0.4)]"; 
-  else if (activeTasksCount >= 6) workloadColor = "bg-red-500 text-white shadow-[0_0_10px_rgba(239,68,68,0.5)]"; 
+  let workloadColor = "bg-[#7a9e7e] text-foreground"; 
+  if (activeTasksCount > 3 && activeTasksCount <= 5) workloadColor = "bg-[#b8956a] text-foreground"; 
+  else if (activeTasksCount >= 6) workloadColor = "bg-[#a05a50] text-foreground"; 
 
-  let currentTasks = [];
+  let currentTasks: any[] = [];
   if (activeTab === 'active') currentTasks = activeTasksList;
   if (activeTab === 'review') currentTasks = myTasks.filter(t => t.status === 'In Review');
   if (activeTab === 'completed') currentTasks = myTasks.filter(t => t.status === 'Completed');
-
   currentTasks = currentTasks.filter(t => t.title.toLowerCase().includes(searchQuery.toLowerCase()));
+  if (filterPriority !== 'All') {
+    currentTasks = currentTasks.filter(t => (t.priority || 'Medium') === filterPriority);
+  }
 
-  const navItems = [
-    { id: 'active', icon: ListTodo, label: 'Active Tasks' },
-    { id: 'review', icon: Clock, label: 'Sent for Review' },
-    { id: 'completed', icon: CheckCircle, label: 'Completed' },
-  ];
+  const currentChatMessages = messages.filter(m => 
+    activeChat === 'global' ? m.receiverId === 'global' || !m.receiverId : 
+    (m.senderId === currentUser.id && m.receiverId === activeChat) || (m.senderId === activeChat && m.receiverId === currentUser.id)
+  );
+
+  const adminUsers = users.filter(u => u.role === 'Admin');
+  const peerUsers = users.filter(u => u.role !== 'Admin' && u.id !== currentUser.id);
+  const othersTypingList = Object.entries(typingUsers).filter(([id]) => id !== currentUser.id).map(([_, name]) => name);
 
   return (
-    <div className="min-h-screen flex bg-zinc-950 text-zinc-100 font-sans selection:bg-zinc-800 relative">
-      
+    <motion.div 
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.4 }}
+      className="min-h-screen flex bg-background text-foreground font-sans selection:bg-[#3a3530] relative w-full"
+    >
       {isProfileOpen && <div className="fixed inset-0 z-40" onClick={() => setIsProfileOpen(false)}></div>}
       
-      <aside className="fixed inset-y-0 left-0 z-50 bg-zinc-950 border-r border-zinc-900 w-16 hover:w-64 group overflow-hidden flex flex-col transition-all duration-300 ease-in-out">
-        <div className="h-20 flex items-center px-4 border-b border-zinc-900/50 shrink-0">
-          <div className="bg-zinc-100 h-8 w-8 rounded-lg flex items-center justify-center shrink-0">
-            <span className="text-zinc-950 font-black text-sm tracking-tighter">ZD</span>
-          </div>
-          <span className="ml-3 font-bold text-zinc-100 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap tracking-tight">ZeroDown Hub</span>
+      <aside className="fixed inset-y-0 left-0 z-50 bg-background border-r border-border w-16 hover:w-64 group overflow-hidden flex flex-col transition-all duration-300">
+        <div className="h-20 flex items-center px-4 border-b border-border shrink-0">
+          <div className="bg-foreground h-8 w-8 rounded-md flex items-center justify-center shrink-0"><span className="text-background font-bold text-sm">ZD</span></div>
+          <span className="ml-3 font-bold text-foreground whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300">ZeroDown Hub</span>
         </div>
         <nav className="flex-1 py-6 flex flex-col gap-1 px-3">
-          {navItems.map(item => {
+          {[
+            { id: 'home', icon: Home, label: 'Overview' },
+            { id: 'active', icon: ListTodo, label: 'Active Tasks' },
+            { id: 'review', icon: Clock, label: 'Sent for Review' },
+            { id: 'completed', icon: CheckCircle, label: 'Completed' },
+            ...(currentUser?.role === 'Scripter' || currentUser?.role === 'Admin' ? [{ id: 'bugs', icon: Bug, label: 'QA Center', badge: bugReports.filter(b => b.status === 'New' || b.status === 'Reopened').length }] : []),
+            { id: 'chat', icon: MessageCircle, label: 'Team Chat' },
+          ].map(item => {
             const hasPings = item.id === 'active' && myTasks.some(t => ['Todo', 'In Progress'].includes(t.status) && t.progressMessage);
             const needsFix = item.id === 'active' && myTasks.some(t => t.status === 'Needs Revision');
 
             return (
-              <button key={item.id} onClick={() => { setActiveTab(item.id); setExpandedTaskId(null); setSearchQuery(""); }} className={`flex items-center h-11 px-2 rounded-xl relative transition-all duration-200 ${activeTab === item.id ? 'bg-zinc-900 text-white' : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-900/50'}`}>
-                {activeTab === item.id && <motion.div layoutId="dev-sidebar-indicator" className="absolute left-0 w-1 h-6 bg-white rounded-r-full" />}
-                
+              <button key={item.id} onClick={() => { setActiveTab(item.id); setExpandedTaskId(null); setSearchQuery(""); }} className={`flex items-center h-11 px-2 rounded-md relative transition-all duration-200 ${activeTab === item.id ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground/80 hover:bg-card'}`}>
+                {activeTab === item.id && <div className="absolute left-0 w-0.5 h-5 bg-foreground rounded-r-sm" />}
                 <div className="relative flex items-center justify-center ml-1 shrink-0">
                   <item.icon className="w-5 h-5" />
-                  {item.id === 'active' && activeTasksCount > 0 && (
-                    <span className={`absolute -top-2.5 -right-3.5 flex items-center justify-center min-w-[16px] h-[16px] px-1 text-[9px] font-bold rounded-full transition-opacity duration-200 opacity-100 group-hover:opacity-0 border border-zinc-950 z-10 ${workloadColor}`}>
-                      {activeTasksCount}
-                    </span>
-                  )}
+                  {item.badge && item.badge > 0 ? <span className="absolute -top-1 -right-1.5 w-4 h-4 bg-[#a05a50] rounded-full border-2 border-background flex items-center justify-center text-[10px] font-bold text-foreground">{item.badge}</span> : null}
+                  {item.id === 'active' && activeTasksCount > 0 && !item.badge && <span className={`absolute -top-2.5 -right-3.5 flex items-center justify-center min-w-[16px] h-[16px] px-1 text-[10px] font-bold rounded-full border border-background z-10 transition-all duration-300 group-hover:opacity-0 group-hover:scale-50 group-hover:pointer-events-none ${workloadColor}`}>{activeTasksCount}</span>}
                 </div>
-
-                <span className="ml-4 text-sm font-medium opacity-0 group-hover:opacity-100 whitespace-nowrap overflow-hidden transition-opacity duration-300">{item.label}</span>
-                
+                <span className="ml-4 text-sm font-medium whitespace-nowrap overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity duration-300">{item.label}</span>
                 {item.id === 'active' && (
-                  <div className="absolute right-3 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-100">
-                    {hasPings && <span className="w-2 h-2 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.8)]"></span>}
-                    {!hasPings && needsFix && <span className="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]"></span>}
+                  <div className="absolute right-3 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                    {hasPings && <span className="w-2 h-2 rounded-full bg-[#7a8da0]"></span>}
+                    {!hasPings && needsFix && <span className="w-2 h-2 rounded-full bg-[#a05a50]"></span>}
                     {activeTasksCount > 0 && <span className={`flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[10px] font-bold rounded-full ${workloadColor}`}>{activeTasksCount}</span>}
                   </div>
                 )}
               </button>
-            )
+            );
           })}
         </nav>
       </aside>
 
       <div className="flex-1 ml-16 flex flex-col">
-        <header className="h-20 flex items-center justify-between px-10 border-b border-zinc-900/50 bg-zinc-950/80 backdrop-blur-md sticky top-0 z-40">
-          <h1 className="text-xl font-bold tracking-tight text-white">
-            {navItems.find(i => i.id === activeTab)?.label}
-          </h1>
-          
+        <header className="h-20 flex items-center justify-between px-10 border-b border-border bg-background sticky top-0 z-40">
+          <h1 className="text-xl font-bold tracking-tight text-foreground">{activeTab === 'home' ? 'Overview' : activeTab === 'chat' ? 'Messages' : activeTab === 'settings' ? 'Account Settings' : 'Workspace'}</h1>
           <div className="relative z-50">
-            <button 
-              onClick={() => setIsProfileOpen(!isProfileOpen)} 
-              className="w-9 h-9 rounded-full bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 flex items-center justify-center text-xs font-semibold text-zinc-200 transition-colors focus:outline-none"
-            >
-              {getInitials(currentUser.username)}
+            <button onClick={() => setIsProfileOpen(!isProfileOpen)} className="w-9 h-9 rounded-full bg-[#3a3530] hover:bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-xs font-semibold text-foreground/90 focus:outline-none overflow-hidden">
+              {currentUser.avatarUrl ? <img src={currentUser.avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : getInitials(currentUser.username)}
             </button>
-
             <AnimatePresence>
               {isProfileOpen && (
-                <motion.div 
-                  initial={{ opacity: 0, y: 8, scale: 0.96 }} 
-                  animate={{ opacity: 1, y: 0, scale: 1 }} 
-                  exit={{ opacity: 0, y: 8, scale: 0.96 }} 
-                  transition={{ duration: 0.15, ease: "easeOut" }}
-                  className="absolute right-0 top-full mt-2 w-56 bg-zinc-950 border border-zinc-800 rounded-xl shadow-2xl overflow-hidden py-1 z-50"
-                >
-                  <div className="px-3 py-2.5 border-b border-zinc-800/80 mb-1">
-                    <p className="font-medium text-zinc-100 text-sm truncate">{currentUser.username}</p>
-                    <p className="text-xs text-zinc-500 mt-0.5 truncate">{currentUser.role}</p>
+                <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4 }} transition={{ duration: 0.15 }} className="absolute right-0 top-full mt-2 w-56 bg-card border border-border rounded-md py-1 z-50">
+                  <div className="px-4 py-3 border-b border-border mb-1">
+                    <p className="font-medium text-foreground text-sm truncate">{currentUser.username}</p>
+                    <p className="text-xs text-muted-foreground truncate capitalize">{currentUser.role}</p>
                   </div>
 
-                  <div className="px-1">
-                    <button className="w-full flex items-center gap-2 px-2 py-1.5 text-sm text-zinc-300 hover:bg-zinc-900 hover:text-zinc-100 rounded-md transition-colors">
-                      <User className="w-4 h-4 text-zinc-500" /> Profile
-                    </button>
-                    <button className="w-full flex items-center gap-2 px-2 py-1.5 text-sm text-zinc-300 hover:bg-zinc-900 hover:text-zinc-100 rounded-md transition-colors">
-                      <Settings className="w-4 h-4 text-zinc-500" /> Settings
-                    </button>
+                  {/* segment status switcher in dropdown */}
+                  <div className="px-4 py-2 border-b border-border mb-1">
+                    <p className="text-[9px] font-bold uppercase text-muted-foreground/70 mb-1.5">My Status</p>
+                    <div className="flex bg-[#3a3530]/50 border border-border rounded p-0.5 gap-0.5 w-full">
+                      {(['online', 'dnd', 'snooze'] as const).map(s => {
+                        const title = s === 'online' ? 'Online' : s === 'dnd' ? 'Do Not Disturb' : 'Snooze';
+                        const dotColor = s === 'online' ? 'bg-[#7a9e7e]' : s === 'dnd' ? 'bg-[#a05a50]' : 'bg-[#b8956a]';
+                        return (
+                          <button
+                            key={s}
+                            onClick={(e) => { e.stopPropagation(); handleUpdateStatus(s); }}
+                            title={title}
+                            className={`flex-1 py-1.5 flex items-center justify-center gap-1 rounded transition-all text-[10px] font-medium ${
+                              myStatus === s 
+                                ? 'bg-card border border-border shadow-sm text-foreground' 
+                                : 'text-muted-foreground opacity-60 hover:opacity-100'
+                            }`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} />
+                            <span className="capitalize">{s}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
-                  <div className="h-px bg-zinc-800/80 my-1"></div>
-
-                  <div className="px-1">
-                    <button onClick={handleLogout} className="w-full flex items-center gap-2 px-2 py-1.5 text-sm text-red-400 hover:bg-red-500/10 hover:text-red-300 rounded-md transition-colors">
-                      <LogOut className="w-4 h-4" /> Log Out
-                    </button>
+                  <div className="px-1.5">
+                    <button onClick={() => { setActiveTab('settings'); setIsProfileOpen(false); }} className="w-full flex items-center gap-2 px-2.5 py-2 text-sm text-foreground/80 hover:bg-[#3a3530] hover:text-foreground rounded-md transition-colors"><Settings className="w-4 h-4" /> Settings</button>
+                  </div>
+                  <div className="h-px bg-border my-1"></div>
+                  <div className="px-1.5">
+                    <button onClick={handleLogout} className="w-full flex items-center gap-2 px-2.5 py-2 text-sm text-[#a05a50] hover:bg-[#a05a50]/10 hover:text-[#a05a50] rounded-md transition-colors"><LogOut className="w-4 h-4" /> Log Out</button>
                   </div>
                 </motion.div>
               )}
@@ -182,160 +505,736 @@ export default function DeveloperDashboard() {
           </div>
         </header>
 
-        <main className="p-10 max-w-4xl mx-auto w-full">
-          <div className="mb-8">
-            <div className="relative">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-              <Input placeholder="Search tasks..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="w-full pl-11 bg-zinc-900/40 border-zinc-800/80 focus-visible:ring-1 focus-visible:ring-zinc-700 text-white placeholder:text-zinc-600 h-12 rounded-xl transition-all" />
-            </div>
-          </div>
+        <main className="p-10 max-w-[1600px] mx-auto w-full">
+          
+          {activeTab === 'home' && (
+            <div className="max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
+              {/* MAIN CONTENT (Left Col, Span 3) */}
+              <div className="lg:col-span-3 space-y-8">
+                {/* GREETING SECTION */}
+                <div>
+                  <h2 className="text-xl font-medium text-foreground mb-1">Hey {currentUser.username}, welcome.</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Today is {currentTime ? currentTime.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : '...'} • {currentTime ? currentTime.toLocaleTimeString() : '...'}
+                  </p>
+                </div>
 
-          {currentTasks.length === 0 ? (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center py-24 border border-dashed border-zinc-800/50 rounded-3xl bg-zinc-900/20">
-              <div className="w-16 h-16 bg-zinc-900 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-zinc-800 shadow-inner">
-                <CheckCircle className="w-6 h-6 text-zinc-600" />
-              </div>
-              <h3 className="text-lg font-medium text-zinc-300">All clear</h3>
-              <p className="text-zinc-600 text-sm mt-2 max-w-xs mx-auto">You don't have any tasks in this category right now.</p>
-            </motion.div>
-          ) : (
-            <motion.div variants={staggerContainer} initial="hidden" animate="show" className="space-y-4">
-              {currentTasks.map(task => {
-                const isExpanded = expandedTaskId === task.id;
-                const hasPing = !!task.progressMessage;
-                const p = task.priority || 'Medium';
-
-                return (
-                  <motion.div variants={staggerItem} layout key={task.id} className={`rounded-2xl border transition-colors duration-300 overflow-hidden ${isExpanded ? 'bg-zinc-900/60 shadow-2xl' : 'bg-zinc-900/20 hover:bg-zinc-900/40'} ${hasPing && !isExpanded ? 'border-blue-900/50' : isExpanded ? 'border-zinc-700' : 'border-zinc-800/60 hover:border-zinc-700'}`}>
-                    
-                    <div onClick={() => setExpandedTaskId(isExpanded ? null : task.id)} className="p-5 flex justify-between items-center cursor-pointer select-none group">
-                      <div className="flex items-center gap-4">
-                        <div className={`w-10 h-10 rounded-xl bg-zinc-900 border flex items-center justify-center transition-colors ${hasPing ? 'border-blue-900/50 shadow-[0_0_15px_rgba(30,58,138,0.3)]' : 'border-zinc-800'}`}>
-                          {hasPing ? <Bell className="w-4 h-4 text-blue-400" /> : 
-                            task.status === 'Todo' ? <ListTodo className="w-4 h-4 text-zinc-400" /> :
-                            task.status === 'In Progress' ? <Play className="w-4 h-4 text-blue-400" /> :
-                            task.status === 'Needs Revision' ? <AlertTriangle className="w-4 h-4 text-red-400" /> :
-                            task.status === 'In Review' ? <Clock className="w-4 h-4 text-purple-400" /> :
-                            <CheckCircle className="w-4 h-4 text-emerald-400" />
-                          }
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h3 className="font-bold text-zinc-100 group-hover:text-white transition-colors text-base">{task.title}</h3>
-                            <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border
-                              ${p === 'Critical' ? 'bg-red-950/50 text-red-400 border-red-900/50 shadow-[0_0_8px_rgba(239,68,68,0.2)]' :
-                                p === 'High' ? 'bg-orange-950/30 text-orange-400 border-orange-900/30' :
-                                p === 'Low' ? 'bg-zinc-900 text-zinc-500 border-zinc-800' :
-                                'bg-blue-950/20 text-blue-400 border-blue-900/20'}
-                            `}>{p} Priority</span>
-                          </div>
-                          <p className="text-xs text-zinc-500 mt-1">Due: {task.dueDate}</p>
-                        </div>
+                {/* STAT CARDS - BENTO GRID */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Activity Summary with Switch (Vertical) */}
+                  <div className="col-span-1 bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 h-56 flex flex-col justify-between hover:border-[#8c8279]/30">
+                    <div className="flex justify-between items-start mb-4">
+                      <div>
+                        <h3 className="text-sm font-bold text-foreground">My Activity</h3>
+                        <p className="text-xs text-muted-foreground">{showRecentActivity ? 'This Month' : 'Today'}</p>
                       </div>
-                      <div className="flex items-center gap-4">
-                        {hasPing && !isExpanded && <span className="text-[10px] font-bold uppercase tracking-wider text-blue-400 hidden sm:block">Update Requested</span>}
-                        <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold uppercase tracking-widest border
-                          ${task.status === 'Needs Revision' ? 'bg-red-950/30 text-red-400 border-red-900/30' : 
-                            task.status === 'In Progress' ? 'bg-blue-950/30 text-blue-400 border-blue-900/30' : 
-                            task.status === 'In Review' ? 'bg-purple-950/30 text-purple-400 border-purple-900/30' : 
-                            task.status === 'Completed' ? 'bg-emerald-950/30 text-emerald-400 border-emerald-900/30' : 
-                            'bg-zinc-900 text-zinc-400 border-zinc-800'}
-                        `}>{task.status}</span>
-                        {isExpanded ? <ChevronUp className="w-4 h-4 text-zinc-500" /> : <ChevronDown className="w-4 h-4 text-zinc-500 group-hover:text-white transition-colors" />}
+                      {/* Segmented Switcher */}
+                      <div className="flex bg-[#3a3530]/50 border border-border/80 rounded-md p-0.5 gap-0.5 shrink-0 self-center">
+                        {[
+                          { val: false, label: "Today" },
+                          { val: true, label: "Month" }
+                        ].map(tab => (
+                          <button
+                            key={String(tab.val)}
+                            onClick={() => setShowRecentActivity(tab.val)}
+                            className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all duration-300 ${
+                              showRecentActivity === tab.val 
+                                ? 'bg-card border border-border shadow-sm text-foreground' 
+                                : 'text-muted-foreground opacity-60 hover:opacity-100'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
                       </div>
                     </div>
+                    
+                    <div className="flex-1 flex flex-col justify-end relative overflow-hidden">
+                      <AnimatePresence mode="wait">
+                        <motion.div
+                          key={showRecentActivity ? "month" : "today"}
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.2 }}
+                          className="w-full"
+                        >
+                          <p className="text-xs font-bold text-muted-foreground mb-1 uppercase tracking-wide">Tasks Completed</p>
+                          <p className="text-4xl font-bold text-foreground">
+                            {showRecentActivity 
+                              ? myTasks.filter(t=>t.status==='Completed' && new Date(t.createdAt).getMonth()===new Date().getMonth()).length 
+                              : myTasks.filter(t=>t.status==='Completed' && new Date(t.createdAt).toDateString()===new Date().toDateString()).length}
+                          </p>
+                        </motion.div>
+                      </AnimatePresence>
+                    </div>
+                  </div>
 
-                    <AnimatePresence>
-                      {isExpanded && (
-                        <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="border-t border-zinc-800/50 bg-zinc-950/30">
-                          <div className="p-6 space-y-6">
-                            
-                            {task.progressMessage && (
-                              <div className="bg-blue-950/20 border border-blue-900/50 p-4 rounded-xl shadow-[0_0_20px_rgba(30,58,138,0.1)]">
-                                <h4 className="text-[10px] font-bold uppercase text-blue-400 tracking-wider mb-2 flex items-center gap-2"><Bell className="w-3 h-3"/> Update Requested by Admin</h4>
-                                <p className="text-sm text-blue-200 leading-relaxed">"{task.progressMessage}"</p>
-                              </div>
-                            )}
-
-                            {task.status === 'Needs Revision' && task.feedback && (
-                              <div className="bg-red-950/20 border border-red-900/50 p-4 rounded-xl">
-                                <h4 className="text-[10px] font-bold uppercase text-red-400 tracking-wider mb-2 flex items-center gap-2"><MessageSquare className="w-3 h-3"/> Admin Feedback</h4>
-                                <p className="text-sm text-red-200 leading-relaxed">{task.feedback}</p>
-                              </div>
-                            )}
-
+                  {/* Tasks Workflow with Switch */}
+                  <div className="col-span-1 bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 h-56 flex flex-col justify-between hover:border-[#8c8279]/30">
+                    <div className="flex justify-between items-start mb-4">
+                      <div>
+                        <h3 className="text-sm font-bold text-foreground">Tasks Workflow</h3>
+                        <p className="text-xs text-muted-foreground">{showWorkflowMetric ? 'Active Workflow' : 'Total Assigned'}</p>
+                      </div>
+                      {/* Segmented Switcher */}
+                      <div className="flex bg-[#3a3530]/50 border border-border/80 rounded-md p-0.5 gap-0.5 shrink-0 self-center">
+                        {[
+                          { val: false, label: "Total" },
+                          { val: true, label: "Active" }
+                        ].map(tab => (
+                          <button
+                            key={String(tab.val)}
+                            onClick={() => setShowWorkflowMetric(tab.val)}
+                            className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all duration-300 ${
+                              showWorkflowMetric === tab.val 
+                                ? 'bg-card border border-border shadow-sm text-foreground' 
+                                : 'text-muted-foreground opacity-60 hover:opacity-100'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    
+                    <div className="flex-1 flex flex-col justify-end relative overflow-hidden">
+                      <AnimatePresence mode="wait">
+                        <motion.div
+                          key={showWorkflowMetric ? "active" : "total"}
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.2 }}
+                          className="w-full"
+                        >
+                          {showWorkflowMetric ? (
+                            <div className="space-y-2 mt-2 max-h-[120px] overflow-y-auto pr-1">
+                              {activeTasksList.slice(0, 2).map((task, i) => (
+                                <div key={i} className="flex items-center gap-2.5 p-2 rounded bg-background/50 border border-border/40 hover:border-[#8c8279]/30 transition-colors cursor-pointer" onClick={() => { setActiveTab('active'); setExpandedTaskId(task.id); }}>
+                                  <Clock className="w-3.5 h-3.5 text-[#7a8da0] shrink-0"/>
+                                  <div className="flex-1 min-w-0">
+                                    <p className="text-xs font-bold text-foreground/90 truncate">{task.title}</p>
+                                    <p className="text-[10px] text-muted-foreground truncate">{task.status} • {task.priority}</p>
+                                  </div>
+                                </div>
+                              ))}
+                              {activeTasksList.length === 0 && <p className="text-[10px] text-muted-foreground italic">No active tasks assigned.</p>}
+                            </div>
+                          ) : (
                             <div>
-                              <h4 className="text-[10px] font-bold uppercase text-zinc-500 tracking-wider mb-2">Instructions</h4>
-                              <p className="text-sm text-zinc-300 leading-relaxed">{task.description}</p>
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                              <div>
-                                <h4 className="text-[10px] font-bold uppercase text-zinc-500 tracking-wider mb-3">Admin References</h4>
-                                <div className="space-y-2">
-                                  {task.adminFiles && task.adminFiles.length > 0 ? task.adminFiles.map((f:any, i:number) => (
-                                    <div key={i} onClick={() => toast.success(`Downloading ${f.name}`)} className="flex items-center justify-between bg-zinc-900 border border-zinc-800 p-2.5 rounded-lg cursor-pointer hover:border-zinc-700 transition-colors group">
-                                      <div className="flex items-center gap-2 text-xs font-medium text-zinc-300">
-                                        {f.type === 'video' ? <Video className="w-4 h-4 text-zinc-500" /> : <FileText className="w-4 h-4 text-zinc-500" />} {f.name}
-                                      </div>
-                                      <Download className="w-4 h-4 text-zinc-600 group-hover:text-white transition-colors" />
-                                    </div>
-                                  )) : <p className="text-xs text-zinc-600">No references attached.</p>}
-                                </div>
-                              </div>
-
-                              <div>
-                                <h4 className="text-[10px] font-bold uppercase text-emerald-500/70 tracking-wider mb-3">Your Progress / Uploads</h4>
-                                <div className="space-y-2 mb-3">
-                                  {task.devFiles && task.devFiles.length > 0 ? task.devFiles.map((f:any, i:number) => (
-                                    <div key={i} className="flex items-center justify-between bg-zinc-900 border border-zinc-800 p-2.5 rounded-lg">
-                                      <div className="flex items-center gap-2 text-xs font-medium text-emerald-400">
-                                        <FileText className="w-4 h-4 text-emerald-600" /> {f.name}
-                                      </div>
-                                    </div>
-                                  )) : <p className="text-xs text-zinc-600">No files uploaded yet.</p>}
-                                </div>
-
-                                {['Todo', 'In Progress', 'Needs Revision'].includes(task.status) && (
-                                  <Button onClick={() => {
-                                      toast.loading("Uploading work...");
-                                      setTimeout(() => {
-                                        toast.dismiss(); toast.success("File added successfully!");
-                                        updateTask(task.id, { devFiles: [...(task.devFiles || []), { name: `progress_v${(task.devFiles?.length || 0) + 1}.rbxm`, type: 'file' }], progressMessage: '' });
-                                      }, 1500);
-                                    }} variant="outline" className="w-full border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-xs h-9 text-zinc-300 transition-colors">
-                                    <UploadCloud className="w-3.5 h-3.5 mr-2 text-zinc-500" /> Upload Progress
-                                  </Button>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          {['Todo', 'In Progress', 'Needs Revision'].includes(task.status) && (
-                            <div className="p-4 bg-zinc-900/50 border-t border-zinc-800/50 flex justify-end gap-3">
-                              {task.status === 'Todo' && (
-                                <Button onClick={() => updateTask(task.id, { status: 'In Progress' })} className="bg-white text-zinc-950 hover:bg-zinc-200 h-10 px-6 font-bold shadow-xl shadow-white/5 transition-all">
-                                  <Play className="w-4 h-4 mr-2" /> Start Working
-                                </Button>
-                              )}
-                              {['In Progress', 'Needs Revision'].includes(task.status) && (
-                                <Button onClick={() => updateTask(task.id, { status: 'In Review' })} className="bg-white text-zinc-950 hover:bg-zinc-200 h-10 px-6 font-bold shadow-xl shadow-white/5 transition-all">
-                                  <Send className="w-4 h-4 mr-2" /> Submit for Review
-                                </Button>
-                              )}
+                              <p className="text-xs font-bold text-muted-foreground mb-1 uppercase tracking-wide">Total Tasks</p>
+                              <p className="text-4xl font-bold text-foreground">
+                                {myTasks.length}
+                              </p>
                             </div>
                           )}
                         </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </motion.div>
-                );
-              })}
+                      </AnimatePresence>
+                    </div>
+                  </div>
+                </div>
+
+                {/* GRAPHS */}
+                <div className="bg-card border border-border rounded-md p-6">
+                  <h3 className="text-sm font-bold text-foreground mb-6 flex items-center gap-2"><ListTodo className="w-4 h-4 text-[#7a8da0]"/> Task Distribution</h3>
+                  <div className="space-y-4">
+                    {['Completed', 'In Review', 'In Progress', 'Needs Revision'].map((status, idx) => {
+                      const count = myTasks.filter(t => t.status === status).length;
+                      const max = myTasks.length || 1;
+                      const percentage = Math.round((count / max) * 100);
+                      const colors = ['bg-[#7a9e7e]', 'bg-[#7a8da0]', 'bg-[#b8956a]', 'bg-[#a05a50]'];
+                      return (
+                        <div key={status} className="space-y-1.5">
+                          <div className="flex justify-between text-xs font-bold">
+                            <span className="text-foreground/80">{status}</span>
+                            <span className="text-muted-foreground">{count} tasks</span>
+                          </div>
+                          <div className="h-2.5 w-full bg-background rounded-full overflow-hidden border border-border/50">
+                            <motion.div initial={{ width: 0 }} animate={{ width: `${percentage}%` }} transition={{ duration: 1, delay: idx * 0.1 }} className={`h-full ${colors[idx]} rounded-full`} />
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* SIDEBAR PRESENCE (Right Col, Span 1) */}
+              <div className="lg:col-span-1">
+                {/* TEAM PRESENCE WIDGET (Thin & Long) */}
+                <div className="bg-card border border-border rounded-md p-5 flex flex-col gap-4 w-full transition-all duration-300 hover:border-[#8c8279]/30 lg:sticky lg:top-24">
+                  <div className="flex items-center justify-between border-b border-border/50 pb-2.5">
+                    <span className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider flex items-center gap-1.5">
+                      <Activity className="w-3.5 h-3.5 text-[#7a9e7e]" /> Team Presence
+                    </span>
+                    <span className="text-[10px] font-medium bg-[#7a9e7e]/10 text-[#7a9e7e] px-2 py-0.5 rounded-full">
+                      {Object.values(userStatuses).filter(s => s === 'online' || s === 'dnd' || s === 'snooze').length} Connected
+                    </span>
+                  </div>
+                  
+                  <div className="flex flex-col gap-2.5 max-h-[480px] overflow-y-auto pr-1">
+                    {users.filter(u => u.id !== currentUser.id).map(u => {
+                      const status = userStatuses[u.id] || 'offline';
+                      const statusColor = 
+                        status === 'online' ? 'bg-[#7a9e7e]' : 
+                        status === 'dnd' ? 'bg-[#a05a50]' : 
+                        status === 'snooze' ? 'bg-[#b8956a]' : 
+                        'bg-zinc-500/50';
+                        
+                      const statusLabel = 
+                        status === 'online' ? 'Online' : 
+                        status === 'dnd' ? 'DND' : 
+                        status === 'snooze' ? 'Snooze' : 
+                        'Offline';
+                      
+                      return (
+                        <div key={u.id} className="flex items-center justify-between bg-background/50 border border-border/40 rounded p-2.5 hover:border-[#8c8279]/20 transition-all select-none">
+                          <div className="flex items-center gap-3">
+                            <div className="relative">
+                              <div className="w-8 h-8 rounded-full bg-[#3a3530] flex items-center justify-center text-[10px] font-bold text-foreground overflow-hidden border border-border/50">
+                                {u.avatarUrl ? <img src={u.avatarUrl} alt="" className="w-full h-full object-cover" /> : getInitials(u.username)}
+                              </div>
+                              <span className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-background ${statusColor}`} />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-bold text-xs text-foreground truncate max-w-[100px]">{u.username}</p>
+                              <p className="text-[10px] text-muted-foreground truncate capitalize">{u.role === 'Admin' ? 'Admin' : u.role}</p>
+                            </div>
+                          </div>
+                          <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
+                            status === 'online' ? 'bg-[#7a9e7e]/10 text-[#7a9e7e]' :
+                            status === 'dnd' ? 'bg-[#a05a50]/10 text-[#a05a50]' :
+                            status === 'snooze' ? 'bg-[#b8956a]/10 text-[#b8956a]' :
+                            'bg-zinc-500/10 text-zinc-500'
+                          }`}>
+                            {statusLabel}
+                          </span>
+                        </div>
+                      );
+                    })}
+                    {users.filter(u => u.id !== currentUser.id).length === 0 && (
+                      <span className="text-xs text-muted-foreground italic py-2 text-center">No other team members yet.</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {['active', 'review', 'completed'].includes(activeTab) && (
+            <div className="max-w-4xl mx-auto space-y-10">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                <h2 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-3">
+                  <span className="w-8 h-8 rounded-full bg-card flex items-center justify-center border border-border">
+                    <ListTodo className="w-4 h-4 text-muted-foreground"/>
+                  </span> 
+                  {activeTab === 'active' ? 'Active Tasks' : activeTab === 'review' ? 'In Review' : 'Completed Tasks'}
+                </h2>
+                <div className="flex items-center gap-3 flex-wrap">
+                  <div className="relative">
+                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <Input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search tasks..." className="pl-9 bg-card/50 border-border text-sm h-10 w-56 focus-visible:ring-1 focus-visible:ring-[#8c8279]/30" />
+                  </div>
+                  <select value={filterPriority} onChange={e => setFilterPriority(e.target.value)} className="bg-card/50 border border-border rounded-md text-sm h-10 px-3 text-foreground/80 focus:outline-none focus:ring-1 focus:ring-[#8c8279]/30">
+                    <option value="All">All Priorities</option>
+                    <option value="Critical">Critical</option>
+                    <option value="High">High</option>
+                    <option value="Medium">Medium</option>
+                    <option value="Low">Low</option>
+                  </select>
+                </div>
+              </div>
+
+              {currentTasks.length === 0 ? (
+                <div className="text-center py-16 text-muted-foreground/70 border border-dashed border-border rounded-md bg-card/20">
+                  No tasks found in this section.
+                </div>
+              ) : (
+                <div className="bg-card border border-border rounded-md overflow-hidden divide-y divide-border/60">
+                  {currentTasks.map(task => {
+                    const isExpanded = expandedTaskId === task.id;
+                    const hasPing = !!task.progressMessage;
+                    const p = task.priority || 'Medium';
+
+                    return (
+                      <div key={task.id} className={`transition-colors duration-200 ${isExpanded ? 'bg-card/40' : 'hover:bg-card/30'}`}>
+                        <div onClick={() => setExpandedTaskId(isExpanded ? null : task.id)} className="p-5 flex flex-col md:flex-row md:items-center justify-between cursor-pointer select-none gap-4">
+                          <div className="flex items-center gap-4">
+                            <div className={`w-10 h-10 rounded-md bg-background border flex items-center justify-center shrink-0 transition-colors ${hasPing ? 'border-[#7a8da0]/20' : 'border-border'}`}>
+                              {hasPing ? <Bell className="w-4 h-4 text-[#7a8da0]" /> : 
+                                task.status === 'Todo' ? <ListTodo className="w-4 h-4 text-muted-foreground" /> :
+                                task.status === 'In Progress' ? <Play className="w-4 h-4 text-[#7a8da0]" /> :
+                                task.status === 'Needs Revision' ? <AlertTriangle className="w-4 h-4 text-[#a05a50]" /> :
+                                task.status === 'In Review' ? <Clock className="w-4 h-4 text-[#8a8da0]" /> :
+                                <CheckCircle className="w-4 h-4 text-[#7a9e7e]" />
+                              }
+                            </div>
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h3 className="font-bold text-foreground hover:text-foreground transition-colors text-base">{task.title}</h3>
+                                <span className={`text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded border
+                                  ${p === 'Critical' ? 'bg-[#a05a50]/15 text-[#a05a50] border-[#a05a50]/20' :
+                                    p === 'High' ? 'bg-[#b8956a]/10 text-[#b8956a] border-[#b8956a]/20' :
+                                    p === 'Low' ? 'bg-card text-muted-foreground border-border' :
+                                    'bg-[#7a8da0]/10 text-[#7a8da0] border-[#7a8da0]/20'}
+                                `}>{p} Priority</span>
+                              </div>
+                              <p className="text-xs text-muted-foreground mt-1">Due Date: {task.dueDate || 'No Date'} • Assigned: {new Date(task.createdAt).toLocaleDateString()}</p>
+                            </div>
+                          </div>
+                          
+                          <div className="flex items-center gap-4 ml-14 md:ml-0">
+                            {hasPing && !isExpanded && <span className="text-[10px] font-bold uppercase tracking-wide text-[#7a8da0] hidden sm:block">Update Requested</span>}
+                            <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wide border
+                              ${task.status === 'Needs Revision' ? 'bg-[#a05a50]/10 text-[#a05a50] border-[#a05a50]/20' : 
+                                task.status === 'In Progress' ? 'bg-[#7a8da0]/10 text-[#7a8da0] border-[#7a8da0]/20' : 
+                                task.status === 'In Review' ? 'bg-[#8a8da0]/10 text-[#8a8da0] border-[#8a8da0]/20' : 
+                                task.status === 'Completed' ? 'bg-[#7a9e7e]/10 text-[#7a9e7e] border-[#7a9e7e]/20' : 
+                                'bg-card text-muted-foreground border-border'}
+                            `}>{task.status}</span>
+                            {isExpanded ? <ChevronUp className="w-5 h-5 text-muted-foreground" /> : <ChevronDown className="w-5 h-5 text-muted-foreground hover:text-foreground transition-colors" />}
+                          </div>
+                        </div>
+
+                        <AnimatePresence>
+                          {isExpanded && (
+                            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.15 }} className="border-t border-border bg-background/50">
+                              <div className="p-6 space-y-6 md:pl-[4.5rem]">
+                                {task.progressMessage && (
+                                  <div className="bg-[#7a8da0]/10 border border-[#7a8da0]/20 p-4 rounded-md">
+                                    <h4 className="text-[10px] font-bold uppercase text-[#7a8da0] tracking-wide mb-2 flex items-center gap-2"><Bell className="w-3 h-3"/> Update Requested by Admin</h4>
+                                    <p className="text-sm text-[#7a8da0] leading-relaxed">"{task.progressMessage}"</p>
+                                  </div>
+                                )}
+
+                                {task.status === 'Needs Revision' && task.feedback && (
+                                  <div className="bg-[#a05a50]/10 border border-[#a05a50]/20 p-4 rounded-md">
+                                    <h4 className="text-[10px] font-bold uppercase text-[#a05a50] tracking-wide mb-2 flex items-center gap-2"><AlertTriangle className="w-3 h-3"/> Revision Requested</h4>
+                                    <p className="text-sm text-[#a05a50]/80 leading-relaxed">{task.feedback}</p>
+                                  </div>
+                                )}
+
+                                <div>
+                                  <h4 className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-2">Instructions</h4>
+                                  <p className="text-sm text-foreground/80 leading-relaxed whitespace-pre-wrap">{task.description}</p>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                  <div>
+                                    <h4 className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-3">Admin References</h4>
+                                    <div className="space-y-2">
+                                      {task.adminFiles && task.adminFiles.length > 0 ? task.adminFiles.map((f:any, i:number) => (
+                                        <div key={i} onClick={() => f.url && window.open(f.url, '_blank')} className="flex items-center justify-between bg-card border border-border p-2.5 rounded-md cursor-pointer hover:border-[#8c8279]/30 transition-colors group">
+                                          <div className="flex items-center gap-2 text-xs font-medium text-foreground/80">
+                                            {f.type === 'video' ? <Video className="w-4 h-4 text-muted-foreground" /> : <FileText className="w-4 h-4 text-muted-foreground" />} {f.name}
+                                          </div>
+                                          {f.url && <Download className="w-4 h-4 text-muted-foreground/70 group-hover:text-foreground transition-colors" />}
+                                        </div>
+                                      )) : <p className="text-xs text-muted-foreground/70 italic">No references attached.</p>}
+                                    </div>
+                                  </div>
+
+                                  <div>
+                                    <h4 className="text-[10px] font-bold uppercase text-[#7a9e7e]/70 tracking-wide mb-3">Your Progress / Uploads</h4>
+                                    <div className="space-y-2 mb-3">
+                                      {task.devFiles && task.devFiles.length > 0 ? task.devFiles.map((f:any, i:number) => (
+                                        <div key={i} onClick={() => f.url && window.open(f.url, '_blank')} className="flex items-center justify-between bg-card border border-border p-2.5 rounded-md cursor-pointer hover:bg-[#3a3530] transition-colors group">
+                                          <div className="flex items-center gap-2 text-xs font-medium text-[#7a9e7e]">
+                                            {f.type === 'video' ? <Video className="w-4 h-4 text-[#7a9e7e]/70" /> : <FileText className="w-4 h-4 text-[#7a9e7e]/70" />} {f.name}
+                                          </div>
+                                          {f.url && <Download className="w-4 h-4 text-[#7a9e7e]/50 group-hover:text-[#7a9e7e]" />}
+                                        </div>
+                                      )) : <p className="text-xs text-muted-foreground/70 italic">No files uploaded yet.</p>}
+                                    </div>
+
+                                    {['In Progress', 'Needs Revision'].includes(task.status) && (
+                                      <Button onClick={() => handleUploadProgress(task.id, task.devFiles)} variant="outline" className="w-full border-border bg-card hover:bg-[#3a3530] text-xs h-9 text-foreground/80 transition-colors">
+                                        <UploadCloud className="w-3.5 h-3.5 mr-2 text-muted-foreground" /> Upload Progress
+                                      </Button>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {['Todo', 'In Progress', 'Needs Revision'].includes(task.status) && (
+                                  <div className="pt-4 border-t border-border flex justify-end gap-3">
+                                    {task.status === 'Todo' && (
+                                      <Button onClick={() => updateTask(task.id, { status: 'In Progress' })} className="bg-foreground text-background hover:bg-foreground/90 h-10 px-6 font-bold transition-all rounded-md">
+                                        <Play className="w-4 h-4 mr-2" /> Start Working
+                                      </Button>
+                                    )}
+                                    {['In Progress', 'Needs Revision'].includes(task.status) && (
+                                      <Button onClick={() => updateTask(task.id, { status: 'In Review' })} className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 text-foreground h-10 px-6 font-bold transition-all rounded-md">
+                                        <CheckCircle className="w-4 h-4 mr-2" /> Submit for Review
+                                      </Button>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* VISTA DE SETTINGS */}
+          {activeTab === 'settings' && (
+            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.15 }} className="max-w-2xl mx-auto space-y-6">
+              <div className="bg-card border border-border rounded-md p-8">
+                <h2 className="text-xl font-semibold text-foreground mb-6">Account Settings</h2>
+                
+                <div className="flex items-center gap-6 mb-8 pb-8 border-b border-border">
+                  <div className="w-20 h-20 rounded-full bg-[#3a3530] flex items-center justify-center text-xl font-bold text-foreground overflow-hidden shrink-0">
+                    {currentUser.avatarUrl ? <img src={currentUser.avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : getInitials(currentUser.username)}
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-medium text-foreground mb-2">Profile Picture</h3>
+                    <p className="text-xs text-muted-foreground mb-4">Upload a custom profile picture.</p>
+                    <Button onClick={handleChangeAvatar} variant="outline" className="border-[#8c8279]/30 bg-card text-foreground/90 hover:text-foreground hover:bg-[#3a3530] h-9">
+                      <Camera className="w-4 h-4 mr-2"/> Upload Photo
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="space-y-5">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium text-foreground/80">Display Name</label>
+                    <Input value={editName} onChange={(e) => setEditName(e.target.value)} className="bg-background border-border text-foreground rounded-md h-10" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium text-foreground/80">New Password <span className="text-muted-foreground font-normal">(Optional)</span></label>
+                    <Input type="password" placeholder="Leave blank to keep current" value={editPassword} onChange={(e) => setEditPassword(e.target.value)} className="bg-background border-border text-foreground rounded-md h-10" />
+                  </div>
+                  <div className="pt-4">
+                    <Button onClick={handleSaveProfile} className="bg-foreground text-background font-semibold hover:bg-foreground/90 h-10 px-6 rounded-md transition-all">Save Changes</Button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-card border border-border rounded-md p-8">
+                <h2 className="text-xl font-semibold text-foreground mb-2">Appearance</h2>
+                <p className="text-sm text-muted-foreground mb-6">Switch between light and dark mode.</p>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium text-foreground/80">Theme</span>
+                  <ThemeToggle />
+                </div>
+              </div>
             </motion.div>
           )}
 
+          {activeTab === 'chat' && (
+            <div className="flex h-[75vh] bg-card border border-border rounded-md overflow-hidden">
+              <div className="w-64 border-r border-border bg-background flex flex-col">
+                <div className="p-4 border-b border-border"><h2 className="font-bold text-sm text-muted-foreground uppercase tracking-wide">Channels</h2></div>
+                <div className="flex-1 overflow-y-auto p-3 space-y-6">
+                  <div>
+                    <button onClick={() => switchChat('global')} className={`w-full flex items-center gap-3 px-3 py-2 rounded-md transition-colors relative ${activeChat === 'global' ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:bg-card'}`}>
+                      <Hash className="w-4 h-4" /> <span className="font-medium text-sm">Global Chat</span>
+                      {unreadMessages['global'] && <span className="absolute right-3 w-2 h-2 rounded-full bg-[#7a8da0]"></span>}
+                    </button>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-muted-foreground/70 px-3 mb-2 block">Direct Messages</span>
+                    {adminUsers.map(u => (
+                      <button key={u.id} onClick={() => switchChat(u.id)} className={`w-full flex items-center gap-3 px-3 py-2 rounded-md transition-colors mb-1 relative ${activeChat === u.id ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:bg-card'}`}>
+                        <div className="relative shrink-0">
+                          <div className="w-6 h-6 rounded-full bg-[#b8956a]/20 border border-[#b8956a]/30 text-[#b8956a] flex items-center justify-center text-[10px] font-bold overflow-hidden">
+                            {u.avatarUrl ? <img src={u.avatarUrl} alt="A" className="w-full h-full object-cover"/> : getInitials(u.username)}
+                          </div>
+                          <span className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-background ${
+                            userStatuses[u.id] === 'online' ? 'bg-[#7a9e7e]' :
+                            userStatuses[u.id] === 'dnd' ? 'bg-[#a05a50]' :
+                            userStatuses[u.id] === 'snooze' ? 'bg-[#b8956a]' :
+                            'bg-zinc-500'
+                          }`} />
+                        </div>
+                        <span className="font-medium text-sm truncate">{u.username}</span>
+                        {unreadMessages[u.id] && <span className="absolute right-3 w-2 h-2 rounded-full bg-[#7a8da0]"></span>}
+                      </button>
+                    ))}
+                    {peerUsers.map(u => (
+                      <button key={u.id} onClick={() => switchChat(u.id)} className={`w-full flex items-center gap-3 px-3 py-2 rounded-md transition-colors mb-1 relative ${activeChat === u.id ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:bg-card'}`}>
+                        <div className="relative shrink-0">
+                          <div className="w-6 h-6 rounded-full bg-[#3a3530] text-foreground/80 flex items-center justify-center text-[10px] font-bold overflow-hidden">
+                            {u.avatarUrl ? <img src={u.avatarUrl} alt="D" className="w-full h-full object-cover"/> : getInitials(u.username)}
+                          </div>
+                          <span className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-background ${
+                            userStatuses[u.id] === 'online' ? 'bg-[#7a9e7e]' :
+                            userStatuses[u.id] === 'dnd' ? 'bg-[#a05a50]' :
+                            userStatuses[u.id] === 'snooze' ? 'bg-[#b8956a]' :
+                            'bg-zinc-500'
+                          }`} />
+                        </div>
+                        <span className="font-medium text-sm truncate">{u.username}</span>
+                        {unreadMessages[u.id] && <span className="absolute right-3 w-2 h-2 rounded-full bg-[#7a8da0]"></span>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex-1 flex flex-col bg-background relative">
+                <div className="p-4 border-b border-border bg-background flex items-center gap-3">
+                  {activeChat === 'global' ? <Hash className="w-5 h-5 text-muted-foreground"/> : <User className="w-5 h-5 text-muted-foreground"/>}
+                  <h2 className="font-bold text-foreground">{activeChat === 'global' ? 'Global Chat' : users.find(u=>u.id===activeChat)?.username || 'Unknown'}</h2>
+                </div>
+                
+                <div className="flex-1 overflow-y-auto p-6 space-y-6">
+                  {currentChatMessages.length === 0 && <div className="text-center text-muted-foreground/70 py-10">This is the start of your conversation.</div>}
+                  
+                  {currentChatMessages.map(msg => {
+                    const isMe = msg.senderId === currentUser.id;
+                    const isAdmin = msg.senderRole === 'Admin';
+                    const senderData = users.find(u => u.id === msg.senderId);
+
+                    return (
+                      <div key={msg.id} className={`flex gap-3 ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
+                        <div className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold text-foreground shrink-0 overflow-hidden ${isAdmin ? 'bg-[#b8956a]' : isMe ? 'bg-[#7a8da0]' : 'bg-[#8c8279]'}`}>
+                          {senderData?.avatarUrl ? <img src={senderData.avatarUrl} alt="Avatar" className="w-full h-full object-cover"/> : getInitials(msg.senderName)}
+                        </div>
+                        <div className={`max-w-[70%] flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                          <div className="flex items-baseline gap-2 mb-1 px-1">
+                            {!isMe && <span className="text-[11px] font-bold text-foreground/80">{msg.senderName}</span>}
+                            <span className="text-[10px] text-muted-foreground/70">{new Date(msg.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
+                          </div>
+                          <div onContextMenu={(e) => { e.preventDefault(); if(msg.text !== 'This message was deleted') setReactionTargetId(msg.id); }} className={`px-4 py-2.5 text-sm flex flex-col gap-2 relative group cursor-pointer ${isMe ? 'bg-[#7a8da0] text-foreground rounded-md rounded-tr-sm' : isAdmin ? 'bg-[#b8956a]/10 border border-[#b8956a]/20 text-foreground rounded-md rounded-tl-sm' : 'bg-[#3a3530] text-foreground rounded-md rounded-tl-sm'} ${msg.text === 'This message was deleted' ? 'italic opacity-60' : ''}`}>
+                            {msg.imageUrl && <img src={msg.imageUrl} alt="Chat attachment" className="rounded-md max-h-48 object-cover mt-1" />}
+                            {msg.text && <span>{msg.text}</span>}
+                            {isMe && msg.text !== 'This message was deleted' && (
+                              <button onClick={() => handleDeleteMessage(msg.id)} className={`absolute top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 p-1.5 rounded-full bg-[#3a3530]/90 hover:bg-[#a05a50]/20 hover:text-[#a05a50] text-muted-foreground transition-all ${isMe ? '-left-10' : '-right-10'}`}>
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+                            
+                            <AnimatePresence>
+                              {reactionTargetId === msg.id && (
+                                <motion.div initial={{opacity:0, scale:0.8, y:10}} animate={{opacity:1, scale:1, y:0}} exit={{opacity:0, scale:0.8}} transition={{ duration: 0.15 }} className={`absolute -top-12 ${isMe ? 'right-0' : 'left-0'} bg-[#3a3530] border border-[#8c8279]/30 rounded-full flex gap-1 p-1 z-50`}>
+                                  {['👍','❤️','🔥','😂','🚀','💀','😭'].map(e => <button key={e} onClick={(ev)=>{ev.stopPropagation(); handleAddReaction(msg.id, e, msg.reactions)}} className="w-8 h-8 flex items-center justify-center hover:bg-card rounded-full transition-all hover:opacity-80 text-lg">{e}</button>)}
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                            
+                            {msg.reactions && Object.keys(msg.reactions).length > 0 && (
+                              <div className={`mt-1 flex flex-wrap gap-1 ${isMe ? 'justify-end mr-1' : 'justify-start ml-1'}`}>
+                                {Object.entries(msg.reactions).map(([e, count]: any) => (
+                                  <span key={e} onClick={(ev) => { ev.stopPropagation(); handleAddReaction(msg.id, e, msg.reactions); }} className="text-[11px] leading-none bg-[#3a3530]/80 text-foreground/80 px-1.5 py-1 rounded-full border border-[#8c8279]/30 flex flex-row items-center gap-1 cursor-pointer hover:bg-card transition-colors">
+                                    <span>{e}</span> <span className="font-medium">{count}</span>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  
+                  {othersTypingList.length > 0 && (
+                    <div className="flex gap-3 flex-row items-end mb-2">
+                      {activeChat === 'global' ? (
+                        <div className="ml-12 text-xs text-muted-foreground italic">
+                          {othersTypingList.length === 1 ? `${othersTypingList[0]} is typing...` : othersTypingList.length <= 3 ? `${othersTypingList.join(', ')} are typing...` : `Many people are typing...`}
+                        </div>
+                      ) : (
+                        <><div className="w-9 h-9 rounded-full bg-[#3a3530] flex items-center justify-center text-xs font-bold text-muted-foreground shrink-0 overflow-hidden">
+                          {users.find(u=>u.id===activeChat)?.avatarUrl ? <img src={users.find(u=>u.id===activeChat).avatarUrl} className="w-full h-full object-cover"/> : getInitials(othersTypingList[0])}
+                        </div><TypingIndicator /></>
+                      )}
+                    </div>
+                  )}
+                  <div ref={messagesEndRef} />
+                </div>
+                
+                <div className="p-4 bg-background border-t border-border flex items-center gap-2 relative">
+                  {showEmojiPicker && (
+                    <div className="absolute bottom-full left-4 mb-2 bg-card border border-border rounded-md p-3 flex flex-wrap gap-2 w-64 z-50">
+                      {EMOJIS.map(e => (
+                        <button key={e} type="button" onClick={() => { setNewMessage(prev => prev + e); setShowEmojiPicker(false); }} className="text-xl hover:bg-[#3a3530] p-1.5 rounded-md transition-colors">{e}</button>
+                      ))}
+                    </div>
+                  )}
+                  <Button type="button" onClick={() => setShowEmojiPicker(!showEmojiPicker)} variant="ghost" className="h-12 w-12 rounded-md text-muted-foreground hover:text-foreground hover:bg-card p-0 transition-colors">
+                    <Smile className="w-5 h-5"/>
+                  </Button>
+                  <Button type="button" onClick={handleSendImage} variant="ghost" className="h-12 w-12 rounded-md text-muted-foreground hover:text-foreground hover:bg-card p-0 transition-colors"><ImagePlus className="w-5 h-5"/></Button>
+                  <form onSubmit={handleSendMessage} className="flex gap-3 flex-1">
+                    <Input value={newMessage} onChange={handleTyping} placeholder={activeChat==='global' ? "Message everyone..." : "Send a direct message..."} className="flex-1 bg-card border-border text-foreground rounded-md focus-visible:ring-1 focus-visible:ring-[#8c8279]/30 h-12" />
+                    <Button type="submit" disabled={!newMessage.trim()} className="bg-foreground text-background hover:bg-foreground/90 h-12 w-12 rounded-md flex items-center justify-center p-0"><Send className="w-5 h-5 ml-1" /></Button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'bugs' && (
+            <div className="max-w-[1600px] mx-auto space-y-10">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                  <h2 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-3">
+                    <span className="w-8 h-8 rounded-full bg-card flex items-center justify-center border border-border"><ListTodo className="w-4 h-4 text-muted-foreground"/></span> 
+                    Active Bug Reports & Feedback
+                  </h2>
+                  <div className="flex items-center gap-2">
+                    <div className="flex bg-card/50 p-1 border border-border rounded-md mr-2">
+                      {['All', 'Open', 'On Testing', 'Fixed'].map(stat => (
+                        <button key={stat} onClick={() => setFilterStatusBugs(stat)} className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${filterStatusBugs === stat ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>{stat}</button>
+                      ))}
+                    </div>
+                    <div className="relative">
+                      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                      <Input value={searchQueryBugs} onChange={e=>setSearchQueryBugs(e.target.value)} placeholder="Search reports..." className="pl-9 bg-card/50 border-border text-sm h-10 w-48 focus-visible:ring-1 focus-visible:ring-[#8c8279]/30" />
+                    </div>
+                    <select value={filterSeverityBugs} onChange={e=>setFilterSeverityBugs(e.target.value)} className="bg-card/50 border border-border rounded-md text-sm h-10 px-3 text-foreground/80 focus:outline-none">
+                      <option value="All">All Severities</option>
+                      <option value="Minor">Minor</option>
+                      <option value="Moderate">Moderate</option>
+                      <option value="Major">Major</option>
+                      <option value="Critical">Critical</option>
+                    </select>
+                  </div>
+                </div>
+
+                {bugReports.filter(bug => {
+                  if (filterSeverityBugs !== 'All' && bug.severity !== filterSeverityBugs) return false;
+                  if (searchQueryBugs && !bug.title.toLowerCase().includes(searchQueryBugs.toLowerCase())) return false;
+                  if (filterStatusBugs === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
+                  if (filterStatusBugs === 'On Testing' && bug.status !== 'On Testing') return false;
+                  if (filterStatusBugs === 'Fixed' && bug.status !== 'Fixed') return false;
+                  return true;
+                }).length === 0 ? (
+                 <div className="text-center py-16 text-muted-foreground/70 border border-dashed border-border rounded-md bg-card/20">
+                   No bug reports found.
+                 </div>
+                ) : (
+                  <div className="space-y-4">
+                    {bugReports.filter(bug => {
+                      if (filterSeverityBugs !== 'All' && bug.severity !== filterSeverityBugs) return false;
+                      if (searchQueryBugs && !bug.title.toLowerCase().includes(searchQueryBugs.toLowerCase())) return false;
+                      if (filterStatusBugs === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
+                      if (filterStatusBugs === 'On Testing' && bug.status !== 'On Testing') return false;
+                      if (filterStatusBugs === 'Fixed' && bug.status !== 'Fixed') return false;
+                      return true;
+                    }).sort((a, b) => {
+                      const sevMap: any = { Critical: 4, Major: 3, Moderate: 2, Minor: 1 };
+                      const aSev = sevMap[a.severity] || 0;
+                      const bSev = sevMap[b.severity] || 0;
+                      if (aSev !== bSev) return bSev - aSev;
+                      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+                    }).map(bug => {
+                    const isExpanded = expandedBugId === bug.id;
+                    const reporterName = users.find(u => u.id === bug.reporterId)?.username || 'Unknown Tester';
+                    return (
+                      <div key={bug.id} className={`rounded-md border transition-all duration-300 overflow-hidden ${isExpanded ? 'bg-card border-[#8c8279]/30' : 'bg-card/50 border-border/50 hover:bg-card/80 hover:border-[#8c8279]/30'}`}>
+                        <div onClick={() => setExpandedBugId(isExpanded ? null : bug.id)} className="p-5 flex flex-col md:flex-row md:items-center justify-between cursor-pointer select-none gap-4">
+                          <div className="flex items-center gap-4">
+                            <div className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${bug.type === 'Bug' ? 'bg-[#a05a50]/10 text-[#a05a50]' : 'bg-[#7a8da0]/10 text-[#7a8da0]'}`}>
+                              {bug.type === 'Bug' ? <Bug className="w-5 h-5"/> : <Lightbulb className="w-5 h-5"/>}
+                            </div>
+                            <div>
+                              <h3 className="font-bold text-foreground hover:text-foreground transition-colors">{bug.title}</h3>
+                              <p className="text-xs text-muted-foreground mt-1">Reported by: <span className="font-bold text-[#a05a50]">{reporterName}</span> • {new Date(bug.createdAt).toLocaleDateString()}</p>
+                            </div>
+                          </div>
+                          <div className="flex flex-col md:flex-row items-start md:items-center justify-between md:justify-end gap-3 md:gap-6 w-full md:w-auto pl-14 md:pl-0 mt-2 md:mt-0">
+                            <div className="flex gap-2">
+                              {bug.severity && <span className="text-[10px] px-2 py-1 rounded-md font-bold uppercase tracking-wide bg-[#a05a50]/10 text-[#a05a50] border border-[#a05a50]/20">{bug.severity}</span>}
+                              {bug.platform && <span className="text-[10px] px-2 py-1 rounded-md font-bold uppercase tracking-wide bg-[#7a8da0]/10 text-[#7a8da0] border border-[#7a8da0]/20">{bug.platform}</span>}
+                            </div>
+                            <div className="flex items-center gap-6">
+                              <span className={`text-[10px] px-3 py-1.5 rounded-full font-bold uppercase tracking-wide border ${
+                                bug.status === 'Fixed' ? 'text-[#7a9e7e] bg-[#7a9e7e]/10 border-[#7a9e7e]/20' :
+                                bug.status === 'In Progress' ? 'text-[#7a8da0] bg-[#7a8da0]/10 border-[#7a8da0]/20' :
+                                bug.status === 'Reopened' ? 'text-[#a05a50] bg-[#a05a50]/10 border-[#a05a50]/20' :
+                                bug.status === 'Not a Bug' ? 'text-muted-foreground bg-card/50 border-border' :
+                                'text-[#b8956a] bg-[#b8956a]/10 border-[#b8956a]/20'
+                              }`}>
+                                {bug.status}
+                              </span>
+                              {isExpanded ? <ChevronUp className="w-5 h-5 text-muted-foreground hidden md:block" /> : <ChevronDown className="w-5 h-5 text-muted-foreground transition-colors hidden md:block" />}
+                            </div>
+                          </div>
+                        </div>
+
+                        <AnimatePresence>
+                          {isExpanded && (
+                            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.15 }} className="border-t border-border bg-background/50">
+                              <div className="p-6 space-y-6 md:pl-[4.5rem]">
+                                
+                                <div>
+                                  <h4 className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-2">Description</h4>
+                                  <p className="text-sm text-foreground/80 leading-relaxed whitespace-pre-wrap">{bug.description}</p>
+                                </div>
+
+                                {bug.files && bug.files.length > 0 && (
+                                  <div>
+                                    <h4 className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-3">Attachments</h4>
+                                    <div className="flex flex-wrap gap-3">
+                                      {bug.files.map((f:any, i:number) => (
+                                        <div key={i} onClick={() => f.url && window.open(f.url, '_blank')} className="flex items-center gap-3 bg-card border border-border p-2.5 rounded-md cursor-pointer hover:border-[#8c8279]/30 transition-colors">
+                                          {f.type === 'video' ? <Video className="w-4 h-4 text-muted-foreground" /> : <FileText className="w-4 h-4 text-muted-foreground" />} 
+                                          <span className="text-xs font-medium text-foreground/80">{f.name}</span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+
+                                <div className="pt-4 border-t border-border/50 mt-4 flex flex-col gap-4">
+                                  <div className="flex gap-2">
+                                    <Button onClick={()=>updateBugReport(bug.id, { status: 'In Progress'})} variant="outline" className="flex-1 bg-card border-[#7a8da0]/20 text-[#7a8da0] hover:bg-[#7a8da0]/10 hover:text-[#7a8da0]">Mark In Progress</Button>
+                                    <Button onClick={()=>updateBugReport(bug.id, { status: 'Fixed'})} variant="outline" className="flex-1 bg-card border-[#7a9e7e]/20 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 hover:text-[#7a9e7e]">Mark Fixed</Button>
+                                    <Button onClick={()=>updateBugReport(bug.id, { status: 'Not a Bug'})} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80">Not a Bug</Button>
+                                  </div>
+                                  
+                                  <div>
+                                    <h4 className="text-[10px] font-bold uppercase text-[#b8956a] tracking-wide mb-2">Leave a Comment (visible to Tester)</h4>
+                                    <div className="flex gap-2">
+                                      <Input 
+                                        placeholder="Leave feedback or instructions..." 
+                                        className="bg-card border-border text-sm h-10 rounded-md flex-1"
+                                        value={bugComment}
+                                        onChange={(e)=>setBugComment(e.target.value)}
+                                      />
+                                      <Button 
+                                        onClick={async ()=>{
+                                          if(!bugComment) return;
+                                          await updateBugReport(bug.id, { adminComment: bugComment });
+                                          setBugComment("");
+                                          toast.success("Comment added");
+                                        }} 
+                                        className="h-10 bg-[#3a3530] hover:bg-card text-foreground rounded-md"
+                                      >
+                                        Save
+                                      </Button>
+                                    </div>
+                                    {bug.adminComment && (
+                                      <p className="text-xs text-[#b8956a] mt-2 bg-[#b8956a]/10 p-3 rounded-md italic">
+                                        "{bug.adminComment}"
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+
+
         </main>
       </div>
-    </div>
+    </motion.div>
   );
 }
