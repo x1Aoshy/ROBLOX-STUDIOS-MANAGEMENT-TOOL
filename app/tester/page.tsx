@@ -9,9 +9,10 @@ import { Input } from "@/components/ui/input";
 import { 
   LogOut, Video, FileText, Download, MessageSquare, 
   ChevronDown, ChevronUp, AlertTriangle, User, Settings, Hash, Trash2, Bug, Lightbulb, CheckCircle2, Play, Plus, Camera, Smile, ListTodo, Send, Search, Home, Activity, CheckCircle,
-  Menu, ArrowLeft, Inbox, MessageSquareDashed
+  Menu, ArrowLeft, Inbox, MessageSquareDashed, Bell
 } from 'lucide-react';
 import { fetchMessages, sendMessageDB, fetchUsers, updateUserDB, deleteMessageDB, fetchBugReports, createBugReport, updateBugReport, deleteBugReport, uploadFileToStorage } from "@/lib/db";
+import { parseComments, appendComment } from "@/lib/comments";
 import { supabase } from "@/lib/supabase";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -53,6 +54,45 @@ export default function TesterDashboard() {
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
   const [showRecentActivity, setShowRecentActivity] = useState(false);
   const [showWorkflowMetric, setShowWorkflowMetric] = useState(false);
+
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const localData = localStorage.getItem(`notifications_${currentUser.id}`);
+    let loaded: any[] = [];
+    if (localData) {
+      try {
+        loaded = JSON.parse(localData);
+      } catch (e) {}
+    }
+    
+    // Sync with bugReports status "On Testing"
+    const onTestingBugs = bugReports.filter(b => b.type !== 'Feedback' && b.status === 'On Testing');
+    let updated = [...loaded];
+    let changed = false;
+    
+    onTestingBugs.forEach(bug => {
+      const exists = updated.some(n => n.bugId === bug.id && n.id.startsWith('bug_testing_'));
+      if (!exists) {
+        updated.unshift({
+          id: `bug_testing_${bug.id}`,
+          title: 'Bug Ready for Testing 🧪',
+          description: `"${bug.title}" is ready for testing. Please verify!`,
+          createdAt: new Date().toISOString(),
+          read: false,
+          bugId: bug.id
+        });
+        changed = true;
+      }
+    });
+    
+    if (changed || !localData) {
+      localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(updated));
+    }
+    setNotifications(updated);
+  }, [bugReports, currentUser]);
 
   useEffect(() => {
     setCurrentTime(new Date());
@@ -185,6 +225,20 @@ export default function TesterDashboard() {
           setBugReports(prev => prev.some(b => b.id === mapped.id) ? prev : [mapped, ...prev]);
         } else if (payload.eventType === 'UPDATE') {
           const mapped = mapBug(payload.new);
+          const oldBug = bugReports.find(b => b.id === mapped.id);
+          if (mapped.status === 'On Testing' && (!oldBug || oldBug.status !== 'On Testing') && mapped.type !== 'Feedback') {
+            toast.info(`🧪 Bug Ready for Testing: "${mapped.title}"`, {
+              duration: 8000,
+              action: {
+                label: 'View',
+                onClick: () => {
+                  setActiveTab('bugs');
+                  setBugSubTab('active');
+                  setExpandedBugId(mapped.id);
+                }
+              }
+            });
+          }
           setBugReports(prev => prev.map(b => b.id === mapped.id ? mapped : b));
         }
       }).subscribe();
@@ -451,16 +505,27 @@ export default function TesterDashboard() {
     const commentToSend = bugComment;
     toast.loading(`Updating bug status to ${status}...`);
     try {
+      const bug = bugReports.find(b => b.id === bugId);
+      const existingCommentStr = bug ? bug.adminComment : '';
+      
+      let updatedComments = existingCommentStr;
+      if (commentToSend.trim()) {
+        updatedComments = appendComment(existingCommentStr, commentToSend, currentUser.username, currentUser.role);
+      }
+      
+      const logText = `${currentUser.username} updated status to ${status}`;
+      updatedComments = appendComment(updatedComments, logText, 'System', 'Log');
+      
       await updateBugReport(bugId, {
         status,
-        adminComment: commentToSend || null,
+        adminComment: updatedComments,
         adminId: currentUser.id
       });
       // Optimistic update
       setBugReports(prev => prev.map(b => b.id === bugId ? {
         ...b,
         status,
-        adminComment: commentToSend || b.adminComment,
+        adminComment: updatedComments,
         adminId: currentUser.id
       } : b));
       setBugComment("");
@@ -521,28 +586,36 @@ export default function TesterDashboard() {
                 </div>
               </div>
               <nav className="flex-1 flex flex-col gap-1">
-                {[
-                  { id: 'home', icon: Home, label: 'Overview' },
-                  { id: 'bugs', icon: Bug, label: 'Bug Center' },
-                  { id: 'feedback', icon: Inbox, label: 'Feedback Desk' },
-                  { id: 'chat', icon: MessageSquare, label: 'Global Chat' },
-                ].map(item => (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      setActiveTab(item.id as any);
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`flex items-center h-11 px-3 rounded-md transition-all duration-200 ${
-                      activeTab === item.id 
-                        ? 'bg-card text-foreground' 
-                        : 'text-muted-foreground hover:text-foreground/80 hover:bg-card'
-                    }`}
-                  >
-                    <item.icon className="w-5 h-5 shrink-0 mr-3" />
-                    <span className="text-sm font-medium flex-1 text-left">{item.label}</span>
-                  </button>
-                ))}
+                {(() => {
+                  const pendingConfirmCount = bugReports.filter(b => b.type !== 'Feedback' && b.status === 'On Testing').length;
+                  return [
+                    { id: 'home', icon: Home, label: 'Overview' },
+                    { id: 'bugs', icon: Bug, label: 'Bug Center' },
+                    { id: 'feedback', icon: Inbox, label: 'Feedback Desk' },
+                    { id: 'chat', icon: MessageSquare, label: 'Global Chat' },
+                  ].map(item => (
+                    <button
+                      key={item.id}
+                      onClick={() => {
+                        setActiveTab(item.id as any);
+                        setIsMobileMenuOpen(false);
+                      }}
+                      className={`flex items-center h-11 px-3 rounded-md transition-all duration-200 ${
+                        activeTab === item.id 
+                          ? 'bg-card text-foreground' 
+                          : 'text-muted-foreground hover:text-foreground/80 hover:bg-card'
+                      }`}
+                    >
+                      <item.icon className="w-5 h-5 shrink-0 mr-3" />
+                      <span className="text-sm font-medium flex-1 text-left">{item.label}</span>
+                      {item.id === 'bugs' && pendingConfirmCount > 0 && (
+                        <span className="bg-[#a05a50] text-foreground text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0">
+                          {pendingConfirmCount}
+                        </span>
+                      )}
+                    </button>
+                  ));
+                })()}
               </nav>
             </motion.div>
           </>
@@ -555,20 +628,31 @@ export default function TesterDashboard() {
           <span className="ml-3 font-bold text-foreground whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300">ZeroDown Hub</span>
         </div>
         <nav className="flex-1 py-6 flex flex-col gap-1 px-3">
-          {[
-            { id: 'home', icon: Home, label: 'Overview' },
-            { id: 'bugs', icon: Bug, label: 'Bug Center' },
-            { id: 'feedback', icon: Inbox, label: 'Feedback Desk' },
-            { id: 'chat', icon: MessageSquare, label: 'Global Chat' },
-          ].map(item => (
-            <button key={item.id} onClick={() => setActiveTab(item.id as any)} className={`flex items-center h-11 px-2 rounded-md relative transition-all duration-200 ${activeTab === item.id ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground/80 hover:bg-card'}`}>
-              {activeTab === item.id && <div className="absolute left-0 w-0.5 h-5 bg-foreground rounded-r-sm" />}
-              <div className="relative flex items-center justify-center ml-1 shrink-0">
-                <item.icon className="w-5 h-5" />
-              </div>
-              <span className="ml-4 text-sm font-medium whitespace-nowrap overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity duration-300">{item.label}</span>
-            </button>
-          ))}
+          {(() => {
+            const pendingConfirmCount = bugReports.filter(b => b.type !== 'Feedback' && b.status === 'On Testing').length;
+            return [
+              { id: 'home', icon: Home, label: 'Overview' },
+              { id: 'bugs', icon: Bug, label: 'Bug Center' },
+              { id: 'feedback', icon: Inbox, label: 'Feedback Desk' },
+              { id: 'chat', icon: MessageSquare, label: 'Global Chat' },
+            ].map(item => (
+              <button key={item.id} onClick={() => setActiveTab(item.id as any)} className={`flex items-center h-11 px-2 rounded-md relative transition-all duration-200 ${activeTab === item.id ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground/80 hover:bg-card'}`}>
+                {activeTab === item.id && <div className="absolute left-0 w-0.5 h-5 bg-foreground rounded-r-sm" />}
+                <div className="relative flex items-center justify-center ml-1 shrink-0">
+                  <item.icon className="w-5 h-5" />
+                  {item.id === 'bugs' && pendingConfirmCount > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 w-2 h-2 bg-[#a05a50] rounded-full group-hover:hidden ring-1 ring-background" />
+                  )}
+                </div>
+                <span className="ml-4 text-sm font-medium whitespace-nowrap overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex-1 text-left">{item.label}</span>
+                {item.id === 'bugs' && pendingConfirmCount > 0 && (
+                  <span className="absolute right-3 bg-[#a05a50] text-foreground text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                    {pendingConfirmCount}
+                  </span>
+                )}
+              </button>
+            ));
+          })()}
         </nav>
       </aside>
 
@@ -586,8 +670,83 @@ export default function TesterDashboard() {
                activeTab === 'settings' ? 'Settings' : 'Dashboard'}
             </h1>
           </div>
-          <div className="relative z-50">
-            <button onClick={() => setIsProfileOpen(!isProfileOpen)} className="w-9 h-9 rounded-full bg-[#3a3530] hover:bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-xs font-semibold text-foreground/90 focus:outline-none overflow-hidden">
+          <div className="relative z-50 flex items-center gap-3">
+            {/* Bell Notifications */}
+            <div className="relative">
+              <button 
+                onClick={() => { setIsNotificationsOpen(!isNotificationsOpen); setIsProfileOpen(false); }}
+                className="w-9 h-9 rounded-full bg-[#3a3530]/50 hover:bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-foreground/80 hover:text-foreground focus:outline-none transition-colors relative"
+              >
+                <Bell className="w-4 h-4" />
+                {notifications.some(n => !n.read) && (
+                  <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#a05a50] rounded-full ring-2 ring-background" />
+                )}
+              </button>
+              
+              <AnimatePresence>
+                {isNotificationsOpen && (
+                  <motion.div 
+                    initial={{ opacity: 0, y: 4 }} 
+                    animate={{ opacity: 1, y: 0 }} 
+                    exit={{ opacity: 0, y: 4 }} 
+                    transition={{ duration: 0.15 }} 
+                    className="absolute right-0 top-full mt-2 w-80 bg-card border border-border rounded-md shadow-lg py-1 z-50"
+                  >
+                    <div className="px-4 py-3 border-b border-border flex justify-between items-center">
+                      <span className="font-bold text-foreground text-sm">Notifications</span>
+                      {notifications.some(n => !n.read) && (
+                        <button 
+                          onClick={() => {
+                            const updated = notifications.map(n => ({ ...n, read: true }));
+                            setNotifications(updated);
+                            localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(updated));
+                            toast.success("All marked as read");
+                          }}
+                          className="text-[10px] text-[#b8956a] hover:underline font-semibold bg-transparent border-0 cursor-pointer text-left"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+                    
+                    <div className="max-h-72 overflow-y-auto divide-y divide-border/50">
+                      {notifications.length === 0 ? (
+                        <div className="px-4 py-8 text-center text-muted-foreground text-xs">
+                          All caught up! 🔔
+                        </div>
+                      ) : (
+                        notifications.map(n => (
+                          <div 
+                            key={n.id} 
+                            onClick={() => {
+                              const updated = notifications.map(notif => notif.id === n.id ? { ...notif, read: true } : notif);
+                              setNotifications(updated);
+                              localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(updated));
+                              setIsNotificationsOpen(false);
+                              if (n.bugId) {
+                                setActiveTab('bugs');
+                                setBugSubTab('active');
+                                setExpandedBugId(n.bugId);
+                              }
+                            }}
+                            className={`px-4 py-3 cursor-pointer transition-colors text-left ${n.read ? 'bg-transparent hover:bg-[#3a3530]/30' : 'bg-[#b8956a]/5 hover:bg-[#b8956a]/10'}`}
+                          >
+                            <div className="flex justify-between items-start gap-1">
+                              <p className={`text-xs font-bold ${n.read ? 'text-foreground/80' : 'text-foreground'}`}>{n.title}</p>
+                              {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-[#b8956a] shrink-0 mt-1" />}
+                            </div>
+                            <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2">{n.description}</p>
+                            <span className="text-[9px] text-muted-foreground/60 block mt-1">{new Date(n.createdAt).toLocaleTimeString()}</span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            <button onClick={() => { setIsProfileOpen(!isProfileOpen); setIsNotificationsOpen(false); }} className="w-9 h-9 rounded-full bg-[#3a3530] hover:bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-xs font-semibold text-foreground/90 focus:outline-none overflow-hidden shrink-0">
               {currentUser.avatarUrl ? <img src={currentUser.avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : getInitials(currentUser.username)}
             </button>
             <AnimatePresence>
@@ -906,7 +1065,7 @@ export default function TesterDashboard() {
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <div className="space-y-2 col-span-1 md:col-span-1">
                         <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Bug Title</label>
-                        <Input value={newReport.title} onChange={e => setNewReport({...newReport, title: e.target.value, type: 'Bug'})} placeholder="E.g. Player inventory fails to save in Datastore2 upon game shutdown" className="bg-background border-border text-xs h-10" />
+                        <Input value={newReport.title} onChange={e => setNewReport({...newReport, title: e.target.value, type: 'Bug'})} placeholder="Describe the issue concisely" className="bg-background border-border text-xs h-10" />
                       </div>
                       <div className="space-y-2">
                         <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Severity</label>
@@ -929,7 +1088,7 @@ export default function TesterDashboard() {
 
                     <div className="space-y-2">
                       <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Reproduction Steps & Details</label>
-                      <textarea value={newReport.description} onChange={e => setNewReport({...newReport, description: e.target.value, type: 'Bug'})} placeholder="Detailed steps (e.g., 1. Buy items from Shop, 2. Force close client, 3. Rejoin and verify Datastore logs show error 502...)" className="w-full h-24 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none resize-none" />
+                      <textarea value={newReport.description} onChange={e => setNewReport({...newReport, description: e.target.value, type: 'Bug'})} placeholder="Provide clear steps to reproduce the bug" className="w-full h-24 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none resize-none" />
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
@@ -1097,21 +1256,69 @@ export default function TesterDashboard() {
                                       </div>
                                     )}
 
-                                    {bug.adminComment && (
-                                      <div className="bg-[#b8956a]/10 border border-[#b8956a]/20 rounded-md p-4 mt-4 relative overflow-hidden flex flex-col gap-3">
-                                        <div className="absolute left-0 top-0 bottom-0 w-1 bg-[#b8956a]"></div>
-                                        <div className="flex items-center gap-2">
-                                          <div className="w-6 h-6 rounded-full bg-[#b8956a]/15 flex items-center justify-center border border-[#b8956a]/20 overflow-hidden shrink-0">
-                                            {users.find(u => u.id === (bug.adminId || bug.adminid))?.avatarUrl ? <img src={users.find(u => u.id === (bug.adminId || bug.adminid))!.avatarUrl} className="w-full h-full object-cover"/> : <User className="w-3 h-3 text-[#b8956a]" />}
-                                          </div>
-                                          <div>
-                                            <h4 className="text-[10px] font-bold uppercase text-[#b8956a] tracking-wide leading-none">Developer Comment</h4>
-                                            <span className="text-[10px] text-[#b8956a]/70 font-medium">From: {users.find(u => u.id === (bug.adminId || bug.adminid))?.username || 'Admin'}</span>
+                                    {(() => {
+                                      const commentsList = parseComments(bug.adminComment);
+                                      return (
+                                        <div className="mt-4 space-y-4 pt-4 border-t border-border/50">
+                                          {commentsList.length > 0 && (
+                                            <div className="space-y-2">
+                                              <h4 className="text-[10px] font-bold uppercase text-[#b8956a] tracking-wide mb-1">History & Comments</h4>
+                                              <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
+                                                {commentsList.map((c: any, index: number) => {
+                                                  const isSystem = c.role === 'Log';
+                                                  return (
+                                                    <div key={index} className={`p-3 rounded-md border text-xs leading-relaxed ${
+                                                      isSystem 
+                                                        ? 'bg-[#7a8da0]/5 border-[#7a8da0]/10 text-muted-foreground' 
+                                                        : c.role === 'Admin' || c.role === 'Developer'
+                                                          ? 'bg-[#b8956a]/10 border-[#b8956a]/20 text-[#b8956a]'
+                                                          : 'bg-card border-border text-foreground'
+                                                    }`}>
+                                                      <div className="flex justify-between items-center mb-1 gap-2">
+                                                        <span className="font-bold flex items-center gap-1.5 text-foreground">
+                                                          {isSystem ? '⚙️' : c.role === 'Admin' || c.role === 'Developer' ? '🛠️' : '🔍'}
+                                                          {c.user} 
+                                                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-muted-foreground/15 font-semibold text-muted-foreground uppercase">{c.role}</span>
+                                                        </span>
+                                                        <span className="text-[9px] text-muted-foreground">{c.date ? new Date(c.date).toLocaleString() : ''}</span>
+                                                      </div>
+                                                      <p className={isSystem ? 'italic text-muted-foreground/80' : 'text-foreground/90'}>{c.text}</p>
+                                                    </div>
+                                                  );
+                                                })}
+                                              </div>
+                                            </div>
+                                          )}
+                                          
+                                          {/* General Comment Input */}
+                                          <div className="flex gap-2">
+                                            <Input 
+                                              placeholder="Leave feedback or instructions..." 
+                                              className="bg-card border-border text-xs h-9 rounded-md flex-1"
+                                              value={bugComment}
+                                              onChange={(e)=>setBugComment(e.target.value)}
+                                            />
+                                            <Button 
+                                              onClick={async ()=>{
+                                                if(!bugComment.trim()) return;
+                                                const updatedComments = appendComment(bug.adminComment, bugComment, currentUser.username, currentUser.role);
+                                                await updateBugReport(bug.id, { adminComment: updatedComments, adminId: currentUser.id });
+                                                setBugReports(prev => prev.map(b => b.id === bug.id ? {
+                                                  ...b,
+                                                  adminComment: updatedComments,
+                                                  adminId: currentUser.id
+                                                } : b));
+                                                setBugComment("");
+                                                toast.success("Comment added");
+                                              }} 
+                                              className="h-9 bg-[#3a3530] hover:bg-[#3a3530] text-foreground rounded-md text-xs font-semibold px-4"
+                                            >
+                                              Comment
+                                            </Button>
                                           </div>
                                         </div>
-                                        <p className="text-sm text-[#b8956a]/80 leading-relaxed italic ml-8">"{bug.adminComment}"</p>
-                                      </div>
-                                    )}
+                                      );
+                                    })()}
 
                                     {(() => {
                                         const showReopen = bug.status === 'Fixed';
@@ -1126,7 +1333,7 @@ export default function TesterDashboard() {
                                               <textarea
                                                 value={bugComment}
                                                 onChange={e => setBugComment(e.target.value)}
-                                                placeholder="Explain transition (e.g., Reopening: Dash pad still triggers speed exploit kick when network delay spikes...)"
+                                                placeholder="Explain transition reason (optional)"
                                                 className="w-full h-20 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[#8c8279]/30 resize-none placeholder:text-muted-foreground/50"
                                               />
                                             </div>
@@ -1219,12 +1426,12 @@ export default function TesterDashboard() {
                   <div className="space-y-4">
                     <div className="space-y-2">
                       <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Suggestion Title</label>
-                      <Input value={newReport.title} onChange={e => setNewReport({...newReport, title: e.target.value, type: 'Feedback'})} placeholder="E.g. Implement custom UI grid layout supporting dynamic mobile screen resolutions (9:16)" className="bg-background border-border text-xs h-10" />
+                      <Input value={newReport.title} onChange={e => setNewReport({...newReport, title: e.target.value, type: 'Feedback'})} placeholder="Describe your feature idea" className="bg-background border-border text-xs h-10" />
                     </div>
 
                     <div className="space-y-2">
                       <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Idea Description & Benefits</label>
-                      <textarea value={newReport.description} onChange={e => setNewReport({...newReport, description: e.target.value, type: 'Feedback'})} placeholder="Explain details (e.g., Use CanvasGroup and UIAspectRatioConstraint to prevent clip issues on narrow mobile layouts...)" className="w-full h-24 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none resize-none" />
+                      <textarea value={newReport.description} onChange={e => setNewReport({...newReport, description: e.target.value, type: 'Feedback'})} placeholder="Provide details about your suggestion" className="w-full h-24 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none resize-none" />
                     </div>
 
                     <div className="flex items-center justify-end pt-2">

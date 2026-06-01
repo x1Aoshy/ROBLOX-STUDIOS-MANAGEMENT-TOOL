@@ -22,6 +22,8 @@ const getInitials = (name: string) => {
   return name.substring(0, 2).toUpperCase();
 };
 
+import { parseComments, appendComment } from "@/lib/comments";
+
 const TypingIndicator = () => (
   <span className="text-xs text-muted-foreground italic">typing...</span>
 );
@@ -1303,7 +1305,7 @@ export default function AdminPanel() {
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                         <div className="space-y-2">
                           <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">Username</label>
-                          <Input value={newUser.username} onChange={e => setNewUser({...newUser, username: e.target.value})} placeholder="e.g. Scripter_Pro" className="bg-background border-border text-foreground rounded-md h-11" />
+                          <Input value={newUser.username} onChange={e => setNewUser({...newUser, username: e.target.value})} placeholder="Username" className="bg-background border-border text-foreground rounded-md h-11" />
                         </div>
                         <div className="space-y-2">
                           <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">Password</label>
@@ -1311,7 +1313,7 @@ export default function AdminPanel() {
                         </div>
                         <div className="space-y-2">
                           <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">Role / Title</label>
-                          <Input value={newUser.role} onChange={e => setNewUser({...newUser, role: e.target.value})} placeholder="e.g. 3D Modeler" className="bg-background border-border text-foreground rounded-md h-11" />
+                          <Input value={newUser.role} onChange={e => setNewUser({...newUser, role: e.target.value})} placeholder="Role or Title" className="bg-background border-border text-foreground rounded-md h-11" />
                         </div>
                       </div>
                       <div className="pt-6 border-t border-border flex justify-end">
@@ -1443,7 +1445,7 @@ export default function AdminPanel() {
                       <div className="grid grid-cols-2 gap-6">
                         <div className="space-y-2">
                           <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">Task Title</label>
-                          <Input value={newTask.title} onChange={e => setNewTask({...newTask, title: e.target.value})} placeholder="e.g. Animate Walk Cycle" className="bg-background border-border text-foreground rounded-md h-11" />
+                          <Input value={newTask.title} onChange={e => setNewTask({...newTask, title: e.target.value})} placeholder="Task Title" className="bg-background border-border text-foreground rounded-md h-11" />
                         </div>
                         <div className="space-y-2">
                           <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">Deadline</label>
@@ -1600,7 +1602,7 @@ export default function AdminPanel() {
                                       <Input 
                                         value={pingMessage} 
                                         onChange={e => setPingMessage(e.target.value)} 
-                                        placeholder="e.g. Please upload any progress so far..." 
+                                        placeholder="Progress check message..." 
                                         className="flex-1 bg-card border-[#7a8da0]/20 text-foreground/90 h-10 focus-visible:ring-1 focus-visible:ring-[#7a8da0]/30" 
                                       />
                                       <Button onClick={() => handlePingDev(task.id)} className="bg-[#7a8da0]/40 text-foreground hover:bg-[#7a8da0]/50 h-10 px-6 font-semibold">Send Request</Button>
@@ -1805,7 +1807,19 @@ export default function AdminPanel() {
                               <Select 
                                 value={bug.status} 
                                 onValueChange={async (val) => {
-                                  await updateBugReport(bug.id, { status: val });
+                                  const logText = `${currentUser.username} changed status to ${val}`;
+                                  const updatedComments = appendComment(bug.adminComment, logText, 'System', 'Log');
+                                  await updateBugReport(bug.id, { 
+                                    status: val,
+                                    adminComment: updatedComments,
+                                    adminId: currentUser.id
+                                  });
+                                  setBugReports(prev => prev.map(b => b.id === bug.id ? {
+                                    ...b,
+                                    status: val,
+                                    adminComment: updatedComments,
+                                    adminId: currentUser.id
+                                  } : b));
                                   toast.success(`Bug status changed to ${val}`);
                                 }}
                               >
@@ -1861,8 +1875,14 @@ export default function AdminPanel() {
                                     />
                                     <Button 
                                       onClick={async ()=>{
-                                        if(!bugComment) return;
-                                        await updateBugReport(bug.id, { adminComment: bugComment, adminId: currentUser.id });
+                                        if(!bugComment.trim()) return;
+                                        const updatedComments = appendComment(bug.adminComment, bugComment, currentUser.username, currentUser.role);
+                                        await updateBugReport(bug.id, { adminComment: updatedComments, adminId: currentUser.id });
+                                        setBugReports(prev => prev.map(b => b.id === bug.id ? {
+                                          ...b,
+                                          adminComment: updatedComments,
+                                          adminId: currentUser.id
+                                        } : b));
                                         setBugComment("");
                                         toast.success("Comment added");
                                       }} 
@@ -1871,11 +1891,39 @@ export default function AdminPanel() {
                                       Save
                                     </Button>
                                   </div>
-                                  {bug.adminComment && (
-                                    <p className="text-xs text-[#b8956a] mt-2 bg-[#b8956a]/10 p-3 rounded-md italic">
-                                      "{bug.adminComment}"
-                                    </p>
-                                  )}
+                                  {(() => {
+                                    const commentsList = parseComments(bug.adminComment);
+                                    if (commentsList.length === 0) return null;
+                                    return (
+                                      <div className="mt-4 space-y-2">
+                                        <h4 className="text-[10px] font-bold uppercase text-[#b8956a] tracking-wide mb-2">History & Comments</h4>
+                                        <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
+                                          {commentsList.map((c: any, index: number) => {
+                                            const isSystem = c.role === 'Log';
+                                            return (
+                                              <div key={index} className={`p-3 rounded-md border text-xs leading-relaxed ${
+                                                isSystem 
+                                                  ? 'bg-[#7a8da0]/5 border-[#7a8da0]/10 text-muted-foreground' 
+                                                  : c.role === 'Admin' || c.role === 'Developer'
+                                                    ? 'bg-[#b8956a]/10 border-[#b8956a]/20 text-foreground'
+                                                    : 'bg-card border-border text-foreground'
+                                              }`}>
+                                                <div className="flex justify-between items-center mb-1 gap-2">
+                                                  <span className="font-bold flex items-center gap-1.5 text-foreground">
+                                                    {isSystem ? '⚙️' : c.role === 'Admin' || c.role === 'Developer' ? '🛠️' : '🔍'}
+                                                    {c.user} 
+                                                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-muted-foreground/15 font-semibold text-muted-foreground uppercase">{c.role}</span>
+                                                  </span>
+                                                  <span className="text-[9px] text-muted-foreground">{c.date ? new Date(c.date).toLocaleString() : ''}</span>
+                                                </div>
+                                                <p className={isSystem ? 'italic text-muted-foreground/80' : 'text-foreground/90'}>{c.text}</p>
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      </div>
+                                    );
+                                  })()}
                                 </div>
 
                                 <div className="pt-4 border-t border-border/50 mt-4">
@@ -1883,7 +1931,7 @@ export default function AdminPanel() {
                                     <div className="bg-[#a05a50]/10 border border-[#a05a50]/20 p-4 rounded-md flex flex-col gap-3">
                                       <h4 className="text-xs font-bold text-[#a05a50]">Why are you deleting this report?</h4>
                                       <p className="text-[10px] text-[#a05a50]/80 mb-1">This will delete the report and send an automatic chat message to the tester.</p>
-                                      <textarea value={deleteReason} onChange={e=>setDeleteReason(e.target.value)} placeholder="e.g. Duplicate report, invalid issue..." className="w-full h-20 bg-background border border-border rounded-md p-3 text-sm text-foreground focus:outline-none focus:border-[#a05a50]/50 resize-none" />
+                                      <textarea value={deleteReason} onChange={e=>setDeleteReason(e.target.value)} placeholder="Reason for deletion..." className="w-full h-20 bg-background border border-border rounded-md p-3 text-sm text-foreground focus:outline-none focus:border-[#a05a50]/50 resize-none" />
                                       <div className="flex items-center justify-end gap-3 mt-2">
                                         <Button onClick={() => { setDeleteBugId(null); setDeleteReason(""); }} variant="ghost" className="text-muted-foreground hover:text-foreground hover:bg-[#3a3530] h-8 text-xs">Cancel</Button>
                                         <Button onClick={async () => {
@@ -2012,7 +2060,7 @@ export default function AdminPanel() {
                                 <textarea
                                   value={rejectFeedbackReason}
                                   onChange={e => setRejectFeedbackReason(e.target.value)}
-                                  placeholder="e.g. Out of scope for this sprint, already planned, duplicate idea..."
+                                  placeholder="Rejection reason..."
                                   className="w-full h-20 bg-background border border-border rounded-md p-3 text-sm text-foreground focus:outline-none focus:border-[#a05a50]/50 resize-none"
                                 />
                                 <div className="flex items-center justify-end gap-2">
@@ -2122,7 +2170,7 @@ export default function AdminPanel() {
                       <Input
                         value={robloxBroadcastMessage}
                         onChange={(e) => setRobloxBroadcastMessage(e.target.value)}
-                        placeholder="e.g. Maintenance starting in 15 minutes! Please save your progress."
+                        placeholder="Announcement message..."
                         disabled={isSubmittingRoblox}
                         className="bg-background border-border h-11 text-sm rounded-md"
                       />
@@ -2177,7 +2225,7 @@ export default function AdminPanel() {
                         <Input
                           value={robloxTargetUser}
                           onChange={(e) => setRobloxTargetUser(e.target.value)}
-                          placeholder="e.g. Builderman or 156"
+                          placeholder="Username or User ID"
                           disabled={isSubmittingRoblox}
                           className="bg-background border-border h-11 text-sm rounded-md"
                         />
@@ -2209,7 +2257,7 @@ export default function AdminPanel() {
                       <Input
                         value={robloxModerationReason}
                         onChange={(e) => setRobloxModerationReason(e.target.value)}
-                        placeholder="e.g. Exploiting or Toxic behavior in chat."
+                        placeholder="Reason for ban..."
                         disabled={isSubmittingRoblox}
                         className="bg-background border-border h-11 text-sm rounded-md"
                       />
@@ -2378,7 +2426,7 @@ function ReviewCard({ task, devName, onApprove, onReject, onDownload, renderPrio
             <motion.div key="reject-form" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.15 }} className="overflow-hidden">
               <label className="text-xs font-bold uppercase tracking-wide text-[#a05a50] mb-2 flex items-center gap-2"><MessageSquare className="w-3 h-3"/> What needs fixing?</label>
               <div className="flex gap-3">
-                <Input autoFocus placeholder="e.g. The animation looks stiff..." value={feedback} onChange={(e) => setFeedback(e.target.value)} className="flex-1 bg-card border-[#a05a50]/20 text-foreground h-11 rounded-md focus:ring-1 focus:ring-[#a05a50]/30" />
+                <Input autoFocus placeholder="What needs to be fixed?" value={feedback} onChange={(e) => setFeedback(e.target.value)} className="flex-1 bg-card border-[#a05a50]/20 text-foreground h-11 rounded-md focus:ring-1 focus:ring-[#a05a50]/30" />
                 <Button onClick={() => { onReject(feedback); setIsRejecting(false); }} className="bg-[#a05a50]/80 text-foreground hover:bg-[#a05a50]/70 h-11 rounded-md font-bold px-6 transition-all">Return to Dev</Button>
                 <Button onClick={() => setIsRejecting(false)} variant="ghost" className="text-muted-foreground hover:text-foreground h-11 rounded-md px-4">Cancel</Button>
               </div>
