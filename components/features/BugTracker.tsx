@@ -1,0 +1,978 @@
+import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { toast } from 'sonner';
+import { 
+  Bug, Lightbulb, Search, Filter, AlertTriangle, Clock, 
+  MessageSquare, ChevronDown, ChevronUp, Plus, Trash2, Send, 
+  Paperclip, Video, FileText, CheckCircle, XCircle, ArrowLeft, Gamepad,
+  ThumbsUp, ThumbsDown
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Label } from '@/components/ui/label';
+import { parseComments, appendComment, getBugReactions, saveBugReaction } from '@/lib/comments';
+import { 
+  deleteBugReport as deleteBugReportDb, 
+  deleteFilesFromStorage, 
+  sendMessageDB 
+} from '@/lib/db';
+
+interface BugTrackerProps {
+  currentUser: any;
+  users: any[];
+  bugReports: any[];
+  setBugReports: React.Dispatch<React.SetStateAction<any[]>>;
+  updateBugReport: (id: number, updates: any) => Promise<any>;
+  createBugReport?: (reportObj: any) => Promise<any>;
+  deleteBugReport?: (id: number) => Promise<any>;
+  handleAttachReportFile?: (type: 'video' | 'file') => Promise<any>;
+  onNavigateToTab?: (tab: string) => void;
+}
+
+export function BugTracker({
+  currentUser,
+  users,
+  bugReports,
+  setBugReports,
+  updateBugReport,
+  createBugReport,
+  deleteBugReport,
+  handleAttachReportFile,
+  onNavigateToTab
+}: BugTrackerProps) {
+  const isTester = currentUser.role === 'Tester';
+  const isAdmin = currentUser.role === 'Admin';
+  const isDev = !isTester && !isAdmin;
+
+  // Tracker Tabs
+  const [activeSubTab, setActiveSubTab] = useState<'active' | 'report' | 'feedback'>('active');
+  const [bugFilterScope, setBugFilterScope] = useState<'global' | 'my'>('global');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [severityFilter, setSeverityFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState('Open');
+  const [platformFilter, setPlatformFilter] = useState('All');
+
+  // New report form states
+  const [newReport, setNewReport] = useState({
+    title: '',
+    description: '',
+    type: 'Bug' as 'Bug' | 'Feedback',
+    files: [] as any[],
+    severity: 'Moderate',
+    platform: 'Desktop'
+  });
+
+  // Comments & expansions
+  const [expandedBugId, setExpandedBugId] = useState<number | null>(null);
+  const [bugCommentInput, setBugCommentInput] = useState('');
+  
+  // Denial modal states
+  const [isDenyModalOpen, setIsDenyModalOpen] = useState(false);
+  const [denyBugId, setDenyBugId] = useState<number | null>(null);
+  const [denyFeedback, setDenyFeedback] = useState('');
+
+  const getReporterName = (reporterId: string) => {
+    const u = users.find(x => x.id === reporterId);
+    return u ? u.username : 'Unknown QA';
+  };
+
+  const getSeverityBadge = (sev: string) => {
+    const s = sev || 'Moderate';
+    return (
+      <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border shrink-0 ${
+        s === 'Critical' ? 'bg-[#a05a50]/15 text-[#a05a50] border-[#a05a50]/20' :
+        s === 'High' ? 'bg-[#b8956a]/15 text-[#b8956a] border-[#b8956a]/20' :
+        s === 'Low' ? 'bg-muted text-muted-foreground border-border' :
+        'bg-[#7a8da0]/15 text-[#7a8da0] border-[#7a8da0]/20'
+      }`}>
+        {s} Severity
+      </span>
+    );
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'Fixed':
+      case 'Verified Fixed':
+        return 'text-[#7a9e7e] bg-[#7a9e7e]/10 border-[#7a9e7e]/20';
+      case 'In Progress':
+        return 'text-[#7a8da0] bg-[#7a8da0]/10 border-[#7a8da0]/20';
+      case 'Reopened':
+        return 'text-[#a05a50] bg-[#a05a50]/10 border-[#a05a50]/20';
+      case 'Not a Bug':
+      case 'Rejected':
+        return 'text-muted-foreground bg-card/50 border-border';
+      default:
+        return 'text-[#b8956a] bg-[#b8956a]/10 border-[#b8956a]/20';
+    }
+  };
+
+  // 1. Bug Filtering logic
+  let filteredBugs = bugReports.filter(b => {
+    if (activeSubTab === 'feedback') {
+      return b.type === 'Feedback';
+    }
+    return b.type === 'Bug' || !b.type;
+  });
+
+  // Apply scope (Global vs My reports for Testers)
+  if (isTester && bugFilterScope === 'my') {
+    filteredBugs = filteredBugs.filter(b => b.reporterId === currentUser.id);
+  }
+
+  // Filter queries
+  filteredBugs = filteredBugs.filter(b => {
+    const matchesSearch = b.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                          (b.description || '').toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSeverity = severityFilter === 'All' || b.severity === severityFilter;
+    const matchesPlatform = platformFilter === 'All' || b.platform === platformFilter;
+    
+    // Status logic
+    let matchesStatus = true;
+    if (activeSubTab !== 'feedback') {
+      if (statusFilter === 'Open') {
+        matchesStatus = ['New', 'In Progress', 'Reopened', 'Fixed Pending to test'].includes(b.status || 'New');
+      } else if (statusFilter === 'Closed') {
+        matchesStatus = ['Fixed', 'Verified Fixed', 'Not a Bug', 'Rejected'].includes(b.status);
+      } else {
+        matchesStatus = b.status === statusFilter;
+      }
+    } else {
+      // Feedback statuses
+      if (statusFilter === 'Open') {
+        matchesStatus = b.status === 'New' || b.status === 'Open' || !b.status;
+      } else if (statusFilter === 'Closed') {
+        matchesStatus = b.status === 'Accepted' || b.status === 'Rejected' || b.status === 'Closed';
+      }
+    }
+
+    return matchesSearch && matchesSeverity && matchesPlatform && matchesStatus;
+  });
+
+  // Sort by date created
+  filteredBugs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  // 2. Report Submissions
+  const onAttachFile = async (type: 'video' | 'file') => {
+    if (handleAttachReportFile) {
+      toast.loading(`Attaching ${type}...`);
+      const fileObj = await handleAttachReportFile(type);
+      toast.dismiss();
+      if (fileObj) {
+        setNewReport(prev => ({
+          ...prev,
+          files: [...prev.files, fileObj]
+        }));
+      }
+    } else {
+      // Simulating attachments for standalone usage
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.onchange = (e: any) => {
+        const file = e.target.files[0];
+        if (file) {
+          toast.success(`${file.name} attached successfully (legacy fallback)!`);
+          setNewReport(prev => ({
+            ...prev,
+            files: [...prev.files, { name: file.name, type: file.type.includes('video') ? 'video' : 'file', url: '#' }]
+          }));
+        }
+      };
+      input.click();
+    }
+  };
+
+  const submitReport = async () => {
+    if (!newReport.title || !newReport.description) {
+      return toast.warning("Title and description are required.");
+    }
+    const reportType = activeSubTab === 'feedback' ? 'Feedback' : 'Bug';
+    
+    if (createBugReport) {
+      const payload = {
+        title: newReport.title,
+        description: newReport.description,
+        type: reportType,
+        status: 'New',
+        reporterId: currentUser.id,
+        severity: reportType === 'Bug' ? newReport.severity : null,
+        platform: reportType === 'Bug' ? newReport.platform : null,
+        files: newReport.files
+      };
+
+      await createBugReport(payload);
+      setNewReport({
+        title: '',
+        description: '',
+        type: 'Bug',
+        files: [],
+        severity: 'Moderate',
+        platform: 'Desktop'
+      });
+      setActiveSubTab('active');
+    }
+  };
+
+  // 3. Comments & Status Update Logic
+  const submitStatusUpdate = async (bugId: number, nextStatus: string) => {
+    toast.loading(`Updating QA status to ${nextStatus}...`);
+    try {
+      const bug = bugReports.find(b => b.id === bugId);
+      const existingComments = bug ? bug.adminComment || '' : '';
+      
+      let updatedComments = existingComments;
+      if (bugCommentInput.trim()) {
+        updatedComments = appendComment(existingComments, bugCommentInput.trim(), currentUser.username, currentUser.role);
+      }
+
+      // Append system log comment
+      const logText = `${currentUser.username} updated status to ${nextStatus}`;
+      updatedComments = appendComment(updatedComments, logText, 'System', 'Log');
+
+      await updateBugReport(bugId, {
+        status: nextStatus,
+        adminComment: updatedComments,
+        adminId: currentUser.id
+      });
+
+      // Optimistic state sync
+      setBugReports(prev => prev.map(b => b.id === bugId ? {
+        ...b,
+        status: nextStatus,
+        adminComment: updatedComments,
+        adminId: currentUser.id
+      } : b));
+
+      setBugCommentInput('');
+      setExpandedBugId(null);
+      toast.dismiss();
+      toast.success(`QA status successfully set to ${nextStatus}.`);
+    } catch (err) {
+      toast.dismiss();
+      toast.error("Failed to update report status.");
+    }
+  };
+
+  return (
+    <div className="space-y-6 select-none">
+      
+      {/* Descriptive UX Header */}
+      <div className="bg-card border border-border/80 p-5 rounded-md shadow-sm">
+        <h2 className="text-base font-bold text-foreground">
+          {isTester 
+            ? "Verifica y reporta fallas de programación en el servidor Roblox" 
+            : isAdmin 
+              ? "Supervisa el registro de fallas, audita comentarios de QA y aprueba correcciones"
+              : "Investiga reportes de fallas asignadas y marca las correcciones"}
+        </h2>
+        <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+          {isTester 
+            ? "Reporta incidencias, adjunta capturas o evidencias de video de Roblox Studio, y realiza el seguimiento de fallas hasta que los desarrolladores las solucionen."
+            : isAdmin 
+              ? "Gestiona el inventario de reportes de bugs, verifica correcciones manuales y rechaza o aprueba parches completados."
+              : "Revisa los reportes de bugs activos, reprodúcelos en Roblox Studio, y márcalos como solucionados una vez que el parche esté en el servidor."}
+        </p>
+      </div>
+      
+      {/* 1. Header Toolbar (Subtabs & QA Filters) */}
+      <div className="bg-card border border-border p-4 rounded-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex bg-[#1c1917]/25 p-1 rounded border border-border/80 self-start shrink-0">
+          <button 
+            onClick={() => setActiveSubTab('active')} 
+            className={`px-4 py-1.5 rounded text-xs font-semibold relative transition-colors ${activeSubTab === 'active' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}
+          >
+            QA Bug Reports
+            {bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened', 'Fixed Pending to test'].includes(b.status)).length > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 bg-[#b8956a] text-black text-[9px] font-bold rounded-full flex items-center justify-center ring-1 ring-background">
+                {bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened', 'Fixed Pending to test'].includes(b.status)).length}
+              </span>
+            )}
+          </button>
+          
+          {isTester && (
+            <button 
+              onClick={() => setActiveSubTab('report')} 
+              className={`px-4 py-1.5 rounded text-xs font-semibold transition-colors ${activeSubTab === 'report' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}
+            >
+              Submit Bug/QA
+            </button>
+          )}
+
+          <button 
+            onClick={() => setActiveSubTab('feedback')} 
+            className={`px-4 py-1.5 rounded text-xs font-semibold relative transition-colors ${activeSubTab === 'feedback' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}
+          >
+            Feature Feedback
+            {bugReports.filter(b => b.type === 'Feedback' && (b.status === 'New' || !b.status)).length > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 bg-[#b8956a] text-black text-[9px] font-bold rounded-full flex items-center justify-center ring-1 ring-background">
+                {bugReports.filter(b => b.type === 'Feedback' && (b.status === 'New' || !b.status)).length}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Global vs My Scope for QA Testers */}
+        {isTester && activeSubTab !== 'report' && (
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground border-r border-border pr-4">
+            <button 
+              onClick={() => setBugFilterScope('global')}
+              className={`px-2.5 py-1 rounded transition-colors ${bugFilterScope === 'global' ? 'bg-muted text-foreground font-semibold' : 'hover:text-foreground'}`}
+            >
+              All Workspace Bugs
+            </button>
+            <button 
+              onClick={() => setBugFilterScope('my')}
+              className={`px-2.5 py-1 rounded transition-colors ${bugFilterScope === 'my' ? 'bg-muted text-foreground font-semibold' : 'hover:text-foreground'}`}
+            >
+              My Reports
+            </button>
+          </div>
+        )}
+
+        {/* Filtering Controls */}
+        {activeSubTab !== 'report' && (
+          <div className="flex flex-wrap items-center gap-3 flex-1 justify-end min-w-0">
+            <div className="relative flex-1 max-w-[180px] min-w-[100px]">
+              <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-3" />
+              <Input 
+                type="text" 
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search QA logs..." 
+                className="bg-background border-border text-foreground h-9 pl-8 rounded text-xs placeholder:text-muted-foreground/60 w-full"
+              />
+            </div>
+
+            <div className="w-28 shrink-0">
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="h-9 text-xs bg-background border-border">
+                  <SelectValue placeholder="Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Open">Open Issues</SelectItem>
+                  <SelectItem value="Closed">Closed / Fixed</SelectItem>
+                  {activeSubTab !== 'feedback' ? (
+                    <>
+                      <SelectItem value="New">New</SelectItem>
+                      <SelectItem value="In Progress">In Progress</SelectItem>
+                      <SelectItem value="Fixed Pending to test">QA Pending</SelectItem>
+                      <SelectItem value="Verified Fixed">Verified Fixed</SelectItem>
+                      <SelectItem value="Not a Bug">Not a Bug</SelectItem>
+                    </>
+                  ) : (
+                    <>
+                      <SelectItem value="New">Pending</SelectItem>
+                      <SelectItem value="Accepted">Accepted</SelectItem>
+                      <SelectItem value="Rejected">Rejected</SelectItem>
+                    </>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {activeSubTab !== 'feedback' && (
+              <>
+                <div className="w-24 shrink-0">
+                  <Select value={severityFilter} onValueChange={setSeverityFilter}>
+                    <SelectTrigger className="h-9 text-xs bg-background border-border">
+                      <SelectValue placeholder="Severity" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="All">Severities</SelectItem>
+                      <SelectItem value="Critical">Critical</SelectItem>
+                      <SelectItem value="High">High</SelectItem>
+                      <SelectItem value="Moderate">Moderate</SelectItem>
+                      <SelectItem value="Low">Low</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="w-24 shrink-0">
+                  <Select value={platformFilter} onValueChange={setPlatformFilter}>
+                    <SelectTrigger className="h-9 text-xs bg-background border-border">
+                      <SelectValue placeholder="Platform" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="All">Platforms</SelectItem>
+                      <SelectItem value="Desktop">Desktop</SelectItem>
+                      <SelectItem value="Mobile">Mobile</SelectItem>
+                      <SelectItem value="Console">Console</SelectItem>
+                      <SelectItem value="VR">VR</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 2. New Bug Report Submission UI (Step Form) */}
+      {activeSubTab === 'report' && isTester && (
+        <div className="bg-card border border-border p-6 rounded-md space-y-4 max-w-xl">
+          <h3 className="font-bold text-sm text-foreground flex items-center gap-2 border-b border-border pb-3">
+            <Bug className="w-4 h-4 text-[#b8956a]" />
+            <span>Submit QA Bug Report</span>
+          </h3>
+
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="bug-title" className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Bug / Feature Title</Label>
+              <Input 
+                id="bug-title"
+                type="text" 
+                value={newReport.title}
+                onChange={(e) => setNewReport({ ...newReport, title: e.target.value })}
+                className="bg-background border-border text-foreground text-xs h-9 rounded"
+                placeholder="E.g., LocalScript memory leak in weapon loading mechanism"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="bug-desc" className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Steps to Reproduce & Expected Behavior</Label>
+              <textarea 
+                id="bug-desc"
+                value={newReport.description}
+                onChange={(e) => setNewReport({ ...newReport, description: e.target.value })}
+                className="bg-background border border-border text-foreground text-xs p-3 h-28 w-full rounded focus:outline-none focus:ring-1 focus:ring-primary placeholder:text-muted-foreground/60 resize-none"
+                placeholder="1. Walk into shop zone&#10;2. Spam purchase button&#10;3. UI freezes and local currency decreases below zero..."
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Severity Level</Label>
+                <Select 
+                  value={newReport.severity} 
+                  onValueChange={(val) => setNewReport({ ...newReport, severity: val })}
+                >
+                  <SelectTrigger className="h-9 text-xs bg-background border-border">
+                    <SelectValue placeholder="Severity" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Critical">Critical (Game Crash / Exploit)</SelectItem>
+                    <SelectItem value="High">High (Core Feature Blocked)</SelectItem>
+                    <SelectItem value="Moderate">Moderate (Glitch with workaround)</SelectItem>
+                    <SelectItem value="Low">Low (Visual / Minor Polish)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Platform Platform</Label>
+                <Select 
+                  value={newReport.platform} 
+                  onValueChange={(val) => setNewReport({ ...newReport, platform: val })}
+                >
+                  <SelectTrigger className="h-9 text-xs bg-background border-border">
+                    <SelectValue placeholder="Platform" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Desktop">Desktop Client</SelectItem>
+                    <SelectItem value="Mobile">Mobile App</SelectItem>
+                    <SelectItem value="Console">Console Play</SelectItem>
+                    <SelectItem value="VR">VR headset</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/* Proof attachments */}
+            <div className="space-y-2">
+              <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide block">Screenshots / Media Proof</span>
+              
+              <div className="flex gap-2">
+                <Button 
+                  onClick={() => onAttachFile('video')}
+                  variant="outline"
+                  className="border-border/80 text-foreground hover:bg-muted/70 active:scale-95 transition-all duration-200 h-9 text-xs font-semibold rounded flex items-center gap-1.5"
+                >
+                  <Paperclip className="w-3.5 h-3.5" />
+                  <span>Attach Video/Image</span>
+                </Button>
+              </div>
+
+              {newReport.files.length > 0 && (
+                <div className="grid grid-cols-2 gap-2 pt-1 select-none">
+                  {newReport.files.map((file, idx) => (
+                    <div key={idx} className="bg-background border border-border p-2 rounded text-[11px] truncate flex items-center gap-1.5">
+                      {file.type === 'video' ? <Video className="w-3.5 h-3.5 text-[#b8956a] shrink-0" /> : <FileText className="w-3.5 h-3.5 text-[#7a8da0] shrink-0" />}
+                      <span className="truncate">{file.name}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border/80">
+            <Button 
+              onClick={() => setActiveSubTab('active')} 
+              variant="outline"
+              className="border-border/80 text-foreground hover:bg-muted/70 active:scale-95 transition-all duration-200"
+            >
+              Cancel
+            </Button>
+            <Button 
+              onClick={submitReport} 
+              className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded shadow-md shadow-primary/15"
+            >
+              File Bug Report
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* 3. Reports List (QA Bug reports or Feedback list) */}
+      {activeSubTab !== 'report' && (
+        <div className="space-y-3">
+          {filteredBugs.length === 0 ? (
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="bg-card/40 border border-border/80 p-12 rounded-md flex flex-col items-center justify-center text-center select-none shadow-offset"
+            >
+              <div className="relative mb-4 flex items-center justify-center">
+                <div className="absolute -inset-4 rounded-full bg-gradient-to-tr from-[#7a9e7e]/15 to-[#7a8da0]/15 blur-xl opacity-50" />
+                <div className="w-16 h-16 rounded-full bg-card border border-border flex items-center justify-center shadow-md relative z-10">
+                  <Gamepad className="w-7 h-7 text-[#7a9e7e] stroke-[1.25] animate-pulse" />
+                </div>
+              </div>
+              <h4 className="text-xs font-bold text-foreground">No bug logs match these filters</h4>
+              <p className="text-[10px] text-muted-foreground max-w-[280px] mt-1.5 leading-relaxed">
+                Excellent! The workspace registry is currently clean, verified, and fully operational.
+              </p>
+              
+              {/* Active Empty State Triggers */}
+              <div className="mt-4">
+                {isTester ? (
+                  <Button 
+                    onClick={() => setActiveSubTab('report')}
+                    className="bg-[#b8956a] hover:bg-[#b8956a]/85 active:scale-95 transition-all duration-200 text-black h-9 px-5 text-xs font-bold rounded shadow-md shadow-[#b8956a]/15 flex items-center gap-1.5"
+                  >
+                    <span>➕ Reportar tu Primer Bug</span>
+                  </Button>
+                ) : (
+                  onNavigateToTab && (
+                    <Button 
+                      onClick={() => onNavigateToTab('chat')}
+                      className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded shadow-md shadow-primary/10 flex items-center gap-1.5"
+                    >
+                      <span>💬 Ir al Chat del Equipo</span>
+                    </Button>
+                  )
+                )}
+              </div>
+            </motion.div>
+          ) : (
+            filteredBugs.map(bug => {
+              const parsedComments = parseComments(bug.adminComment || '');
+              const statusColor = getStatusColor(bug.status || 'New');
+              const isBugActive = ['New', 'In Progress', 'Reopened', 'Fixed Pending to test'].includes(bug.status || 'New');
+
+              return (
+                <div key={bug.id} className="bg-card border border-border rounded-md overflow-hidden">
+                  
+                  {/* Row content */}
+                  <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="space-y-1.5 flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${statusColor}`}>
+                          {bug.status || 'New'}
+                        </span>
+                        {bug.type === 'Feedback' ? (
+                          <span className="text-[9px] bg-[#7a8da0]/15 text-[#7a8da0] border border-[#7a8da0]/20 font-bold uppercase tracking-wider px-2 py-0.5 rounded flex items-center gap-0.5">
+                            <Lightbulb className="w-2.5 h-2.5" />
+                            <span>Feedback</span>
+                          </span>
+                        ) : (
+                          <>
+                            {getSeverityBadge(bug.severity)}
+                            <span className="text-[9px] bg-muted border border-border text-muted-foreground font-semibold px-2 py-0.5 rounded">
+                              {bug.platform || 'Desktop'}
+                            </span>
+                          </>
+                        )}
+                        <h4 className="font-bold text-xs text-foreground truncate">{bug.title}</h4>
+                      </div>
+
+                      <p className="text-[11px] text-muted-foreground line-clamp-2 leading-relaxed max-w-2xl">{bug.description}</p>
+                      
+                      <div className="flex flex-wrap items-center gap-4 text-[10px] text-muted-foreground">
+                        <span>Reported by: <strong className="text-foreground/80 font-semibold">{getReporterName(bug.reporterId)}</strong></span>
+                        <span>•</span>
+                        <span>Date Filed: <strong className="text-foreground/80 font-semibold">{new Date(bug.createdAt).toLocaleDateString()}</strong></span>
+                      </div>
+                    </div>
+
+                    {/* Expand Details trigger */}
+                    <div className="flex items-center gap-2 shrink-0 self-start md:self-center">
+                      {isAdmin && deleteBugReport && (
+                        <Button 
+                          onClick={() => { if(confirm("Permanently delete this QA log?")) deleteBugReport(bug.id); }}
+                          variant="ghost" 
+                          className="h-8 w-8 p-0 text-muted-foreground/70 hover:text-[#a05a50] hover:bg-[#a05a50]/10 active:scale-90 transition-all duration-200 rounded-md"
+                          title="Delete report log"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      )}
+                      
+                      <Button
+                        onClick={() => setExpandedBugId(expandedBugId === bug.id ? null : bug.id)}
+                        className="bg-muted/80 text-foreground border border-border hover:bg-card active:scale-97 transition-all duration-200 h-8 px-3.5 text-xs font-semibold rounded-md flex items-center gap-1.5"
+                      >
+                        <span>View QA Log</span>
+                        {expandedBugId === bug.id ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Expanded Comments & QA Actions */}
+                  <AnimatePresence>
+                    {expandedBugId === bug.id && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        className="border-t border-border bg-[#1c1917]/10"
+                      >
+                        <div className="p-5 space-y-5">
+                          
+                          {/* Attached files */}
+                          {bug.files && bug.files.length > 0 && (
+                            <div className="space-y-1.5">
+                              <h5 className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide">QA Evidences & Media</h5>
+                              <div className="flex flex-wrap gap-2">
+                                {bug.files.map((file: any, index: number) => (
+                                  <button
+                                    key={index}
+                                    onClick={() => file.url && window.open(file.url, '_blank')}
+                                    className="bg-card border border-border px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-2 hover:border-[#b8956a] transition-all truncate max-w-[200px]"
+                                  >
+                                    {file.type === 'video' ? <Video className="w-3.5 h-3.5 text-[#b8956a] shrink-0" /> : <FileText className="w-3.5 h-3.5 text-[#7a8da0] shrink-0" />}
+                                    <span className="truncate">{file.name}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Comments log */}
+                          <div className="space-y-2">
+                            <h5 className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Activity Logs & QA Discussion</h5>
+                            
+                            <div className="bg-card border border-border p-4 rounded-md space-y-3 max-h-60 overflow-y-auto">
+                              {parsedComments.length === 0 ? (
+                                <p className="text-xs text-muted-foreground italic select-none">No activity logs recorded yet. Start the discussion below.</p>
+                              ) : (
+                                parsedComments.map((c: any, index: number) => {
+                                  const isSystem = c.role === 'System' || c.role === 'Log';
+                                  return (
+                                    <div key={index} className={`p-2.5 rounded border leading-relaxed text-xs ${
+                                      isSystem ? 'bg-muted/40 border-border/30 text-muted-foreground italic text-[11px]' : 'bg-background/90 border-border text-foreground'
+                                    }`}>
+                                      <div className="flex items-center justify-between gap-2 mb-1 text-[10px] font-bold">
+                                        <span className="text-foreground/80">{c.author} <span className="text-muted-foreground font-normal">({c.role})</span></span>
+                                        <span className="text-muted-foreground font-normal text-[9px]">{c.timestamp}</span>
+                                      </div>
+                                      <p className="select-text">{c.text}</p>
+                                    </div>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Dynamic QA state transitions based on roles */}
+                          <div className="space-y-3 pt-2">
+                            <Label htmlFor="qa-note" className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Append QA Log Notes</Label>
+                            <Input 
+                              id="qa-note"
+                              type="text"
+                              value={bugCommentInput}
+                              onChange={(e) => setBugCommentInput(e.target.value)}
+                              placeholder="Write steps taken, patch references, or bug questions..."
+                              className="bg-background border-border text-xs h-9 rounded"
+                            />
+
+                            <div className="flex flex-wrap gap-2 justify-end pt-1">
+                              
+                              {/* 1. DEVELOPER QA ACTIONS */}
+                              {isDev && isBugActive && (
+                                <>
+                                  {bug.status !== 'In Progress' && (
+                                    <Button
+                                      onClick={() => submitStatusUpdate(bug.id, 'In Progress')}
+                                      className="bg-primary text-primary-foreground hover:opacity-95 h-8 px-4 text-xs font-semibold rounded"
+                                    >
+                                      Accept & Fix
+                                    </Button>
+                                  )}
+                                  <Button
+                                    onClick={() => submitStatusUpdate(bug.id, 'Fixed Pending to test')}
+                                    className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 text-black h-8 px-4 text-xs font-semibold rounded shadow-sm"
+                                  >
+                                    Mark Fixed (Pending QA)
+                                  </Button>
+                                </>
+                              )}
+
+                              {/* 2. QA TESTER ACTIONS */}
+                              {isTester && (
+                                <>
+                                  {bug.status === 'Fixed Pending to test' && (
+                                    <>
+                                      <Button
+                                        onClick={() => submitStatusUpdate(bug.id, 'Reopened')}
+                                        className="bg-card hover:bg-[#a05a50]/15 text-[#a05a50] border border-[#a05a50]/20 h-8 px-4 text-xs font-semibold rounded"
+                                      >
+                                        Fail Test (Reopen)
+                                      </Button>
+                                      <Button
+                                        onClick={() => submitStatusUpdate(bug.id, 'Verified Fixed')}
+                                        className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 text-black h-8 px-4 text-xs font-semibold rounded shadow-sm"
+                                      >
+                                        Pass Test (Close Bug)
+                                      </Button>
+                                    </>
+                                  )}
+
+                                  {bug.status === 'Fixed' && (() => {
+                                    const skippedDirectly = !parseComments(bug.adminComment || '').some((c: any) => c.role === 'Log' && c.text.toLowerCase().includes('status to on testing'));
+                                    if (!skippedDirectly) return null;
+                                    
+                                    const reactions = getBugReactions(bug.adminComment);
+                                    const userVotedYes = reactions.yes.includes(currentUser.username);
+                                    const userVotedDeny = reactions.deny.includes(currentUser.username);
+                                    
+                                    return (
+                                      <div className="w-full mt-4 pt-4 border-t border-border/50 space-y-3">
+                                        <h4 className="text-[10px] font-bold uppercase text-[#b8956a] tracking-wide">Verification Reactions (Direct Admin Fix)</h4>
+                                        <p className="text-xs text-muted-foreground leading-relaxed">Admin marked this fixed directly. Testers, please confirm if it works or deny to reopen. 3 negative verification votes will automatically return it to Dev.</p>
+                                        
+                                        <div className="flex gap-3 w-full">
+                                          <div className="flex-1 relative">
+                                            <motion.button 
+                                              whileHover={{ scale: 1.03 }}
+                                              whileTap={{ scale: 0.97 }}
+                                              onClick={async () => {
+                                                const updated = saveBugReaction(bug.adminComment, currentUser.username, 'yes');
+                                                const parsedReactions = getBugReactions(updated);
+                                                
+                                                if (parsedReactions.yes.length >= 3) {
+                                                  toast.loading("Bug solved by 3 confirm votes! Permanently removing...");
+                                                  if (bug.files && bug.files.length > 0) {
+                                                    const fileUrls = bug.files.filter((f: any) => f.url).map((f: any) => f.url);
+                                                    if (fileUrls.length > 0) {
+                                                      try {
+                                                        await deleteFilesFromStorage(fileUrls);
+                                                      } catch (e) {
+                                                        console.error("Error deleting bug attachments:", e);
+                                                      }
+                                                    }
+                                                  }
+                                                  const actualDelete = deleteBugReport || deleteBugReportDb;
+                                                  await actualDelete(bug.id);
+                                                  setBugReports(prev => prev.filter(b => b.id !== bug.id));
+                                                  toast.dismiss();
+                                                  toast.success("Bug permanently solved and removed from system!");
+                                                } else {
+                                                  await updateBugReport(bug.id, { adminComment: updated });
+                                                  setBugReports(prev => prev.map(b => b.id === bug.id ? { ...b, adminComment: updated } : b));
+                                                  toast.success("Reaction updated!");
+                                                }
+                                              }}
+                                              className={`w-full flex items-center justify-center gap-2 h-9 text-xs font-semibold rounded-md border transition-all ${
+                                                userVotedYes 
+                                                  ? 'bg-[#7a9e7e]/15 text-[#7a9e7e] border-[#7a9e7e]/30 hover:bg-[#7a9e7e]/25' 
+                                                  : 'bg-card border-border/80 hover:bg-muted/70 hover:text-foreground'
+                                              }`}
+                                            >
+                                              <ThumbsUp className="w-4 h-4" />
+                                              Confirm Fix ({reactions.yes.length})
+                                            </motion.button>
+                                          </div>
+                                          
+                                          <div className="flex-1 relative">
+                                            <motion.button 
+                                              whileHover={{ scale: 1.03 }}
+                                              whileTap={{ scale: 0.97 }}
+                                              onClick={() => {
+                                                setDenyBugId(bug.id);
+                                                setIsDenyModalOpen(true);
+                                                setDenyFeedback('');
+                                              }}
+                                              className={`w-full flex items-center justify-center gap-2 h-9 text-xs font-semibold rounded-md border transition-all ${
+                                                userVotedDeny 
+                                                  ? 'bg-[#a05a50]/15 text-[#a05a50] border-[#a05a50]/30 hover:bg-[#a05a50]/25' 
+                                                  : 'bg-card border-border/80 hover:bg-muted/70 hover:text-foreground'
+                                              }`}
+                                            >
+                                              <ThumbsDown className="w-4 h-4" />
+                                              Deny Fix ({reactions.deny.length})
+                                            </motion.button>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    );
+                                  })()}
+                                </>
+                              )}
+
+                              {/* 3. ADMIN REVIEW QA ACTIONS */}
+                              {isAdmin && (
+                                <>
+                                  {bug.status !== 'Verified Fixed' && bug.status !== 'Fixed' && (
+                                    <Button
+                                      onClick={() => submitStatusUpdate(bug.id, 'Verified Fixed')}
+                                      className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/85 active:scale-95 transition-all duration-200 text-black font-bold h-8 px-4.5 text-xs rounded shadow-md shadow-[#7a9e7e]/15"
+                                    >
+                                      Approve & Close
+                                    </Button>
+                                  )}
+                                  <Button
+                                    onClick={() => submitStatusUpdate(bug.id, 'Not a Bug')}
+                                    variant="outline"
+                                    className="border-border/80 text-foreground hover:bg-muted/70 active:scale-95 transition-all duration-200 h-8 px-3.5 text-xs font-semibold rounded"
+                                  >
+                                    Invalid (Not a Bug)
+                                  </Button>
+                                </>
+                              )}
+
+                              {/* Universal log append */}
+                              <Button
+                                onClick={() => submitStatusUpdate(bug.id, bug.status || 'New')}
+                                className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-8 px-4 text-xs font-bold rounded shadow-md shadow-primary/10 flex items-center gap-1.5"
+                              >
+                                <Send className="w-3.5 h-3.5 shrink-0" />
+                                <span>Save Comment</span>
+                              </Button>
+                            </div>
+                          </div>
+
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* Deny QA Fix Modal Overlay */}
+      <AnimatePresence>
+        {isDenyModalOpen && denyBugId !== null && (
+          <div className="fixed inset-0 bg-black/60 z-[999] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-card border border-border rounded-md max-w-md w-full overflow-hidden shadow-2xl"
+            >
+              <div className="p-5 border-b border-border bg-[#1c1917]/10 flex items-center justify-between">
+                <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
+                  <ThumbsDown className="w-4 h-4 text-[#a05a50]" />
+                  <span>Deny QA Verification Fix</span>
+                </h3>
+              </div>
+
+              <div className="p-5 space-y-4">
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Provide detailed instructions or feedback describing why this fix is denied. 3 negative verification votes will automatically <strong className="text-[#a05a50]">reopen</strong> this bug report.
+                </p>
+                <div className="space-y-1.5">
+                  <Label htmlFor="deny-feedback" className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Denial Feedback</Label>
+                  <textarea
+                    id="deny-feedback"
+                    value={denyFeedback}
+                    onChange={(e) => setDenyFeedback(e.target.value)}
+                    className="bg-background border border-border text-foreground text-xs p-3 h-24 w-full rounded focus:outline-none focus:ring-1 focus:ring-[#a05a50] placeholder:text-muted-foreground/60 resize-none"
+                    placeholder="Describe reproduction steps of the remaining issue..."
+                  />
+                </div>
+              </div>
+
+              <div className="p-4 border-t border-border flex items-center justify-end gap-2 bg-[#1c1917]/5">
+                <Button
+                  onClick={() => {
+                    setIsDenyModalOpen(false);
+                    setDenyBugId(null);
+                    setDenyFeedback('');
+                  }}
+                  variant="outline"
+                  className="border-border/80 text-foreground h-9 px-4 text-xs font-semibold rounded hover:bg-muted"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={async () => {
+                    if (!denyFeedback.trim()) {
+                      toast.warning("Please provide a reason for denying the fix.");
+                      return;
+                    }
+                    const bug = bugReports.find(b => b.id === denyBugId);
+                    if (!bug) return;
+
+                    const reactions = getBugReactions(bug.adminComment);
+                    const userVotedDeny = reactions.deny.includes(currentUser.username);
+                    const currentDenyCount = reactions.deny.length;
+                    const isReopening = !userVotedDeny && (currentDenyCount + 1 >= 3);
+
+                    let updated = saveBugReaction(bug.adminComment, currentUser.username, 'deny');
+                    updated = appendComment(updated, `Verification Denied Feedback: ${denyFeedback}`, currentUser.username, currentUser.role);
+
+                    if (isReopening) {
+                      updated = appendComment(updated, `Bug automatically reopened due to 3 negative verification votes.`, 'System', 'Log');
+                      await updateBugReport(denyBugId, { 
+                        status: 'Reopened', 
+                        adminComment: updated,
+                        adminId: currentUser.id
+                      });
+                      setBugReports(prev => prev.map(b => b.id === denyBugId ? { 
+                        ...b, 
+                        status: 'Reopened', 
+                        adminComment: updated,
+                        adminId: currentUser.id
+                      } : b));
+                      
+                      if (bug.adminId) {
+                        const msgObj = {
+                          senderId: currentUser.id,
+                          senderName: currentUser.username,
+                          senderRole: currentUser.role,
+                          text: `System Alert: Bug report "${bug.title}" has been automatically Reopened due to 3 negative verification votes. Feedback from ${currentUser.username}: ${denyFeedback}`,
+                          receiverId: bug.adminId,
+                          imageUrl: null
+                        };
+                        await sendMessageDB(msgObj);
+                      }
+                      
+                      toast.error("Bug reopened and developers notified!");
+                    } else {
+                      await updateBugReport(denyBugId, { adminComment: updated });
+                      setBugReports(prev => prev.map(b => b.id === denyBugId ? { ...b, adminComment: updated } : b));
+                      toast.success("Reaction updated!");
+                    }
+
+                    setIsDenyModalOpen(false);
+                    setDenyBugId(null);
+                    setDenyFeedback('');
+                    setExpandedBugId(null);
+                  }}
+                  className="bg-[#a05a50]/15 text-[#a05a50] border border-[#a05a50]/20 hover:bg-[#a05a50]/25 active:scale-95 transition-all duration-200 h-9 px-4 text-xs font-bold rounded shadow"
+                >
+                  Deny Fix & Vote Reopen
+                </Button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
