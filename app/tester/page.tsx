@@ -33,7 +33,7 @@ export default function TesterDashboard() {
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [mounted, setMounted] = useState(false);
-  const [activeTab, setActiveTab] = useState<'home' | 'bugs' | 'feedback' | 'chat' | 'settings'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'bugs' | 'testing' | 'feedback' | 'chat' | 'settings'>('home');
   const [bugSubTab, setBugSubTab] = useState<'active' | 'report'>('active');
   const [bugFilterScope, setBugFilterScope] = useState<'global' | 'my'>('global');
   const [feedbackSubTab, setFeedbackSubTab] = useState<'active' | 'report'>('active');
