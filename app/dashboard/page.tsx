@@ -1561,11 +1561,10 @@ export default function DeveloperDashboard() {
                                     )}
 
                                     {(() => {
-                                      const isReporter = bug.reporterId === currentUser.id;
-                                      const showReopen = isReporter && bug.status === 'Fixed';
-                                      const showMarkFixed = !isReporter && bug.status === 'On Testing';
+                                      const showReopen = bug.status === 'Fixed';
+                                      const showTesterActions = bug.status === 'On Testing';
                                       
-                                      if (!showReopen && !showMarkFixed) return null;
+                                      if (!showReopen && !showTesterActions) return null;
                                       
                                       return (
                                         <>
@@ -1580,8 +1579,11 @@ export default function DeveloperDashboard() {
                                           </div>
 
                                           <div className="pt-4 flex flex-wrap gap-2">
-                                            {showMarkFixed && (
-                                              <Button onClick={() => handleUpdateBugStatus(bug.id, 'Fixed')} variant="outline" className="flex-1 bg-card border-[#7a9e7e]/20 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 hover:text-[#7a9e7e] text-xs h-9">Mark Fixed</Button>
+                                            {showTesterActions && (
+                                              <>
+                                                <Button onClick={() => handleUpdateBugStatus(bug.id, 'Fixed')} variant="outline" className="flex-1 bg-card border-[#7a9e7e]/20 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 hover:text-[#7a9e7e] text-xs h-9">Mark Fixed</Button>
+                                                <Button onClick={() => handleUpdateBugStatus(bug.id, 'Reopened')} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80 text-xs h-9">Devolver</Button>
+                                              </>
                                             )}
                                             {showReopen && (
                                               <Button onClick={() => handleUpdateBugStatus(bug.id, 'Reopened')} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80 text-xs h-9">Reopen</Button>

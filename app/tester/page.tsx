@@ -1060,11 +1060,10 @@ export default function TesterDashboard() {
                                   )}
 
                                   {(() => {
-                                      const isReporter = bug.reporterId === currentUser.id;
-                                      const showReopenReporter = isReporter && bug.status === 'Fixed';
-                                      const showTesterActions = !isReporter && bug.status === 'On Testing';
+                                      const showReopen = bug.status === 'Fixed';
+                                      const showTesterActions = bug.status === 'On Testing';
                                       
-                                      if (!showReopenReporter && !showTesterActions) return null;
+                                      if (!showReopen && !showTesterActions) return null;
                                       
                                       return (
                                         <>
@@ -1085,7 +1084,7 @@ export default function TesterDashboard() {
                                                 <Button onClick={() => handleUpdateBugStatus(bug.id, 'Reopened')} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80 text-xs h-9">Devolver</Button>
                                               </>
                                             )}
-                                            {showReopenReporter && (
+                                            {showReopen && (
                                               <Button onClick={() => handleUpdateBugStatus(bug.id, 'Reopened')} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80 text-xs h-9">Reopen</Button>
                                             )}
                                           </div>
