@@ -11,7 +11,7 @@ import {
   ChevronDown, ChevronUp, AlertTriangle, User, Settings, Hash, Trash2, Bug, Lightbulb, CheckCircle2, Play, Plus, Camera, Smile, ListTodo, Send, Search, Home, Activity, CheckCircle,
   Menu, ArrowLeft, Inbox, MessageSquareDashed, Bell, ThumbsUp, ThumbsDown
 } from 'lucide-react';
-import { fetchMessages, sendMessageDB, fetchUsers, updateUserDB, deleteMessageDB, fetchBugReports, createBugReport, updateBugReport, deleteBugReport, uploadFileToStorage } from "@/lib/db";
+import { fetchMessages, sendMessageDB, fetchUsers, updateUserDB, deleteMessageDB, fetchBugReports, createBugReport, updateBugReport, deleteBugReport, uploadFileToStorage, deleteFilesFromStorage } from "@/lib/db";
 import { parseComments, appendComment, getBugReactions, saveBugReaction } from "@/lib/comments";
 import { supabase } from "@/lib/supabase";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -1135,10 +1135,11 @@ export default function TesterDashboard() {
                   <div className="flex flex-col gap-2.5 max-h-[480px] overflow-y-auto pr-1">
                     {(() => {
                       const filteredList = users.filter(u => u.id !== currentUser.id).filter(u => {
+                        const isTester = u.role.toLowerCase().includes('tester') || u.role.toLowerCase().includes('qa');
                         if (presenceFilter === 'devs') {
-                          return u.role === 'Admin' || u.role.toLowerCase().includes('dev');
+                          return !isTester;
                         } else {
-                          return !u.role.toLowerCase().includes('admin') && !u.role.toLowerCase().includes('dev');
+                          return isTester;
                         }
                       });
                       
@@ -1510,9 +1511,29 @@ export default function TesterDashboard() {
                                                      onClick={async () => {
                                                        triggerReactionAnimation(bug.id, 'yes');
                                                        const updated = saveBugReaction(bug.adminComment, currentUser.username, 'yes');
-                                                       await updateBugReport(bug.id, { adminComment: updated });
-                                                       setBugReports(prev => prev.map(b => b.id === bug.id ? { ...b, adminComment: updated } : b));
-                                                       toast.success("Reaction updated!");
+                                                       const parsedReactions = getBugReactions(updated);
+                                                       
+                                                       if (parsedReactions.yes.length >= 3) {
+                                                         toast.loading("Bug solved by 3 confirm votes! Permanently removing...");
+                                                         if (bug.files && bug.files.length > 0) {
+                                                           const fileUrls = bug.files.filter((f: any) => f.url).map((f: any) => f.url);
+                                                           if (fileUrls.length > 0) {
+                                                             try {
+                                                               await deleteFilesFromStorage(fileUrls);
+                                                             } catch (e) {
+                                                               console.error("Error deleting bug attachments:", e);
+                                                             }
+                                                           }
+                                                         }
+                                                         await deleteBugReport(bug.id);
+                                                         setBugReports(prev => prev.filter(b => b.id !== bug.id));
+                                                         toast.dismiss();
+                                                         toast.success("Bug permanently solved and removed from system!");
+                                                       } else {
+                                                         await updateBugReport(bug.id, { adminComment: updated });
+                                                         setBugReports(prev => prev.map(b => b.id === bug.id ? { ...b, adminComment: updated } : b));
+                                                         toast.success("Reaction updated!");
+                                                       }
                                                      }}
                                                      className={`w-full flex items-center justify-center gap-2 h-9 text-xs font-semibold rounded-md border transition-all ${
                                                        userVotedYes 

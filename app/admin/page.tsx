@@ -1083,10 +1083,11 @@ export default function AdminPanel() {
                   <div className="flex flex-col gap-2.5 max-h-[480px] overflow-y-auto pr-1">
                     {(() => {
                       const filteredList = users.filter(u => u.id !== currentUser.id).filter(u => {
+                        const isTester = u.role.toLowerCase().includes('tester') || u.role.toLowerCase().includes('qa');
                         if (presenceFilter === 'devs') {
-                          return u.role === 'Admin' || u.role.toLowerCase().includes('dev');
+                          return !isTester;
                         } else {
-                          return !u.role.toLowerCase().includes('admin') && !u.role.toLowerCase().includes('dev');
+                          return isTester;
                         }
                       });
                       
