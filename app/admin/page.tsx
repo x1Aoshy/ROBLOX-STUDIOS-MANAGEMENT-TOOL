@@ -1910,7 +1910,6 @@ export default function AdminPanel() {
                                               }`}>
                                                 <div className="flex justify-between items-center mb-1 gap-2">
                                                   <span className="font-bold flex items-center gap-1.5 text-foreground">
-                                                    {isSystem ? '⚙️' : c.role === 'Admin' || c.role === 'Developer' ? '🛠️' : '🔍'}
                                                     {c.user} 
                                                     <span className="text-[9px] px-1.5 py-0.5 rounded bg-muted-foreground/15 font-semibold text-muted-foreground uppercase">{c.role}</span>
                                                   </span>

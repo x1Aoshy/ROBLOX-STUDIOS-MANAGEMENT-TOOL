@@ -75,7 +75,7 @@ export default function DeveloperDashboard() {
       if (!exists) {
         updated.unshift({
           id: `bug_testing_${bug.id}`,
-          title: 'Bug Ready for Testing 🧪',
+          title: 'Bug Ready for Testing',
           description: `"${bug.title}" is ready for testing. Please verify!`,
           createdAt: new Date().toISOString(),
           read: false,
@@ -260,7 +260,13 @@ export default function DeveloperDashboard() {
           const mapped = mapBug(payload.new);
           const oldBug = bugReports.find(b => b.id === mapped.id);
           if (mapped.status === 'On Testing' && (!oldBug || oldBug.status !== 'On Testing') && mapped.type !== 'Feedback') {
-            toast.info(`🧪 Bug Ready for Testing: "${mapped.title}"`, {
+            toast(`Bug Ready for Testing: "${mapped.title}"`, {
+              style: {
+                background: 'rgba(28, 25, 23, 0.95)',
+                border: '1px solid rgba(184, 149, 106, 0.3)',
+                color: '#f5f5f4',
+              },
+              description: "Please verify and confirm fixed.",
               duration: 8000,
               action: {
                 label: 'View',
@@ -776,15 +782,22 @@ export default function DeveloperDashboard() {
           <div className="relative z-50 flex items-center gap-3">
             {/* Bell Notifications */}
             <div className="relative">
-              <button 
-                onClick={() => { setIsNotificationsOpen(!isNotificationsOpen); setIsProfileOpen(false); }}
-                className="w-9 h-9 rounded-full bg-[#3a3530]/50 hover:bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-foreground/80 hover:text-foreground focus:outline-none transition-colors relative"
-              >
-                <Bell className="w-4 h-4" />
-                {notifications.some(n => !n.read) && (
-                  <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#a05a50] rounded-full ring-2 ring-background" />
-                )}
-              </button>
+              {(() => {
+                const pendingConfirmCount = bugReports.filter(b => b.type !== 'Feedback' && b.status === 'On Testing').length;
+                return (
+                  <button 
+                    onClick={() => { setIsNotificationsOpen(!isNotificationsOpen); setIsProfileOpen(false); }}
+                    className="w-9 h-9 rounded-full bg-[#3a3530]/50 hover:bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-foreground/80 hover:text-foreground focus:outline-none transition-colors relative"
+                  >
+                    <Bell className="w-4 h-4" />
+                    {pendingConfirmCount > 0 && (
+                      <span className="absolute -top-1 -right-1 w-4 h-4 bg-[#b8956a] text-black font-bold text-[9px] rounded-full flex items-center justify-center ring-1 ring-background">
+                        {pendingConfirmCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })()}
               
               <AnimatePresence>
                 {isNotificationsOpen && (
@@ -815,7 +828,7 @@ export default function DeveloperDashboard() {
                     <div className="max-h-72 overflow-y-auto divide-y divide-border/50">
                       {notifications.length === 0 ? (
                         <div className="px-4 py-8 text-center text-muted-foreground text-xs">
-                          All caught up! 🔔
+                          All caught up!
                         </div>
                       ) : (
                         notifications.map(n => (
@@ -1704,7 +1717,6 @@ export default function DeveloperDashboard() {
                                                     }`}>
                                                       <div className="flex justify-between items-center mb-1 gap-2">
                                                         <span className="font-bold flex items-center gap-1.5 text-foreground">
-                                                          {isSystem ? '⚙️' : c.role === 'Admin' || c.role === 'Developer' ? '🛠️' : '🔍'}
                                                           {c.user} 
                                                           <span className="text-[9px] px-1.5 py-0.5 rounded bg-muted-foreground/15 font-semibold text-muted-foreground uppercase">{c.role}</span>
                                                         </span>
