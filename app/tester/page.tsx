@@ -860,7 +860,7 @@ export default function TesterDashboard() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="space-y-2">
                         <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">Title</label>
-                        <Input value={newReport.title} onChange={e => setNewReport({...newReport, title: e.target.value})} placeholder={newReport.type === 'Feedback' ? "E.g. Add a dark mode to the lobby" : "E.g. Player falls through floor in Lobby"} className="h-12 bg-background border-border focus-visible:ring-[#8c8279]/50 rounded-md" />
+                        <Input value={newReport.title} onChange={e => setNewReport({...newReport, title: e.target.value})} placeholder={newReport.type === 'Feedback' ? "E.g. Add an anti-cheat override hook for lagging users on fast jump pads" : "E.g. Anti-cheat server script kicks users with ping > 250ms when utilizing dash pad"} className="h-12 bg-background border-border focus-visible:ring-[#8c8279]/50 rounded-md" />
                       </div>
                       
                       {newReport.type === 'Bug' && (
@@ -888,7 +888,7 @@ export default function TesterDashboard() {
 
                     <div className="space-y-2">
                       <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">Detailed Description</label>
-                      <textarea value={newReport.description} onChange={e => setNewReport({...newReport, description: e.target.value})} placeholder="Steps to reproduce or feedback details..." className="w-full h-32 bg-background border border-border rounded-md p-4 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-[#8c8279]/50 resize-none" />
+                      <textarea value={newReport.description} onChange={e => setNewReport({...newReport, description: e.target.value})} placeholder="Detailed steps (e.g., 1. Equip dash boots, 2. Walk on dash pad with fake high latency simulation, 3. Observe local player kicked for 'speed exploit'...)" className="w-full h-32 bg-background border border-border rounded-md p-4 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-[#8c8279]/50 resize-none" />
                     </div>
 
                     <div className="space-y-3">
@@ -954,6 +954,7 @@ export default function TesterDashboard() {
 
                 {bugReports.filter(bug => {
                   if (activeTab === 'my_reports' && bug.reporterId !== currentUser.id) return false;
+                  if (activeTab === 'database' && bug.type === 'Feedback') return false;
                   if (filterSeverity !== 'All' && bug.severity !== filterSeverity) return false;
                   if (searchQuery && !bug.title.toLowerCase().includes(searchQuery.toLowerCase())) return false;
                   if (filterStatus === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
@@ -968,6 +969,7 @@ export default function TesterDashboard() {
                   <div className="space-y-4">
                     {bugReports.filter(bug => {
                       if (activeTab === 'my_reports' && bug.reporterId !== currentUser.id) return false;
+                      if (activeTab === 'database' && bug.type === 'Feedback') return false;
                       if (filterSeverity !== 'All' && bug.severity !== filterSeverity) return false;
                       if (searchQuery && !bug.title.toLowerCase().includes(searchQuery.toLowerCase())) return false;
                       if (filterStatus === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
@@ -1057,21 +1059,39 @@ export default function TesterDashboard() {
                                     </div>
                                   )}
 
-                                  <div className="space-y-2 mt-4 pt-4 border-t border-border/50">
-                                    <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Comment / Reason (Why are you changing this status?)</label>
-                                    <textarea
-                                      value={bugComment}
-                                      onChange={e => setBugComment(e.target.value)}
-                                      placeholder="Type your explanation here before clicking a status transition..."
-                                      className="w-full h-20 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[#8c8279]/30 resize-none placeholder:text-muted-foreground/50"
-                                    />
-                                  </div>
+                                  {(() => {
+                                      const isReporter = bug.reporterId === currentUser.id;
+                                      const showReopenReporter = isReporter && bug.status === 'Fixed';
+                                      const showTesterActions = !isReporter && bug.status === 'On Testing';
+                                      
+                                      if (!showReopenReporter && !showTesterActions) return null;
+                                      
+                                      return (
+                                        <>
+                                          <div className="space-y-2 mt-4 pt-4 border-t border-border/50">
+                                            <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Comment / Reason (Why are you changing this status?)</label>
+                                            <textarea
+                                              value={bugComment}
+                                              onChange={e => setBugComment(e.target.value)}
+                                              placeholder="Explain transition (e.g., Reopening: Dash pad still triggers speed exploit kick when network delay spikes...)"
+                                              className="w-full h-20 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[#8c8279]/30 resize-none placeholder:text-muted-foreground/50"
+                                            />
+                                          </div>
 
-                                  <div className="pt-4 flex flex-wrap gap-2">
-                                    <Button onClick={() => handleUpdateBugStatus(bug.id, 'On Testing')} variant="outline" className="flex-1 bg-card border-[#7a8da0]/20 text-[#7a8da0] hover:bg-[#7a8da0]/10 hover:text-[#7a8da0] text-xs h-9">Mark On Testing</Button>
-                                    <Button onClick={() => handleUpdateBugStatus(bug.id, 'Fixed')} variant="outline" className="flex-1 bg-card border-[#7a9e7e]/20 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 hover:text-[#7a9e7e] text-xs h-9">Mark Fixed</Button>
-                                    <Button onClick={() => handleUpdateBugStatus(bug.id, 'Reopened')} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80 text-xs h-9">Reopen</Button>
-                                  </div>
+                                          <div className="pt-4 flex flex-wrap gap-2">
+                                            {showTesterActions && (
+                                              <>
+                                                <Button onClick={() => handleUpdateBugStatus(bug.id, 'Fixed')} variant="outline" className="flex-1 bg-card border-[#7a9e7e]/20 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 hover:text-[#7a9e7e] text-xs h-9">Mark Fixed</Button>
+                                                <Button onClick={() => handleUpdateBugStatus(bug.id, 'Reopened')} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80 text-xs h-9">Devolver</Button>
+                                              </>
+                                            )}
+                                            {showReopenReporter && (
+                                              <Button onClick={() => handleUpdateBugStatus(bug.id, 'Reopened')} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80 text-xs h-9">Reopen</Button>
+                                            )}
+                                          </div>
+                                        </>
+                                      );
+                                    })()}
 
                                   {bug.reporterId === currentUser.id && (
                                     <div className="mt-6 pt-4 border-t border-border/50 flex justify-end">

@@ -1381,7 +1381,7 @@ export default function DeveloperDashboard() {
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <div className="space-y-2 col-span-1 md:col-span-1">
                         <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Bug Title</label>
-                        <Input value={newReport.title} onChange={e => setNewReport({...newReport, title: e.target.value, type: 'Bug'})} placeholder="E.g. Camera breaks during cutscene" className="bg-background border-border text-xs h-10" />
+                        <Input value={newReport.title} onChange={e => setNewReport({...newReport, title: e.target.value, type: 'Bug'})} placeholder="E.g. Player inventory fails to save in Datastore2 upon game shutdown" className="bg-background border-border text-xs h-10" />
                       </div>
                       <div className="space-y-2">
                         <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Severity</label>
@@ -1404,7 +1404,7 @@ export default function DeveloperDashboard() {
 
                     <div className="space-y-2">
                       <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Reproduction Steps & Details</label>
-                      <textarea value={newReport.description} onChange={e => setNewReport({...newReport, description: e.target.value, type: 'Bug'})} placeholder="Detailed steps on how to reproduce the bug..." className="w-full h-24 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none resize-none" />
+                      <textarea value={newReport.description} onChange={e => setNewReport({...newReport, description: e.target.value, type: 'Bug'})} placeholder="Detailed steps (e.g., 1. Buy items from Shop, 2. Force close client, 3. Rejoin and verify Datastore logs show error 502...)" className="w-full h-24 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none resize-none" />
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
@@ -1560,21 +1560,36 @@ export default function DeveloperDashboard() {
                                       </div>
                                     )}
 
-                                    <div className="space-y-2 mt-4 pt-4 border-t border-border/50">
-                                      <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Comment / Reason (Why are you changing this status?)</label>
-                                      <textarea
-                                        value={bugComment}
-                                        onChange={e => setBugComment(e.target.value)}
-                                        placeholder="Type your explanation here before clicking a status transition..."
-                                        className="w-full h-20 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[#8c8279]/30 resize-none placeholder:text-muted-foreground/50"
-                                      />
-                                    </div>
+                                    {(() => {
+                                      const isReporter = bug.reporterId === currentUser.id;
+                                      const showReopen = isReporter && bug.status === 'Fixed';
+                                      const showMarkFixed = !isReporter && bug.status === 'On Testing';
+                                      
+                                      if (!showReopen && !showMarkFixed) return null;
+                                      
+                                      return (
+                                        <>
+                                          <div className="space-y-2 mt-4 pt-4 border-t border-border/50">
+                                            <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Comment / Reason (Why are you changing this status?)</label>
+                                            <textarea
+                                              value={bugComment}
+                                              onChange={e => setBugComment(e.target.value)}
+                                              placeholder="Explain transition (e.g., Reopening: Player datastore save yielded infinite loop inside bindToClose...)"
+                                              className="w-full h-20 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[#8c8279]/30 resize-none placeholder:text-muted-foreground/50"
+                                            />
+                                          </div>
 
-                                    <div className="pt-4 flex flex-wrap gap-2">
-                                      <Button onClick={() => handleUpdateBugStatus(bug.id, 'On Testing')} variant="outline" className="flex-1 bg-card border-[#7a8da0]/20 text-[#7a8da0] hover:bg-[#7a8da0]/10 hover:text-[#7a8da0] text-xs h-9">Mark On Testing</Button>
-                                      <Button onClick={() => handleUpdateBugStatus(bug.id, 'Fixed')} variant="outline" className="flex-1 bg-card border-[#7a9e7e]/20 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 hover:text-[#7a9e7e] text-xs h-9">Mark Fixed</Button>
-                                      <Button onClick={() => handleUpdateBugStatus(bug.id, 'Reopened')} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80 text-xs h-9">Reopen</Button>
-                                    </div>
+                                          <div className="pt-4 flex flex-wrap gap-2">
+                                            {showMarkFixed && (
+                                              <Button onClick={() => handleUpdateBugStatus(bug.id, 'Fixed')} variant="outline" className="flex-1 bg-card border-[#7a9e7e]/20 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 hover:text-[#7a9e7e] text-xs h-9">Mark Fixed</Button>
+                                            )}
+                                            {showReopen && (
+                                              <Button onClick={() => handleUpdateBugStatus(bug.id, 'Reopened')} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80 text-xs h-9">Reopen</Button>
+                                            )}
+                                          </div>
+                                        </>
+                                      );
+                                    })()}
                                   </div>
                                 </motion.div>
                               )}
@@ -1613,12 +1628,12 @@ export default function DeveloperDashboard() {
                   <div className="space-y-4">
                     <div className="space-y-2">
                       <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Suggestion Title</label>
-                      <Input value={newReport.title} onChange={e => setNewReport({...newReport, title: e.target.value, type: 'Feedback'})} placeholder="E.g. Add a dynamic lobby mini-game" className="bg-background border-border text-xs h-10" />
+                      <Input value={newReport.title} onChange={e => setNewReport({...newReport, title: e.target.value, type: 'Feedback'})} placeholder="E.g. Implement custom UI grid layout supporting dynamic mobile screen resolutions (9:16)" className="bg-background border-border text-xs h-10" />
                     </div>
 
                     <div className="space-y-2">
                       <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Idea Description & Benefits</label>
-                      <textarea value={newReport.description} onChange={e => setNewReport({...newReport, description: e.target.value, type: 'Feedback'})} placeholder="Explain your idea, how it would work, and why it benefits players..." className="w-full h-24 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none resize-none" />
+                      <textarea value={newReport.description} onChange={e => setNewReport({...newReport, description: e.target.value, type: 'Feedback'})} placeholder="Explain details (e.g., Use CanvasGroup and UIAspectRatioConstraint to prevent clip issues on narrow mobile layouts...)" className="w-full h-24 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none resize-none" />
                     </div>
 
                     <div className="flex items-center justify-end pt-2">
