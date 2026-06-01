@@ -28,6 +28,52 @@ const TypingIndicator = () => (
   <span className="text-xs text-muted-foreground italic">typing...</span>
 );
 
+const playNotificationSound = () => {
+  if (typeof window === 'undefined') return;
+  const myStatus = localStorage.getItem('myStatus') || 'online';
+  if (myStatus === 'dnd') return;
+  try {
+    const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioContext) return;
+    const ctx = new AudioContext();
+    
+    // Pleasant warm synth chime
+    const osc1 = ctx.createOscillator();
+    const gain1 = ctx.createGain();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
+    osc1.frequency.exponentialRampToValueAtTime(880.00, ctx.currentTime + 0.12); // A5
+    gain1.gain.setValueAtTime(0.12, ctx.currentTime);
+    gain1.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.25);
+    
+    osc1.connect(gain1);
+    gain1.connect(ctx.destination);
+    
+    osc1.start();
+    osc1.stop(ctx.currentTime + 0.25);
+
+    setTimeout(() => {
+      try {
+        const osc2 = ctx.createOscillator();
+        const gain2 = ctx.createGain();
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(880.00, ctx.currentTime); // A5
+        osc2.frequency.exponentialRampToValueAtTime(1174.66, ctx.currentTime + 0.12); // D6
+        gain2.gain.setValueAtTime(0.12, ctx.currentTime);
+        gain2.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.25);
+        
+        osc2.connect(gain2);
+        gain2.connect(ctx.destination);
+        
+        osc2.start();
+        osc2.stop(ctx.currentTime + 0.25);
+      } catch (e) {}
+    }, 80);
+  } catch (e) {
+    console.error("Failed to play notification sound", e);
+  }
+};
+
 export default function DeveloperDashboard() {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
@@ -51,6 +97,11 @@ export default function DeveloperDashboard() {
   const [showRecentActivity, setShowRecentActivity] = useState(false);
   const [showWorkflowMetric, setShowWorkflowMetric] = useState(false);
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
+  
+  const [testingSearch, setTestingSearch] = useState("");
+  const [testingStatusFilter, setTestingStatusFilter] = useState("All");
+  const [testingSeverityFilter, setTestingSeverityFilter] = useState("All");
+  const [testingPlatformFilter, setTestingPlatformFilter] = useState("All");
 
   const [notifications, setNotifications] = useState<any[]>([]);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
@@ -218,6 +269,7 @@ export default function DeveloperDashboard() {
                 localStorage.setItem(`notifications_${currentUserRef.current.id}`, JSON.stringify(list));
                 setNotifications(list);
                 
+                playNotificationSound();
                 toast(newNotif.title, {
                   style: {
                     background: 'rgba(28, 25, 23, 0.95)',
@@ -238,6 +290,7 @@ export default function DeveloperDashboard() {
               // DND status check for custom notifications
               const savedDnd = localStorage.getItem('myStatus') || 'online';
               if (savedDnd !== 'dnd') {
+                playNotificationSound();
                 toast.custom((t) => (
                   <div 
                     onClick={() => { setActiveTab('chat'); switchChat(payload.new.senderId); toast.dismiss(t); }} 
@@ -309,6 +362,7 @@ export default function DeveloperDashboard() {
           const mapped = mapBug(payload.new);
           const oldBug = bugReports.find(b => b.id === mapped.id);
           if (mapped.status === 'On Testing' && (!oldBug || oldBug.status !== 'On Testing') && mapped.type !== 'Feedback') {
+            playNotificationSound();
             toast(`Bug Ready for Testing: "${mapped.title}"`, {
               style: {
                 background: 'rgba(28, 25, 23, 0.95)',
@@ -1862,13 +1916,80 @@ export default function DeveloperDashboard() {
                 <p className="text-sm text-muted-foreground">Verify resolved issues and confirm fixes or return them to development.</p>
               </div>
               
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card/30 p-4 border border-border rounded-md">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex bg-card/50 p-1 border border-border rounded-md w-full sm:w-auto">
+                    {[
+                      { key: 'All', label: 'All' },
+                      { key: 'On Testing', label: 'Pending to Test' },
+                      { key: 'Fixed', label: 'Confirmed Fixed' }
+                    ].map(item => (
+                      <button 
+                        key={item.key} 
+                        onClick={() => setTestingStatusFilter(item.key)} 
+                        className={`px-3 py-1 rounded text-xs font-bold transition-all ${
+                          testingStatusFilter === item.key 
+                            ? 'bg-[#3a3530] text-foreground' 
+                            : 'text-muted-foreground hover:text-foreground/80'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                
+                <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+                  <div className="relative flex-1 sm:flex-initial w-full sm:w-auto">
+                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <Input 
+                      value={testingSearch} 
+                      onChange={e=>setTestingSearch(e.target.value)} 
+                      placeholder="Search testing desk..." 
+                      className="pl-9 bg-card/50 border-border text-xs h-8 w-full sm:w-44 focus-visible:ring-1 focus-visible:ring-[#8c8279]/30" 
+                    />
+                  </div>
+                  
+                  <select 
+                    value={testingSeverityFilter} 
+                    onChange={e=>setTestingSeverityFilter(e.target.value)} 
+                    className="bg-card/50 border border-border rounded-md text-xs h-8 px-2 text-foreground/80 focus:outline-none w-full sm:w-auto"
+                  >
+                    <option value="All">All Severities</option>
+                    <option value="Minor">Minor</option>
+                    <option value="Moderate">Moderate</option>
+                    <option value="Major">Major</option>
+                    <option value="Critical">Critical</option>
+                  </select>
+
+                  <select 
+                    value={testingPlatformFilter} 
+                    onChange={e=>setTestingPlatformFilter(e.target.value)} 
+                    className="bg-card/50 border border-border rounded-md text-xs h-8 px-2 text-foreground/80 focus:outline-none w-full sm:w-auto"
+                  >
+                    <option value="All">All Platforms</option>
+                    <option value="Desktop">Desktop</option>
+                    <option value="Mobile">Mobile</option>
+                    <option value="Console">Console</option>
+                  </select>
+                </div>
+              </div>
+              
               <div className="bg-card border border-border rounded-md p-6">
                 {(() => {
-                  const testingBugs = bugReports.filter(b => b.type !== 'Feedback' && (b.status === 'On Testing' || b.status === 'Fixed'));
+                  const testingBugs = bugReports.filter(b => {
+                    if (b.type === 'Feedback') return false;
+                    if (b.status !== 'On Testing' && b.status !== 'Fixed') return false;
+                    if (testingStatusFilter !== 'All' && b.status !== testingStatusFilter) return false;
+                    if (testingPlatformFilter !== 'All' && b.platform !== testingPlatformFilter) return false;
+                    if (testingSeverityFilter !== 'All' && b.severity !== testingSeverityFilter) return false;
+                    if (testingSearch && !b.title.toLowerCase().includes(testingSearch.toLowerCase()) && !b.description?.toLowerCase().includes(testingSearch.toLowerCase())) return false;
+                    return true;
+                  });
                   if (testingBugs.length === 0) {
                     return (
                       <div className="py-12 text-center text-muted-foreground text-sm">
-                        No bugs are currently pending verification or marked fixed.
+                        No bugs match the specified filter criteria.
                       </div>
                     );
                   }
