@@ -2073,7 +2073,7 @@ export default function AdminPanel() {
                                       senderId: currentUser.id,
                                       senderName: currentUser.username,
                                       senderRole: currentUser.role,
-                                      text: `📋 Feedback Review: Your suggestion "${fb.title}" was reviewed and not accepted at this time. Reason: ${rejectFeedbackReason}`,
+                                      text: `Feedback Review: Your suggestion "${fb.title}" was reviewed and not accepted at this time. Reason: ${rejectFeedbackReason}`,
                                       receiverId: fb.reporterId,
                                       imageUrl: null
                                     };
@@ -2103,7 +2103,7 @@ export default function AdminPanel() {
                                       senderId: currentUser.id,
                                       senderName: currentUser.username,
                                       senderRole: currentUser.role,
-                                      text: `✅ Feedback Accepted: Your suggestion "${fb.title}" has been accepted and will be shared with the development team!`,
+                                      text: `Feedback Accepted: Your suggestion "${fb.title}" has been accepted and will be shared with the development team!`,
                                       receiverId: fb.reporterId,
                                       imageUrl: null
                                     };

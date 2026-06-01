@@ -184,26 +184,75 @@ export default function DeveloperDashboard() {
           
           const isMyDM = payload.new.senderId !== currentUserRef.current.id && payload.new.receiverId === currentUserRef.current.id;
           
-          if (isMyDM && activeChatRef.current !== payload.new.senderId) {
-            setUnreadMessages(prev => ({ ...prev, [payload.new.senderId]: true }));
-            
-            // DND status check for custom notifications
-            const savedDnd = localStorage.getItem('myStatus') || 'online';
-            if (savedDnd !== 'dnd') {
-              toast.custom((t) => (
-                <div 
-                  onClick={() => { setActiveTab('chat'); switchChat(payload.new.senderId); toast.dismiss(t); }} 
-                  className="bg-[#24211e] border border-[#8c8279]/30 text-foreground p-4 rounded-md shadow-lg flex items-center gap-3 cursor-pointer hover:border-[#8c8279]/60 transition-all select-none animate-in fade-in slide-in-from-bottom-5"
-                >
-                  <div className="w-8 h-8 rounded-full bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-xs font-bold shrink-0">
-                    {getInitials(payload.new.senderName)}
+          if (isMyDM) {
+            const isSystemNotification = payload.new.text && (
+              payload.new.text.startsWith("System Alert:") || 
+              payload.new.text.startsWith("Feedback Review:") || 
+              payload.new.text.startsWith("Feedback Accepted:") ||
+              payload.new.text.startsWith("QA Request:") ||
+              payload.new.text.startsWith("Devoler:") ||
+              payload.new.text.startsWith("Reopen:")
+            );
+
+            if (isSystemNotification) {
+              const localData = localStorage.getItem(`notifications_${currentUserRef.current.id}`);
+              let list: any[] = [];
+              if (localData) {
+                try {
+                  list = JSON.parse(localData);
+                } catch (e) {}
+              }
+              
+              const parts = payload.new.text.split(":");
+              const newNotif = {
+                id: `system_msg_${payload.new.id}`,
+                title: parts[0].trim(),
+                description: parts.slice(1).join(":").trim(),
+                createdAt: payload.new.createdAt || new Date().toISOString(),
+                read: false,
+                msgId: payload.new.id
+              };
+              
+              if (!list.some(n => n.id === newNotif.id)) {
+                list.unshift(newNotif);
+                localStorage.setItem(`notifications_${currentUserRef.current.id}`, JSON.stringify(list));
+                setNotifications(list);
+                
+                toast(newNotif.title, {
+                  style: {
+                    background: 'rgba(28, 25, 23, 0.95)',
+                    border: '1px solid rgba(184, 149, 106, 0.3)',
+                    color: '#f5f5f4',
+                  },
+                  description: newNotif.description,
+                  duration: 8000
+                });
+              }
+              scrollToBottom();
+              return;
+            }
+
+            if (activeChatRef.current !== payload.new.senderId) {
+              setUnreadMessages(prev => ({ ...prev, [payload.new.senderId]: true }));
+              
+              // DND status check for custom notifications
+              const savedDnd = localStorage.getItem('myStatus') || 'online';
+              if (savedDnd !== 'dnd') {
+                toast.custom((t) => (
+                  <div 
+                    onClick={() => { setActiveTab('chat'); switchChat(payload.new.senderId); toast.dismiss(t); }} 
+                    className="bg-[#24211e] border border-[#8c8279]/30 text-foreground p-4 rounded-md shadow-lg flex items-center gap-3 cursor-pointer hover:border-[#8c8279]/60 transition-all select-none animate-in fade-in slide-in-from-bottom-5"
+                  >
+                    <div className="w-8 h-8 rounded-full bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-xs font-bold shrink-0">
+                      {getInitials(payload.new.senderName)}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-bold text-foreground truncate">{payload.new.senderName} ({payload.new.senderRole})</p>
+                      <p className="text-xs text-muted-foreground truncate mt-0.5">{payload.new.text || "📷 Image"}</p>
+                    </div>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold text-foreground truncate">{payload.new.senderName} ({payload.new.senderRole})</p>
-                    <p className="text-xs text-muted-foreground truncate mt-0.5">{payload.new.text || "📷 Image"}</p>
-                  </div>
-                </div>
-              ), { position: 'bottom-right', duration: 5000 });
+                ), { position: 'bottom-right', duration: 5000 });
+              }
             }
           }
           if ((payload.new.receiverId === 'global' || !payload.new.receiverId) && activeChatRef.current !== 'global' && payload.new.senderId !== currentUserRef.current.id) {
@@ -692,7 +741,8 @@ export default function DeveloperDashboard() {
                   { id: 'active', icon: ListTodo, label: 'Active Tasks' },
                   { id: 'review', icon: Clock, label: 'Sent for Review' },
                   { id: 'completed', icon: CheckCircle, label: 'Completed' },
-                  { id: 'bugs', icon: Bug, label: 'QA Center', badge: bugReports.filter(b => b.type !== 'Feedback' && b.status === 'On Testing').length },
+                  { id: 'bugs', icon: Bug, label: 'QA Center' },
+                  { id: 'testing', icon: CheckCircle, label: 'Testing Desk', badge: bugReports.filter(b => b.type !== 'Feedback' && b.status === 'On Testing').length },
                   { id: 'feedback', icon: Inbox, label: 'Feedback Desk', badge: bugReports.filter(b => b.type === 'Feedback' && b.status === 'New' && b.reporterId === currentUser.id).length },
                   { id: 'chat', icon: MessageCircle, label: 'Team Chat' },
                 ].map(item => {
@@ -717,7 +767,9 @@ export default function DeveloperDashboard() {
                       <item.icon className="w-5 h-5 shrink-0 mr-3" />
                       <span className="text-sm font-medium flex-1 text-left">{item.label}</span>
                       {item.badge && item.badge > 0 ? (
-                        <span className="w-5 h-5 bg-[#a05a50] rounded-full flex items-center justify-center text-[10px] font-bold text-foreground shrink-0">{item.badge}</span>
+                        <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                          item.id === 'testing' ? 'bg-[#b8956a] text-black' : 'bg-[#a05a50] text-foreground'
+                        }`}>{item.badge}</span>
                       ) : null}
                       {item.id === 'active' && activeTasksCount > 0 && !item.badge && (
                         <span className={`w-5 h-5 flex items-center justify-center text-[10px] font-bold rounded-full shrink-0 ${workloadColor}`}>{activeTasksCount}</span>
@@ -742,7 +794,8 @@ export default function DeveloperDashboard() {
             { id: 'active', icon: ListTodo, label: 'Active Tasks' },
             { id: 'review', icon: Clock, label: 'Sent for Review' },
             { id: 'completed', icon: CheckCircle, label: 'Completed' },
-            { id: 'bugs', icon: Bug, label: 'QA Center', badge: bugReports.filter(b => b.type !== 'Feedback' && b.status === 'On Testing').length },
+            { id: 'bugs', icon: Bug, label: 'QA Center' },
+            { id: 'testing', icon: CheckCircle, label: 'Testing Desk', badge: bugReports.filter(b => b.type !== 'Feedback' && b.status === 'On Testing').length },
             { id: 'feedback', icon: Inbox, label: 'Feedback Desk', badge: bugReports.filter(b => b.type === 'Feedback' && b.status === 'New' && b.reporterId === currentUser.id).length },
             { id: 'chat', icon: MessageCircle, label: 'Team Chat' },
           ].map(item => {
@@ -754,7 +807,11 @@ export default function DeveloperDashboard() {
                 {activeTab === item.id && <div className="absolute left-0 w-0.5 h-5 bg-foreground rounded-r-sm" />}
                 <div className="relative flex items-center justify-center ml-1 shrink-0">
                   <item.icon className="w-5 h-5" />
-                  {item.badge && item.badge > 0 ? <span className="absolute -top-1 -right-1.5 w-4 h-4 bg-[#a05a50] rounded-full border-2 border-background flex items-center justify-center text-[10px] font-bold text-foreground">{item.badge}</span> : null}
+                  {item.badge && item.badge > 0 ? (
+                    <span className={`absolute -top-1 -right-1.5 w-4 h-4 rounded-full border-2 border-background flex items-center justify-center text-[10px] font-bold ${
+                      item.id === 'testing' ? 'bg-[#b8956a] text-black' : 'bg-[#a05a50] text-foreground'
+                    }`}>{item.badge}</span>
+                  ) : null}
                   {item.id === 'active' && activeTasksCount > 0 && !item.badge && <span className={`absolute -top-2.5 -right-3.5 flex items-center justify-center min-w-[16px] h-[16px] px-1 text-[10px] font-bold rounded-full border border-background z-10 transition-all duration-300 group-hover:opacity-0 group-hover:scale-50 group-hover:pointer-events-none ${workloadColor}`}>{activeTasksCount}</span>}
                 </div>
                 <span className="ml-4 text-sm font-medium whitespace-nowrap overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity duration-300">{item.label}</span>
@@ -777,7 +834,7 @@ export default function DeveloperDashboard() {
             <button onClick={() => setIsMobileMenuOpen(true)} className="md:hidden p-2 -ml-2 text-muted-foreground hover:text-foreground">
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="text-lg md:text-xl font-bold tracking-tight text-foreground">{activeTab === 'home' ? 'Overview' : activeTab === 'chat' ? 'Messages' : activeTab === 'bugs' ? 'QA Center' : activeTab === 'feedback' ? 'Feedback Desk' : activeTab === 'settings' ? 'Account Settings' : 'Workspace'}</h1>
+            <h1 className="text-lg md:text-xl font-bold tracking-tight text-foreground">{activeTab === 'home' ? 'Overview' : activeTab === 'chat' ? 'Messages' : activeTab === 'bugs' ? 'QA Center' : activeTab === 'testing' ? 'Testing Desk' : activeTab === 'feedback' ? 'Feedback Desk' : activeTab === 'settings' ? 'Account Settings' : 'Workspace'}</h1>
           </div>
           <div className="relative z-50 flex items-center gap-3">
             {/* Bell Notifications */}
@@ -1591,11 +1648,7 @@ export default function DeveloperDashboard() {
                       Active Bug Reports
                     </h2>
                     <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
-                      <div className="flex flex-wrap bg-card/50 p-1 border border-border rounded-md w-full sm:w-auto">
-                        {['All', 'Open', 'On Testing', 'Fixed'].map(stat => (
-                          <button key={stat} onClick={() => setFilterStatusBugs(stat)} className={`flex-1 sm:flex-initial px-4 py-1.5 rounded-md text-sm font-bold transition-all ${filterStatusBugs === stat ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>{stat}</button>
-                        ))}
-                      </div>
+                      {/* Status switcher removed - Testing desk moved to separate tab */}
                       <div className="relative flex-1 sm:flex-initial w-full sm:w-auto">
                         <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                         <Input value={searchQueryBugs} onChange={e=>setSearchQueryBugs(e.target.value)} placeholder="Search reports..." className="pl-9 bg-card/50 border-border text-sm h-10 w-full sm:w-48 focus-visible:ring-1 focus-visible:ring-[#8c8279]/30" />
@@ -1612,11 +1665,9 @@ export default function DeveloperDashboard() {
 
                   {bugReports.filter(bug => {
                     if (bug.type === 'Feedback') return false;
+                    if (bug.status === 'On Testing' || bug.status === 'Fixed') return false;
                     if (filterSeverityBugs !== 'All' && bug.severity !== filterSeverityBugs) return false;
                     if (searchQueryBugs && !bug.title.toLowerCase().includes(searchQueryBugs.toLowerCase())) return false;
-                    if (filterStatusBugs === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
-                    if (filterStatusBugs === 'On Testing' && bug.status !== 'On Testing') return false;
-                    if (filterStatusBugs === 'Fixed' && bug.status !== 'Fixed') return false;
                     return true;
                   }).length === 0 ? (
                     <div className="text-center py-16 text-muted-foreground/70 border border-dashed border-border rounded-md bg-card/20">
@@ -1626,11 +1677,9 @@ export default function DeveloperDashboard() {
                     <div className="space-y-4">
                       {bugReports.filter(bug => {
                         if (bug.type === 'Feedback') return false;
+                        if (bug.status === 'On Testing' || bug.status === 'Fixed') return false;
                         if (filterSeverityBugs !== 'All' && bug.severity !== filterSeverityBugs) return false;
                         if (searchQueryBugs && !bug.title.toLowerCase().includes(searchQueryBugs.toLowerCase())) return false;
-                        if (filterStatusBugs === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
-                        if (filterStatusBugs === 'On Testing' && bug.status !== 'On Testing') return false;
-                        if (filterStatusBugs === 'Fixed' && bug.status !== 'Fixed') return false;
                         return true;
                       }).sort((a, b) => {
                         const sevMap: any = { Critical: 4, Major: 3, Moderate: 2, Minor: 1 };
@@ -1782,7 +1831,7 @@ export default function DeveloperDashboard() {
                                             {showTesterActions && (
                                               <>
                                                 <Button onClick={() => handleUpdateBugStatus(bug.id, 'Fixed')} variant="outline" className="flex-1 bg-card border-[#7a9e7e]/20 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 hover:text-[#7a9e7e] text-xs h-9">Mark Fixed</Button>
-                                                <Button onClick={() => handleUpdateBugStatus(bug.id, 'Reopened')} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80 text-xs h-9">Devolver</Button>
+                                                <Button onClick={() => handleUpdateBugStatus(bug.id, 'Reopened')} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80 text-xs h-9">Return to Dev</Button>
                                               </>
                                             )}
                                             {showReopen && (
