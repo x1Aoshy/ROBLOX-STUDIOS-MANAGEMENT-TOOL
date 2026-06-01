@@ -78,6 +78,9 @@ export default function AdminPanel() {
   const [pingMessage, setPingMessage] = useState("Please upload any progress so far (video or .rbxm).");
 
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [presenceFilter, setPresenceFilter] = useState<'devs' | 'testers'>('devs');
+  const [teamSearch, setTeamSearch] = useState("");
+  const [teamRoleFilter, setTeamRoleFilter] = useState("All");
   const [userStatuses, setUserStatuses] = useState<{[key:string]: string}>({});
   const [myStatus, setMyStatus] = useState<'online' | 'dnd' | 'snooze'>('online');
   const statusChannelRef = useRef<any>(null);
@@ -1052,49 +1055,87 @@ export default function AdminPanel() {
                     </span>
                   </div>
                   
+                  <div className="flex bg-background/50 p-0.5 border border-border rounded-md w-full">
+                    <button
+                      type="button"
+                      onClick={() => setPresenceFilter('devs')}
+                      className={`flex-1 py-1 rounded-sm text-[10px] font-bold transition-all ${
+                        presenceFilter === 'devs' 
+                          ? 'bg-[#3a3530] text-foreground' 
+                          : 'text-muted-foreground hover:text-foreground/80'
+                      }`}
+                    >
+                      Devs / Admins
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPresenceFilter('testers')}
+                      className={`flex-1 py-1 rounded-sm text-[10px] font-bold transition-all ${
+                        presenceFilter === 'testers' 
+                          ? 'bg-[#3a3530] text-foreground' 
+                          : 'text-muted-foreground hover:text-foreground/80'
+                      }`}
+                    >
+                      Testers
+                    </button>
+                  </div>
+                  
                   <div className="flex flex-col gap-2.5 max-h-[480px] overflow-y-auto pr-1">
-                    {users.filter(u => u.id !== currentUser.id).map(u => {
-                      const status = userStatuses[u.id] || 'offline';
-                      const statusColor = 
-                        status === 'online' ? 'bg-[#7a9e7e]' : 
-                        status === 'dnd' ? 'bg-[#a05a50]' : 
-                        status === 'snooze' ? 'bg-[#b8956a]' : 
-                        'bg-zinc-500/50';
-                        
-                      const statusLabel = 
-                        status === 'online' ? 'Online' : 
-                        status === 'dnd' ? 'DND' : 
-                        status === 'snooze' ? 'Snooze' : 
-                        'Offline';
+                    {(() => {
+                      const filteredList = users.filter(u => u.id !== currentUser.id).filter(u => {
+                        if (presenceFilter === 'devs') {
+                          return u.role === 'Admin' || u.role.toLowerCase().includes('dev');
+                        } else {
+                          return !u.role.toLowerCase().includes('admin') && !u.role.toLowerCase().includes('dev');
+                        }
+                      });
                       
-                      return (
-                        <div key={u.id} className="flex items-center justify-between bg-background/50 border border-border/40 rounded p-2.5 hover:border-[#8c8279]/20 transition-all select-none">
-                          <div className="flex items-center gap-3">
-                            <div className="relative">
-                              <div className="w-8 h-8 rounded-full bg-[#3a3530] flex items-center justify-center text-[10px] font-bold text-foreground overflow-hidden border border-border/50">
-                                {u.avatarUrl ? <img src={u.avatarUrl} alt="" className="w-full h-full object-cover" /> : getInitials(u.username)}
+                      if (filteredList.length === 0) {
+                        return (
+                          <span className="text-xs text-muted-foreground italic py-4 text-center">No other online team members in this category.</span>
+                        );
+                      }
+                      
+                      return filteredList.map(u => {
+                        const status = userStatuses[u.id] || 'offline';
+                        const statusColor = 
+                          status === 'online' ? 'bg-[#7a9e7e]' : 
+                          status === 'dnd' ? 'bg-[#a05a50]' : 
+                          status === 'snooze' ? 'bg-[#b8956a]' : 
+                          'bg-zinc-500/50';
+                          
+                        const statusLabel = 
+                          status === 'online' ? 'Online' : 
+                          status === 'dnd' ? 'DND' : 
+                          status === 'snooze' ? 'Snooze' : 
+                          'Offline';
+                        
+                        return (
+                          <div key={u.id} className="flex items-center justify-between bg-background/50 border border-border/40 rounded p-2.5 hover:border-[#8c8279]/20 transition-all select-none">
+                            <div className="flex items-center gap-3">
+                              <div className="relative">
+                                <div className="w-8 h-8 rounded-full bg-[#3a3530] flex items-center justify-center text-[10px] font-bold text-foreground overflow-hidden border border-border/50">
+                                  {u.avatarUrl ? <img src={u.avatarUrl} alt="" className="w-full h-full object-cover" /> : getInitials(u.username)}
+                                </div>
+                                <span className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-background ${statusColor}`} />
                               </div>
-                              <span className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-background ${statusColor}`} />
+                              <div className="min-w-0">
+                                <p className="font-bold text-xs text-foreground truncate max-w-[100px]">{u.username}</p>
+                                <p className="text-[10px] text-muted-foreground truncate capitalize">{u.role === 'Admin' ? 'Admin' : u.role}</p>
+                              </div>
                             </div>
-                            <div className="min-w-0">
-                              <p className="font-bold text-xs text-foreground truncate max-w-[100px]">{u.username}</p>
-                              <p className="text-[10px] text-muted-foreground truncate capitalize">{u.role === 'Admin' ? 'Admin' : u.role}</p>
-                            </div>
+                            <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
+                              status === 'online' ? 'bg-[#7a9e7e]/10 text-[#7a9e7e]' :
+                              status === 'dnd' ? 'bg-[#a05a50]/10 text-[#a05a50]' :
+                              status === 'snooze' ? 'bg-[#b8956a]/10 text-[#b8956a]' :
+                              'bg-zinc-500/10 text-zinc-500'
+                            }`}>
+                              {statusLabel}
+                            </span>
                           </div>
-                          <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
-                            status === 'online' ? 'bg-[#7a9e7e]/10 text-[#7a9e7e]' :
-                            status === 'dnd' ? 'bg-[#a05a50]/10 text-[#a05a50]' :
-                            status === 'snooze' ? 'bg-[#b8956a]/10 text-[#b8956a]' :
-                            'bg-zinc-500/10 text-zinc-500'
-                          }`}>
-                            {statusLabel}
-                          </span>
-                        </div>
-                      );
-                    })}
-                    {users.filter(u => u.id !== currentUser.id).length === 0 && (
-                      <span className="text-xs text-muted-foreground italic py-2 text-center">No other team members yet.</span>
-                    )}
+                        );
+                      });
+                    })()}
                   </div>
                 </div>
               </div>
@@ -1287,85 +1328,132 @@ export default function AdminPanel() {
 
           {/* LAS DEMÁS PESTAÑAS SE MANTIENEN INTACTAS... */}
           {activeTab === 'team' && (
-            <div className="space-y-8">
-              <div className="flex justify-between items-end border-b border-border pb-6">
+            <div className="space-y-6">
+              <div className="flex justify-between items-center border-b border-border pb-4">
                 <div>
-                  <h2 className="text-2xl font-bold text-foreground tracking-tight">Team Management</h2>
-                  <p className="text-sm text-muted-foreground mt-1">Add, edit, or remove developers from your project.</p>
+                  <h2 className="text-xl font-bold text-foreground tracking-tight">Team Management</h2>
+                  <p className="text-xs text-muted-foreground mt-1">Add, edit, or remove staff accounts from your project.</p>
                 </div>
-                <Button onClick={() => setIsAddingUser(!isAddingUser)} className="bg-foreground text-background hover:bg-foreground/90 rounded-md px-5 h-10 font-semibold transition-all">
-                  {isAddingUser ? 'Cancel' : <><User className="w-4 h-4 mr-2" /> Add Developer</>}
+                <Button onClick={() => setIsAddingUser(!isAddingUser)} className="bg-[#b8956a] hover:bg-[#b8956a]/90 text-black rounded-md px-4 h-9 font-semibold text-xs transition-all">
+                  {isAddingUser ? 'Cancel' : <><User className="w-3.5 h-3.5 mr-1.5" /> Add Account</>}
                 </Button>
               </div>
 
               <AnimatePresence>
                 {isAddingUser && (
                   <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.15 }} className="overflow-hidden">
-                    <div className="p-8 bg-card border border-border rounded-md space-y-6 mb-8 ">
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        <div className="space-y-2">
-                          <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">Username</label>
-                          <Input value={newUser.username} onChange={e => setNewUser({...newUser, username: e.target.value})} placeholder="Username" className="bg-background border-border text-foreground rounded-md h-11" />
+                    <div className="p-5 bg-card border border-border rounded-md space-y-4 mb-6">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="space-y-1.5">
+                          <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Username</label>
+                          <Input value={newUser.username} onChange={e => setNewUser({...newUser, username: e.target.value})} placeholder="Username" className="bg-background border-border text-foreground rounded-md text-xs h-9" />
                         </div>
-                        <div className="space-y-2">
-                          <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">Password</label>
-                          <Input value={newUser.password} onChange={e => setNewUser({...newUser, password: e.target.value})} placeholder="Set a secure password" type="password" className="bg-background border-border text-foreground rounded-md h-11" />
+                        <div className="space-y-1.5">
+                          <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Password</label>
+                          <Input value={newUser.password} onChange={e => setNewUser({...newUser, password: e.target.value})} placeholder="Secure password" type="password" className="bg-background border-border text-foreground rounded-md text-xs h-9" />
                         </div>
-                        <div className="space-y-2">
-                          <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">Role / Title</label>
-                          <Input value={newUser.role} onChange={e => setNewUser({...newUser, role: e.target.value})} placeholder="Role or Title" className="bg-background border-border text-foreground rounded-md h-11" />
+                        <div className="space-y-1.5">
+                          <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Role / Title (e.g. Developer, Tester)</label>
+                          <Input value={newUser.role} onChange={e => setNewUser({...newUser, role: e.target.value})} placeholder="Role / Title" className="bg-background border-border text-foreground rounded-md text-xs h-9" />
                         </div>
                       </div>
-                      <div className="pt-6 border-t border-border flex justify-end">
-                        <Button onClick={handleCreateUser} className="bg-[#7a9e7e] text-foreground hover:bg-[#7a9e7e]/90 rounded-md px-8 h-10 font-bold transition-all">Create Account</Button>
+                      <div className="pt-3 border-t border-border/50 flex justify-end">
+                        <Button onClick={handleCreateUser} className="bg-[#7a9e7e]/20 hover:bg-[#7a9e7e]/30 text-[#7a9e7e] border border-[#7a9e7e]/30 font-bold rounded-md px-5 h-9 text-xs transition-all">Create Account</Button>
                       </div>
                     </div>
                   </motion.div>
                 )}
               </AnimatePresence>
 
-              <div className="space-y-3">
-                {users.filter(u => u.role !== 'Admin').map(user => (
-                  <div key={user.id} className="p-5 bg-card rounded-md border border-border hover:bg-card transition-colors">
-                    {editingUserId === user.id ? (
-                      <div className="flex flex-wrap items-center gap-4">
-                        <div className="flex-1 space-y-1">
-                          <label className="text-[10px] uppercase text-muted-foreground font-bold">Role</label>
-                          <Input value={editUserForm.role} onChange={e => setEditUserForm({...editUserForm, role: e.target.value})} className="bg-background border-border h-9 text-foreground" />
-                        </div>
-                        <div className="flex-1 space-y-1">
-                          <label className="text-[10px] uppercase text-muted-foreground font-bold">New Password</label>
-                          <Input value={editUserForm.password} onChange={e => setEditUserForm({...editUserForm, password: e.target.value})} className="bg-background border-border h-9 text-foreground" type="password" />
-                        </div>
-                        <div className="flex gap-2 mt-5">
-                          <Button onClick={() => saveUserEdits(user.id)} className="bg-foreground text-background h-9 px-4">Save</Button>
-                          <Button onClick={() => setEditingUserId(null)} variant="outline" className="border-border text-muted-foreground h-9">Cancel</Button>
-                        </div>
+              {/* SEARCH & FILTER CONTROLS */}
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-card/30 p-3.5 border border-border rounded-md">
+                <div className="flex bg-card/50 p-1 border border-border rounded-md w-full sm:w-auto">
+                  {['All', 'Developer', 'Tester'].map(role => (
+                    <button
+                      key={role}
+                      type="button"
+                      onClick={() => setTeamRoleFilter(role)}
+                      className={`px-3 py-1 rounded text-xs font-bold transition-all ${
+                        teamRoleFilter === role 
+                          ? 'bg-[#3a3530] text-foreground' 
+                          : 'text-muted-foreground hover:text-foreground/80'
+                      }`}
+                    >
+                      {role === 'All' ? 'All Roles' : role + 's'}
+                    </button>
+                  ))}
+                </div>
+                
+                <div className="relative w-full sm:w-60">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={teamSearch}
+                    onChange={e => setTeamSearch(e.target.value)}
+                    placeholder="Search accounts..."
+                    className="pl-9 bg-card/50 border-border text-xs h-8 w-full focus-visible:ring-1 focus-visible:ring-[#8c8279]/30"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {(() => {
+                  const filtered = users.filter(u => {
+                    if (u.role === 'Admin') return false;
+                    const matchSearch = !teamSearch || u.username.toLowerCase().includes(teamSearch.toLowerCase()) || u.role.toLowerCase().includes(teamSearch.toLowerCase());
+                    if (teamRoleFilter === 'Developer' && !u.role.toLowerCase().includes('dev')) return false;
+                    if (teamRoleFilter === 'Tester' && !u.role.toLowerCase().includes('test') && !u.role.toLowerCase().includes('qa')) return false;
+                    return matchSearch;
+                  });
+
+                  if (filtered.length === 0) {
+                    return (
+                      <div className="text-center py-12 text-muted-foreground text-xs border border-dashed border-border rounded-md bg-card/10">
+                        No team accounts found matching the criteria.
                       </div>
-                    ) : (
-                      <div className="flex justify-between items-center group">
-                        <div className="flex items-center gap-4">
-                          <div className="w-12 h-12 rounded-full bg-[#3a3530] flex items-center justify-center font-bold text-lg text-foreground border border-[#8c8279]/30 overflow-hidden">
-                            {user.avatarUrl ? <img src={user.avatarUrl} alt="A" className="w-full h-full object-cover"/> : getInitials(user.username)}
+                    );
+                  }
+
+                  return filtered.map(user => (
+                    <div key={user.id} className="p-3 px-4 bg-card/40 hover:bg-card/75 rounded-md border border-border/40 hover:border-border/80 transition-all">
+                      {editingUserId === user.id ? (
+                        <div className="flex flex-wrap items-center gap-4">
+                          <div className="flex-1 min-w-[150px] space-y-1">
+                            <label className="text-[9px] uppercase text-muted-foreground font-bold">Role / Title</label>
+                            <Input value={editUserForm.role} onChange={e => setEditUserForm({...editUserForm, role: e.target.value})} className="bg-background border-border h-8 text-xs text-foreground" />
                           </div>
-                          <div>
-                            <p className="font-bold text-lg text-foreground">{user.username}</p>
-                            <p className="text-sm text-muted-foreground">{user.role}</p>
+                          <div className="flex-1 min-w-[150px] space-y-1">
+                            <label className="text-[9px] uppercase text-muted-foreground font-bold">New Password</label>
+                            <Input value={editUserForm.password} onChange={e => setEditUserForm({...editUserForm, password: e.target.value})} className="bg-background border-border h-8 text-xs text-foreground" type="password" />
+                          </div>
+                          <div className="flex gap-2 mt-4">
+                            <Button onClick={() => saveUserEdits(user.id)} className="bg-[#b8956a] hover:bg-[#b8956a]/90 text-black h-8 px-4 text-xs font-semibold rounded">Save</Button>
+                            <Button onClick={() => setEditingUserId(null)} variant="outline" className="border-border text-muted-foreground h-8 text-xs rounded">Cancel</Button>
                           </div>
                         </div>
-                        <div className="flex gap-2 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
-                          <Button onClick={() => { setEditingUserId(user.id); setEditUserForm({ role: user.role, password: user.password }); }} variant="outline" className="border-border bg-transparent text-foreground/80 hover:bg-[#3a3530] h-9">
-                            <Edit2 className="w-4 h-4 mr-2" /> Edit
-                          </Button>
-                          <Button onClick={() => handleDeleteUser(user.id, user.username)} variant="outline" className="border-[#a05a50]/20 bg-transparent text-[#a05a50] hover:bg-[#a05a50]/10 h-9">
-                            <Trash2 className="w-4 h-4 mr-2" /> Delete
-                          </Button>
+                      ) : (
+                        <div className="flex justify-between items-center group gap-4">
+                          <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 rounded-full bg-[#3a3530] flex items-center justify-center font-bold text-xs text-foreground border border-[#8c8279]/30 overflow-hidden shrink-0">
+                              {user.avatarUrl ? <img src={user.avatarUrl} alt="A" className="w-full h-full object-cover"/> : getInitials(user.username)}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-bold text-xs text-foreground truncate">{user.username}</p>
+                              <span className="inline-block text-[9px] text-muted-foreground bg-muted-foreground/10 px-2 py-0.5 rounded font-semibold uppercase mt-0.5 truncate max-w-[140px]">{user.role}</span>
+                            </div>
+                          </div>
+                          <div className="flex gap-1.5 shrink-0 select-none">
+                            <Button onClick={() => { setEditingUserId(user.id); setEditUserForm({ role: user.role, password: user.password }); }} variant="outline" className="border-border bg-card/50 hover:bg-[#3a3530] text-foreground/80 h-7 text-[10px] px-2.5">
+                              <Edit2 className="w-3 h-3 mr-1" /> Edit
+                            </Button>
+                            <Button onClick={() => handleDeleteUser(user.id, user.username)} variant="outline" className="border-[#a05a50]/20 bg-card/50 text-[#a05a50] hover:bg-[#a05a50]/10 h-7 text-[10px] px-2.5">
+                              <Trash2 className="w-3 h-3 mr-1" /> Delete
+                            </Button>
+                          </div>
                         </div>
-                      </div>
-                    )}
-                  </div>
-                ))}
-                {users.filter(u => u.role !== 'Admin').length === 0 && <p className="text-muted-foreground text-center py-10">No developers in your team yet. Add one above.</p>}
+                      )}
+                    </div>
+                  ));
+                })()}
               </div>
             </div>
           )}

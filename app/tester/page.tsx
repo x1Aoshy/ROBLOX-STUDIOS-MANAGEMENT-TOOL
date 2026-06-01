@@ -166,6 +166,8 @@ export default function TesterDashboard() {
   const [userStatuses, setUserStatuses] = useState<{[key:string]: string}>({});
   const [myStatus, setMyStatus] = useState<'online' | 'dnd' | 'snooze'>('online');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [presenceFilter, setPresenceFilter] = useState<'devs' | 'testers'>('devs');
+  const [reactionParticles, setReactionParticles] = useState<{ id: number; bugId: number; type: 'yes' | 'deny'; x: number }[]>([]);
   const statusChannelRef = useRef<any>(null);
 
   // Profile States
@@ -178,6 +180,20 @@ export default function TesterDashboard() {
   useEffect(() => { activeChatRef.current = activeChat; }, [activeChat]);
   const currentUserRef = useRef(currentUser);
   useEffect(() => { currentUserRef.current = currentUser; }, [currentUser]);
+
+  const triggerReactionAnimation = (bugId: number, type: 'yes' | 'deny') => {
+    const count = 6;
+    const newParticles = Array.from({ length: count }).map((_, i) => ({
+      id: Math.random() + Date.now() + i,
+      bugId,
+      type,
+      x: (Math.random() * 80 - 40)
+    }));
+    setReactionParticles(prev => [...prev, ...newParticles]);
+    setTimeout(() => {
+      setReactionParticles(prev => prev.filter(p => !newParticles.some(np => np.id === p.id)));
+    }, 1200);
+  };
 
   useEffect(() => {
     if (activeTab === 'chat') {
@@ -1091,49 +1107,87 @@ export default function TesterDashboard() {
                     </span>
                   </div>
                   
+                  <div className="flex bg-background/50 p-0.5 border border-border rounded-md w-full">
+                    <button
+                      type="button"
+                      onClick={() => setPresenceFilter('devs')}
+                      className={`flex-1 py-1 rounded-sm text-[10px] font-bold transition-all ${
+                        presenceFilter === 'devs' 
+                          ? 'bg-[#3a3530] text-foreground' 
+                          : 'text-muted-foreground hover:text-foreground/80'
+                      }`}
+                    >
+                      Devs / Admins
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPresenceFilter('testers')}
+                      className={`flex-1 py-1 rounded-sm text-[10px] font-bold transition-all ${
+                        presenceFilter === 'testers' 
+                          ? 'bg-[#3a3530] text-foreground' 
+                          : 'text-muted-foreground hover:text-foreground/80'
+                      }`}
+                    >
+                      Testers
+                    </button>
+                  </div>
+                  
                   <div className="flex flex-col gap-2.5 max-h-[480px] overflow-y-auto pr-1">
-                    {users.filter(u => u.id !== currentUser.id).map(u => {
-                      const status = userStatuses[u.id] || 'offline';
-                      const statusColor = 
-                        status === 'online' ? 'bg-[#7a9e7e]' : 
-                        status === 'dnd' ? 'bg-[#a05a50]' : 
-                        status === 'snooze' ? 'bg-[#b8956a]' : 
-                        'bg-zinc-500/50';
-                        
-                      const statusLabel = 
-                        status === 'online' ? 'Online' : 
-                        status === 'dnd' ? 'DND' : 
-                        status === 'snooze' ? 'Snooze' : 
-                        'Offline';
+                    {(() => {
+                      const filteredList = users.filter(u => u.id !== currentUser.id).filter(u => {
+                        if (presenceFilter === 'devs') {
+                          return u.role === 'Admin' || u.role.toLowerCase().includes('dev');
+                        } else {
+                          return !u.role.toLowerCase().includes('admin') && !u.role.toLowerCase().includes('dev');
+                        }
+                      });
                       
-                      return (
-                        <div key={u.id} className="flex items-center justify-between bg-background/50 border border-border/40 rounded p-2.5 hover:border-[#8c8279]/20 transition-all select-none">
-                          <div className="flex items-center gap-3">
-                            <div className="relative">
-                              <div className="w-8 h-8 rounded-full bg-[#3a3530] flex items-center justify-center text-[10px] font-bold text-foreground overflow-hidden border border-border/50">
-                                {u.avatarUrl ? <img src={u.avatarUrl} alt="" className="w-full h-full object-cover" /> : getInitials(u.username)}
+                      if (filteredList.length === 0) {
+                        return (
+                          <span className="text-xs text-muted-foreground italic py-4 text-center">No other online team members in this category.</span>
+                        );
+                      }
+                      
+                      return filteredList.map(u => {
+                        const status = userStatuses[u.id] || 'offline';
+                        const statusColor = 
+                          status === 'online' ? 'bg-[#7a9e7e]' : 
+                          status === 'dnd' ? 'bg-[#a05a50]' : 
+                          status === 'snooze' ? 'bg-[#b8956a]' : 
+                          'bg-zinc-500/50';
+                          
+                        const statusLabel = 
+                          status === 'online' ? 'Online' : 
+                          status === 'dnd' ? 'DND' : 
+                          status === 'snooze' ? 'Snooze' : 
+                          'Offline';
+                        
+                        return (
+                          <div key={u.id} className="flex items-center justify-between bg-background/50 border border-border/40 rounded p-2.5 hover:border-[#8c8279]/20 transition-all select-none">
+                            <div className="flex items-center gap-3">
+                              <div className="relative">
+                                <div className="w-8 h-8 rounded-full bg-[#3a3530] flex items-center justify-center text-[10px] font-bold text-foreground overflow-hidden border border-border/50">
+                                  {u.avatarUrl ? <img src={u.avatarUrl} alt="" className="w-full h-full object-cover" /> : getInitials(u.username)}
+                                </div>
+                                <span className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-background ${statusColor}`} />
                               </div>
-                              <span className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-background ${statusColor}`} />
+                              <div className="min-w-0">
+                                <p className="font-bold text-xs text-foreground truncate max-w-[100px]">{u.username}</p>
+                                <p className="text-[10px] text-muted-foreground truncate capitalize">{u.role === 'Admin' ? 'Admin' : u.role}</p>
+                              </div>
                             </div>
-                            <div className="min-w-0">
-                              <p className="font-bold text-xs text-foreground truncate max-w-[100px]">{u.username}</p>
-                              <p className="text-[10px] text-muted-foreground truncate capitalize">{u.role === 'Admin' ? 'Admin' : u.role}</p>
-                            </div>
+                            <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
+                              status === 'online' ? 'bg-[#7a9e7e]/10 text-[#7a9e7e]' :
+                              status === 'dnd' ? 'bg-[#a05a50]/10 text-[#a05a50]' :
+                              status === 'snooze' ? 'bg-[#b8956a]/10 text-[#b8956a]' :
+                              'bg-zinc-500/10 text-zinc-500'
+                            }`}>
+                              {statusLabel}
+                            </span>
                           </div>
-                          <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
-                            status === 'online' ? 'bg-[#7a9e7e]/10 text-[#7a9e7e]' :
-                            status === 'dnd' ? 'bg-[#a05a50]/10 text-[#a05a50]' :
-                            status === 'snooze' ? 'bg-[#b8956a]/10 text-[#b8956a]' :
-                            'bg-zinc-500/10 text-zinc-500'
-                          }`}>
-                            {statusLabel}
-                          </span>
-                        </div>
-                      );
-                    })}
-                    {users.filter(u => u.id !== currentUser.id).length === 0 && (
-                      <span className="text-xs text-muted-foreground italic py-2 text-center">No other team members yet.</span>
-                    )}
+                        );
+                      });
+                    })()}
                   </div>
                 </div>
               </div>
@@ -1449,86 +1503,125 @@ export default function TesterDashboard() {
                                               <p className="text-xs text-muted-foreground leading-relaxed">Admin marked this fixed directly. Testers, please confirm if it works or deny to reopen. 3 negative verification votes will automatically return it to Dev.</p>
                                               
                                               <div className="flex gap-3">
-                                                <Button 
-                                                  variant="outline" 
-                                                  onClick={async () => {
-                                                    const updated = saveBugReaction(bug.adminComment, currentUser.username, 'yes');
-                                                    await updateBugReport(bug.id, { adminComment: updated });
-                                                    setBugReports(prev => prev.map(b => b.id === bug.id ? { ...b, adminComment: updated } : b));
-                                                    toast.success("Reaction updated!");
-                                                  }}
-                                                  className={`flex-1 flex items-center justify-center gap-2 h-9 text-xs font-semibold ${
-                                                    userVotedYes 
-                                                      ? 'bg-[#7a9e7e]/20 text-[#7a9e7e] border-[#7a9e7e]/40' 
-                                                      : 'bg-card border-border hover:bg-[#3a3530] text-foreground'
-                                                  }`}
-                                                >
-                                                  <ThumbsUp className="w-4 h-4" />
-                                                  Confirm Fix ({reactions.yes.length})
-                                                </Button>
-                                                
-                                                <Button 
-                                                  variant="outline" 
-                                                  onClick={async () => {
-                                                    const currentDenyCount = reactions.deny.length;
-                                                    const isReopening = !userVotedDeny && (currentDenyCount + 1 >= 3);
-                                                    
-                                                    let promptText = "Please provide your feedback / reason for denying this fix:";
-                                                    if (isReopening) {
-                                                      promptText = "WARNING: Your vote will be the 3rd negative verification vote! This will automatically REOPEN this bug. Please explain the issue in detail:";
-                                                    }
-                                                    
-                                                    const feedback = prompt(promptText);
-                                                    if (feedback === null) return; // cancel
-                                                    
-                                                    let updated = saveBugReaction(bug.adminComment, currentUser.username, 'deny');
-                                                    if (feedback.trim()) {
-                                                      updated = appendComment(updated, `Verification Denied Feedback: ${feedback}`, currentUser.username, currentUser.role);
-                                                    }
-                                                    
-                                                    if (isReopening) {
-                                                      updated = appendComment(updated, `Bug automatically reopened due to 3 negative verification votes.`, 'System', 'Log');
-                                                      await updateBugReport(bug.id, { 
-                                                        status: 'Reopened', 
-                                                        adminComment: updated,
-                                                        adminId: currentUser.id
-                                                      });
-                                                      setBugReports(prev => prev.map(b => b.id === bug.id ? { 
-                                                        ...b, 
-                                                        status: 'Reopened', 
-                                                        adminComment: updated,
-                                                        adminId: currentUser.id
-                                                      } : b));
-                                                      
-                                                      // Notify the developer who marked it fixed (bug.adminId)
-                                                      if (bug.adminId) {
-                                                        const msgObj = {
-                                                          senderId: currentUser.id,
-                                                          senderName: currentUser.username,
-                                                          senderRole: currentUser.role,
-                                                          text: `System Alert: Bug report "${bug.title}" has been automatically Reopened due to 3 negative verification votes. Feedback from ${currentUser.username}: ${feedback}`,
-                                                          receiverId: bug.adminId,
-                                                          imageUrl: null
-                                                        };
-                                                        await sendMessageDB(msgObj);
-                                                      }
-                                                      
-                                                      toast.error("Bug reopened and developers notified!");
-                                                    } else {
-                                                      await updateBugReport(bug.id, { adminComment: updated });
-                                                      setBugReports(prev => prev.map(b => b.id === bug.id ? { ...b, adminComment: updated } : b));
-                                                      toast.success("Reaction updated!");
-                                                    }
-                                                  }}
-                                                  className={`flex-1 flex items-center justify-center gap-2 h-9 text-xs font-semibold ${
-                                                    userVotedDeny 
-                                                      ? 'bg-[#a05a50]/20 text-[#a05a50] border-[#a05a50]/40' 
-                                                      : 'bg-card border-border hover:bg-[#3a3530] text-foreground'
-                                                  }`}
-                                                >
-                                                  <ThumbsDown className="w-4 h-4" />
-                                                  Deny Fix ({reactions.deny.length})
-                                                </Button>
+                                                 <div className="flex-1 relative">
+                                                   <motion.button 
+                                                     whileHover={{ scale: 1.03 }}
+                                                     whileTap={{ scale: 0.97 }}
+                                                     onClick={async () => {
+                                                       triggerReactionAnimation(bug.id, 'yes');
+                                                       const updated = saveBugReaction(bug.adminComment, currentUser.username, 'yes');
+                                                       await updateBugReport(bug.id, { adminComment: updated });
+                                                       setBugReports(prev => prev.map(b => b.id === bug.id ? { ...b, adminComment: updated } : b));
+                                                       toast.success("Reaction updated!");
+                                                     }}
+                                                     className={`w-full flex items-center justify-center gap-2 h-9 text-xs font-semibold rounded-md border transition-all ${
+                                                       userVotedYes 
+                                                         ? 'bg-[#7a9e7e]/20 text-[#7a9e7e] border-[#7a9e7e]/40' 
+                                                         : 'bg-card border-border hover:bg-[#3a3530] text-foreground'
+                                                     }`}
+                                                   >
+                                                     <ThumbsUp className="w-4 h-4" />
+                                                     Confirm Fix ({reactions.yes.length})
+                                                   </motion.button>
+                                                   
+                                                   <AnimatePresence>
+                                                     {reactionParticles.filter(p => p.bugId === bug.id && p.type === 'yes').map(p => (
+                                                       <motion.div
+                                                         key={p.id}
+                                                         initial={{ opacity: 1, y: 0, scale: 0.6, x: p.x }}
+                                                         animate={{ opacity: 0, y: -70, scale: 1.6, rotate: p.x * 1.5 }}
+                                                         exit={{ opacity: 0 }}
+                                                         transition={{ duration: 1.0, ease: "easeOut" }}
+                                                         className="absolute pointer-events-none text-[#7a9e7e] flex items-center justify-center"
+                                                         style={{ left: '50%', top: '-10px', transform: 'translateX(-50%)', zIndex: 50 }}
+                                                       >
+                                                         <ThumbsUp className="w-5 h-5 fill-current" />
+                                                       </motion.div>
+                                                     ))}
+                                                   </AnimatePresence>
+                                                 </div>
+                                                 
+                                                 <div className="flex-1 relative">
+                                                   <motion.button 
+                                                     whileHover={{ scale: 1.03 }}
+                                                     whileTap={{ scale: 0.97 }}
+                                                     onClick={async () => {
+                                                       triggerReactionAnimation(bug.id, 'deny');
+                                                       const currentDenyCount = reactions.deny.length;
+                                                       const isReopening = !userVotedDeny && (currentDenyCount + 1 >= 3);
+                                                       
+                                                       let promptText = "Please provide your feedback / reason for denying this fix:";
+                                                       if (isReopening) {
+                                                         promptText = "WARNING: Your vote will be the 3rd negative verification vote! This will automatically REOPEN this bug. Please explain the issue in detail:";
+                                                       }
+                                                       
+                                                       const feedback = prompt(promptText);
+                                                       if (feedback === null) return; // cancel
+                                                       
+                                                       let updated = saveBugReaction(bug.adminComment, currentUser.username, 'deny');
+                                                       if (feedback.trim()) {
+                                                         updated = appendComment(updated, `Verification Denied Feedback: ${feedback}`, currentUser.username, currentUser.role);
+                                                       }
+                                                       
+                                                       if (isReopening) {
+                                                         updated = appendComment(updated, `Bug automatically reopened due to 3 negative verification votes.`, 'System', 'Log');
+                                                          await updateBugReport(bug.id, { 
+                                                            status: 'Reopened', 
+                                                            adminComment: updated,
+                                                            adminId: currentUser.id
+                                                          });
+                                                          setBugReports(prev => prev.map(b => b.id === bug.id ? { 
+                                                            ...b, 
+                                                            status: 'Reopened', 
+                                                            adminComment: updated,
+                                                            adminId: currentUser.id
+                                                          } : b));
+                                                          
+                                                          if (bug.adminId) {
+                                                            const msgObj = {
+                                                              senderId: currentUser.id,
+                                                              senderName: currentUser.username,
+                                                              senderRole: currentUser.role,
+                                                              text: `System Alert: Bug report "${bug.title}" has been automatically Reopened due to 3 negative verification votes. Feedback from ${currentUser.username}: ${feedback}`,
+                                                              receiverId: bug.adminId,
+                                                              imageUrl: null
+                                                            };
+                                                            await sendMessageDB(msgObj);
+                                                          }
+                                                          
+                                                          toast.error("Bug reopened and developers notified!");
+                                                       } else {
+                                                          await updateBugReport(bug.id, { adminComment: updated });
+                                                          setBugReports(prev => prev.map(b => b.id === bug.id ? { ...b, adminComment: updated } : b));
+                                                          toast.success("Reaction updated!");
+                                                       }
+                                                     }}
+                                                     className={`w-full flex items-center justify-center gap-2 h-9 text-xs font-semibold rounded-md border transition-all ${
+                                                       userVotedDeny 
+                                                         ? 'bg-[#a05a50]/20 text-[#a05a50] border-[#a05a50]/40' 
+                                                         : 'bg-card border-border hover:bg-[#3a3530] text-foreground'
+                                                     }`}
+                                                   >
+                                                     <ThumbsDown className="w-4 h-4" />
+                                                     Deny Fix ({reactions.deny.length})
+                                                   </motion.button>
+                                                   
+                                                   <AnimatePresence>
+                                                     {reactionParticles.filter(p => p.bugId === bug.id && p.type === 'deny').map(p => (
+                                                       <motion.div
+                                                         key={p.id}
+                                                         initial={{ opacity: 1, y: 0, scale: 0.6, x: p.x }}
+                                                         animate={{ opacity: 0, y: -70, scale: 1.6, rotate: p.x * 1.5 }}
+                                                         exit={{ opacity: 0 }}
+                                                         transition={{ duration: 1.0, ease: "easeOut" }}
+                                                         className="absolute pointer-events-none text-[#a05a50] flex items-center justify-center"
+                                                         style={{ left: '50%', top: '-10px', transform: 'translateX(-50%)', zIndex: 50 }}
+                                                       >
+                                                         <ThumbsDown className="w-5 h-5 fill-current" />
+                                                       </motion.div>
+                                                     ))}
+                                                   </AnimatePresence>
+                                                 </div>
                                               </div>
                                             </div>
                                           );
