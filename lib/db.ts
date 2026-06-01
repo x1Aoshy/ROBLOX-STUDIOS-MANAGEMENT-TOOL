@@ -54,8 +54,9 @@ export const fetchMessages = async () => {
 };
 
 export const sendMessageDB = async (message: any) => {
-  const { error } = await supabase.from('messages').insert([message]);
+  const { data, error } = await supabase.from('messages').insert([message]).select();
   if (error) console.error("Error sending message:", error);
+  return data ? data[0] : null;
 };
 
 export const deleteMessageDB = async (messageId: string | number) => {

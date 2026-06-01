@@ -9,10 +9,10 @@ import { Input } from "@/components/ui/input";
 import { 
   ListTodo, Clock, CheckCircle, Send, LogOut, 
   Video, FileText, Download, UploadCloud, MessageSquare, 
-  ChevronDown, ChevronUp, Search, Play, Bell, AlertTriangle, User, Settings, MessageCircle, Hash, ImagePlus, Camera, Trash2, Smile, Bug, Lightbulb, Home, Activity, Inbox, ThumbsUp, ThumbsDown, MessageSquareDashed,
+  ChevronDown, ChevronUp, Search, Play, Bell, AlertTriangle, User, Settings, MessageCircle, Hash, ImagePlus, Camera, Trash2, Smile, Bug, Lightbulb, Home, Activity, Inbox, ThumbsUp, ThumbsDown, MessageSquareDashed, Plus,
   Menu, ArrowLeft
 } from 'lucide-react';
-import {  fetchTasks, updateTaskDB, fetchMessages, sendMessageDB, fetchUsers, updateUserDB, deleteMessageDB, uploadFileToStorage, fetchBugReports, updateBugReport, deleteBugReport } from "@/lib/db";
+import {  fetchTasks, updateTaskDB, fetchMessages, sendMessageDB, fetchUsers, updateUserDB, deleteMessageDB, uploadFileToStorage, fetchBugReports, updateBugReport, deleteBugReport, createBugReport } from "@/lib/db";
 import { supabase } from "@/lib/supabase";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -64,6 +64,7 @@ export default function DeveloperDashboard() {
   const [feedbackFilter, setFeedbackFilter] = useState("Pending");
   const [rejectFeedbackId, setRejectFeedbackId] = useState<number | null>(null);
   const [rejectFeedbackReason, setRejectFeedbackReason] = useState("");
+  const [newReport, setNewReport] = useState({ title: '', description: '', type: 'Bug' as 'Bug'|'Feedback', files: [] as any[], severity: 'Moderate', platform: 'Desktop' });
   const [myStatus, setMyStatus] = useState<'online' | 'dnd' | 'snooze'>('online');
   const statusChannelRef = useRef<any>(null);
 
@@ -83,6 +84,21 @@ export default function DeveloperDashboard() {
   const usersRef = useRef<any[]>([]);
   useEffect(() => { tasksRef.current = tasks; }, [tasks]);
   useEffect(() => { usersRef.current = users; }, [users]);
+
+  const activeChatRef = useRef(activeChat);
+  useEffect(() => { activeChatRef.current = activeChat; }, [activeChat]);
+  const currentUserRef = useRef(currentUser);
+  useEffect(() => { currentUserRef.current = currentUser; }, [currentUser]);
+
+  useEffect(() => {
+    if (activeTab === 'chat') {
+      scrollToBottom();
+      const t1 = setTimeout(scrollToBottom, 50);
+      const t2 = setTimeout(scrollToBottom, 150);
+      const t3 = setTimeout(scrollToBottom, 400);
+      return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
+    }
+  }, [activeTab, activeChat]);
 
   // SETTINGS STATES
   const [editName, setEditName] = useState("");
@@ -125,9 +141,9 @@ export default function DeveloperDashboard() {
         if (payload.eventType === 'INSERT') {
           setMessages(prev => prev.some(m => m.id === payload.new.id) ? prev : [...prev, payload.new]);
           
-          const isMyDM = payload.new.senderId !== user.id && payload.new.receiverId === user.id;
+          const isMyDM = payload.new.senderId !== currentUserRef.current.id && payload.new.receiverId === currentUserRef.current.id;
           
-          if (isMyDM && activeChat !== payload.new.senderId) {
+          if (isMyDM && activeChatRef.current !== payload.new.senderId) {
             setUnreadMessages(prev => ({ ...prev, [payload.new.senderId]: true }));
             
             // DND status check for custom notifications
@@ -135,7 +151,7 @@ export default function DeveloperDashboard() {
             if (savedDnd !== 'dnd') {
               toast.custom((t) => (
                 <div 
-                  onClick={() => { switchChat(payload.new.senderId); toast.dismiss(t); }} 
+                  onClick={() => { setActiveTab('chat'); switchChat(payload.new.senderId); toast.dismiss(t); }} 
                   className="bg-[#24211e] border border-[#8c8279]/30 text-foreground p-4 rounded-md shadow-lg flex items-center gap-3 cursor-pointer hover:border-[#8c8279]/60 transition-all select-none animate-in fade-in slide-in-from-bottom-5"
                 >
                   <div className="w-8 h-8 rounded-full bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-xs font-bold shrink-0">
@@ -146,10 +162,10 @@ export default function DeveloperDashboard() {
                     <p className="text-xs text-muted-foreground truncate mt-0.5">{payload.new.text || "📷 Image"}</p>
                   </div>
                 </div>
-              ), { duration: 5000 });
+              ), { position: 'bottom-right', duration: 5000 });
             }
           }
-          if ((payload.new.receiverId === 'global' || !payload.new.receiverId) && activeChat !== 'global' && payload.new.senderId !== user.id) {
+          if ((payload.new.receiverId === 'global' || !payload.new.receiverId) && activeChatRef.current !== 'global' && payload.new.senderId !== currentUserRef.current.id) {
             setUnreadMessages(prev => ({ ...prev, 'global': true }));
           }
           scrollToBottom();
@@ -211,7 +227,7 @@ export default function DeveloperDashboard() {
     const typingChannel = supabase.channel('typing_events', { config: { broadcast: { self: false } } });
     typingChannel.on('broadcast', { event: 'typing' }, (payload: any) => {
       const { userId, username, chatId, isTyping } = payload.payload;
-      if (chatId === activeChat) {
+      if (chatId === activeChatRef.current) {
         setTypingUsers(prev => {
           const newTyping = { ...prev };
           if (isTyping) newTyping[userId] = username;
@@ -298,7 +314,11 @@ export default function DeveloperDashboard() {
     const msgObj = { senderId: currentUser.id, senderName: currentUser.username, senderRole: currentUser.role, text: newMessage, receiverId: activeChat, imageUrl: imageUrl };
     setNewMessage("");
     if (broadcastChannelRef.current) broadcastChannelRef.current.send({ type: 'broadcast', event: 'typing', payload: { userId: currentUser.id, username: currentUser.username, chatId: activeChat, isTyping: false } });
-    await sendMessageDB(msgObj);
+    const sentMsg = await sendMessageDB(msgObj);
+    if (sentMsg) {
+      setMessages(prev => prev.some(m => m.id === sentMsg.id) ? prev : [...prev, sentMsg]);
+      scrollToBottom();
+    }
   };
 
   const handleSendImage = () => {
@@ -342,6 +362,56 @@ export default function DeveloperDashboard() {
         }
         break;
       }
+    }
+  };
+
+  const handleAttachReportFile = (type: 'video'|'file') => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    if (type === 'video') input.accept = 'video/*,image/*';
+    input.onchange = async (e: any) => {
+      const file = e.target.files[0];
+      if (file) {
+        if (file.size > 100 * 1024 * 1024) return toast.error("Maximum file size is 100MB.");
+        toast.loading(`Uploading ${type}...`);
+        try {
+          const { uploadFileToStorage } = await import('@/lib/db');
+          const url = await uploadFileToStorage(file, `bugs/${currentUser.id}`);
+          toast.dismiss();
+          if (url) {
+            toast.success("File attached.");
+            setNewReport({ ...newReport, files: [...newReport.files, { name: file.name, type: file.type.includes('video') ? 'video' : 'file', url }] });
+          } else {
+            toast.error("Upload failed.");
+          }
+        } catch (err) {
+          toast.dismiss();
+          toast.error("Upload error.");
+          console.error(err);
+        }
+      }
+    };
+    input.click();
+  };
+
+  const handleSubmitReport = async (type: 'Bug'|'Feedback') => {
+    if (!newReport.title || !newReport.description) return toast.warning("Title and Description are required.");
+    toast.loading(`Submitting ${type}...`);
+    const reportObj = {
+      title: newReport.title,
+      description: newReport.description,
+      type: type,
+      status: 'New',
+      reporterId: currentUser.id,
+      severity: type === 'Bug' ? newReport.severity : null,
+      platform: type === 'Bug' ? newReport.platform : null,
+      files: newReport.files
+    };
+    const saved = await createBugReport(reportObj);
+    toast.dismiss();
+    if (saved) {
+      toast.success("Submitted successfully! Admins will review it soon.");
+      setNewReport({ title: '', description: '', type: 'Bug', files: [], severity: 'Moderate', platform: 'Desktop' });
     }
   };
 
@@ -1233,22 +1303,88 @@ export default function DeveloperDashboard() {
 
           {activeTab === 'bugs' && (
             <div className="max-w-[1600px] mx-auto space-y-10">
+              {/* SUBMIT REPORT FORM */}
+              <div className="bg-card border border-border rounded-md p-6">
+                <div className="mb-6 border-b border-border pb-4 flex justify-between items-center">
+                  <div>
+                    <h3 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-2">
+                      <Plus className="w-4 h-4 text-[#a05a50]" />
+                      Submit Bug Report
+                    </h3>
+                    <p className="text-xs text-muted-foreground mt-1">Discovered a new bug? Report it here so the team can track and resolve it.</p>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="space-y-2 col-span-1 md:col-span-1">
+                      <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Bug Title</label>
+                      <Input value={newReport.title} onChange={e => setNewReport({...newReport, title: e.target.value, type: 'Bug'})} placeholder="E.g. Camera breaks during cutscene" className="bg-background border-border text-xs h-10" />
+                    </div>
+                    <div className="space-y-2">
+                      <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Severity</label>
+                      <select value={newReport.severity} onChange={e => setNewReport({...newReport, severity: e.target.value, type: 'Bug'})} className="w-full h-10 bg-background border border-border rounded-md px-3 text-xs text-foreground outline-none">
+                        <option value="Minor">Minor</option>
+                        <option value="Moderate">Moderate</option>
+                        <option value="Major">Major</option>
+                        <option value="Critical">Critical</option>
+                      </select>
+                    </div>
+                    <div className="space-y-2">
+                      <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Platform</label>
+                      <select value={newReport.platform} onChange={e => setNewReport({...newReport, platform: e.target.value, type: 'Bug'})} className="w-full h-10 bg-background border border-border rounded-md px-3 text-xs text-foreground outline-none">
+                        <option value="Desktop">Desktop</option>
+                        <option value="Mobile">Mobile</option>
+                        <option value="Console">Console</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Reproduction Steps & Details</label>
+                    <textarea value={newReport.description} onChange={e => setNewReport({...newReport, description: e.target.value, type: 'Bug'})} placeholder="Detailed steps on how to reproduce the bug..." className="w-full h-24 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none resize-none" />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+                    <div className="flex items-center gap-3">
+                      <Button onClick={() => handleAttachReportFile('video')} variant="outline" className="border-border bg-background hover:bg-[#3a3530] h-9 text-xs rounded-md">
+                        <Video className="w-3.5 h-3.5 mr-2 text-muted-foreground" /> Attach Media
+                      </Button>
+                      {newReport.files.length > 0 && (
+                        <div className="flex gap-2">
+                          {newReport.files.map((f, i) => (
+                            <span key={i} className="text-[10px] bg-background border border-border text-foreground/80 px-2.5 py-1 rounded-md flex items-center gap-1.5" title={f.name}>
+                              {f.name.length > 15 ? f.name.substring(0, 12) + "..." : f.name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <Button onClick={() => handleSubmitReport('Bug')} className="bg-[#a05a50] text-foreground hover:bg-[#a05a50]/90 h-9 font-bold text-xs px-5 rounded-md">
+                      File Bug Report
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="h-px bg-border/40 my-6" />
+
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
                   <h2 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-3">
                     <span className="w-8 h-8 rounded-full bg-card flex items-center justify-center border border-border"><ListTodo className="w-4 h-4 text-muted-foreground"/></span> 
                     Active Bug Reports & Feedback
                   </h2>
-                  <div className="flex items-center gap-2">
-                    <div className="flex bg-card/50 p-1 border border-border rounded-md mr-2">
+                  <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+                    <div className="flex flex-wrap bg-card/50 p-1 border border-border rounded-md w-full sm:w-auto">
                       {['All', 'Open', 'On Testing', 'Fixed'].map(stat => (
-                        <button key={stat} onClick={() => setFilterStatusBugs(stat)} className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${filterStatusBugs === stat ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>{stat}</button>
+                        <button key={stat} onClick={() => setFilterStatusBugs(stat)} className={`flex-1 sm:flex-initial px-4 py-1.5 rounded-md text-sm font-bold transition-all ${filterStatusBugs === stat ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>{stat}</button>
                       ))}
                     </div>
-                    <div className="relative">
+                    <div className="relative flex-1 sm:flex-initial w-full sm:w-auto">
                       <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                      <Input value={searchQueryBugs} onChange={e=>setSearchQueryBugs(e.target.value)} placeholder="Search reports..." className="pl-9 bg-card/50 border-border text-sm h-10 w-48 focus-visible:ring-1 focus-visible:ring-[#8c8279]/30" />
+                      <Input value={searchQueryBugs} onChange={e=>setSearchQueryBugs(e.target.value)} placeholder="Search reports..." className="pl-9 bg-card/50 border-border text-sm h-10 w-full sm:w-48 focus-visible:ring-1 focus-visible:ring-[#8c8279]/30" />
                     </div>
-                    <select value={filterSeverityBugs} onChange={e=>setFilterSeverityBugs(e.target.value)} className="bg-card/50 border border-border rounded-md text-sm h-10 px-3 text-foreground/80 focus:outline-none">
+                    <select value={filterSeverityBugs} onChange={e=>setFilterSeverityBugs(e.target.value)} className="bg-card/50 border border-border rounded-md text-sm h-10 px-3 text-foreground/80 focus:outline-none w-full sm:w-auto">
                       <option value="All">All Severities</option>
                       <option value="Minor">Minor</option>
                       <option value="Moderate">Moderate</option>
@@ -1345,42 +1481,14 @@ export default function DeveloperDashboard() {
                                   </div>
                                 )}
 
-                                <div className="pt-4 border-t border-border/50 mt-4 flex flex-col gap-4">
-                                  <div className="flex gap-2">
-                                    <Button onClick={()=>updateBugReport(bug.id, { status: 'In Progress'})} variant="outline" className="flex-1 bg-card border-[#7a8da0]/20 text-[#7a8da0] hover:bg-[#7a8da0]/10 hover:text-[#7a8da0]">Mark In Progress</Button>
-                                    <Button onClick={()=>updateBugReport(bug.id, { status: 'Fixed'})} variant="outline" className="flex-1 bg-card border-[#7a9e7e]/20 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 hover:text-[#7a9e7e]">Mark Fixed</Button>
-                                    <Button onClick={()=>updateBugReport(bug.id, { status: 'Not a Bug'})} variant="outline" className="flex-1 bg-card border-border text-muted-foreground hover:bg-[#3a3530] hover:text-foreground/80">Not a Bug</Button>
+                                {bug.adminComment && (
+                                  <div className="pt-4 border-t border-border/50 mt-4">
+                                    <h4 className="text-[10px] font-bold uppercase text-[#b8956a] tracking-wide mb-2">Admin Feedback</h4>
+                                    <p className="text-xs text-[#b8956a] bg-[#b8956a]/10 p-3 rounded-md italic">
+                                      "{bug.adminComment}"
+                                    </p>
                                   </div>
-                                  
-                                  <div>
-                                    <h4 className="text-[10px] font-bold uppercase text-[#b8956a] tracking-wide mb-2">Leave a Comment (visible to Tester)</h4>
-                                    <div className="flex gap-2">
-                                      <Input 
-                                        placeholder="Leave feedback or instructions..." 
-                                        className="bg-card border-border text-sm h-10 rounded-md flex-1"
-                                        value={bugComment}
-                                        onChange={(e)=>setBugComment(e.target.value)}
-                                      />
-                                      <Button 
-                                        onClick={async ()=>{
-                                          if(!bugComment) return;
-                                          await updateBugReport(bug.id, { adminComment: bugComment });
-                                          setBugComment("");
-                                          toast.success("Comment added");
-                                        }} 
-                                        className="h-10 bg-[#3a3530] hover:bg-card text-foreground rounded-md"
-                                      >
-                                        Save
-                                      </Button>
-                                    </div>
-                                    {bug.adminComment && (
-                                      <p className="text-xs text-[#b8956a] mt-2 bg-[#b8956a]/10 p-3 rounded-md italic">
-                                        "{bug.adminComment}"
-                                      </p>
-                                    )}
-                                  </div>
-                                </div>
-
+                                )}
                               </div>
                             </motion.div>
                           )}
@@ -1402,6 +1510,39 @@ export default function DeveloperDashboard() {
             });
             return (
               <div className="max-w-[1600px] mx-auto space-y-8">
+                {/* SUBMIT FEEDBACK FORM */}
+                <div className="bg-card border border-border rounded-md p-6">
+                  <div className="mb-6 border-b border-border pb-4 flex justify-between items-center">
+                    <div>
+                      <h3 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-2">
+                        <Plus className="w-4 h-4 text-[#7a8da0]" />
+                        Submit Feature Idea or Feedback
+                      </h3>
+                      <p className="text-xs text-muted-foreground mt-1">Have a cool feature idea or lobby improvement suggestion? Share it with the team.</p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Suggestion Title</label>
+                      <Input value={newReport.title} onChange={e => setNewReport({...newReport, title: e.target.value, type: 'Feedback'})} placeholder="E.g. Add a dynamic lobby mini-game" className="bg-background border-border text-xs h-10" />
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Idea Description & Benefits</label>
+                      <textarea value={newReport.description} onChange={e => setNewReport({...newReport, description: e.target.value, type: 'Feedback'})} placeholder="Explain your idea, how it would work, and why it benefits players..." className="w-full h-24 bg-background border border-border rounded-md p-3 text-xs text-foreground focus:outline-none resize-none" />
+                    </div>
+
+                    <div className="flex items-center justify-end pt-2">
+                      <Button onClick={() => handleSubmitReport('Feedback')} className="bg-[#7a8da0] text-foreground hover:bg-[#7a8da0]/90 h-9 font-bold text-xs px-5 rounded-md">
+                        Submit Suggestion
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="h-px bg-border/40 my-6" />
+
                 {/* Header */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
                   <div>
@@ -1416,17 +1557,17 @@ export default function DeveloperDashboard() {
                         </span>
                       )}
                     </h2>
-                    <p className="text-xs text-muted-foreground mt-2">Review suggestions and feature ideas submitted by testers. Accept to share team-wide or reject with a reason.</p>
+                    <p className="text-xs text-muted-foreground mt-2">Review feature ideas and suggestions submitted by testers and developers. Suggest your own ideas above.</p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <div className="flex bg-card/50 p-1 border border-border rounded-md">
+                  <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+                    <div className="flex bg-card/50 p-1 border border-border rounded-md w-full sm:w-auto">
                       {['Pending', 'Accepted', 'Rejected', 'All'].map(f => (
-                        <button key={f} onClick={() => setFeedbackFilter(f)} className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${feedbackFilter === f ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>{f}</button>
+                        <button key={f} onClick={() => setFeedbackFilter(f)} className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-md text-xs font-bold transition-all ${feedbackFilter === f ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>{f}</button>
                       ))}
                     </div>
-                    <div className="relative">
+                    <div className="relative flex-1 sm:flex-initial w-full sm:w-auto">
                       <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                      <Input value={feedbackSearch} onChange={e => setFeedbackSearch(e.target.value)} placeholder="Search feedback..." className="pl-9 bg-card/50 border-border text-sm h-10 w-48 focus-visible:ring-1 focus-visible:ring-[#8c8279]/30" />
+                      <Input value={feedbackSearch} onChange={e => setFeedbackSearch(e.target.value)} placeholder="Search feedback..." className="pl-9 bg-card/50 border-border text-sm h-10 w-full sm:w-48 focus-visible:ring-1 focus-visible:ring-[#8c8279]/30" />
                     </div>
                   </div>
                 </div>
@@ -1465,74 +1606,6 @@ export default function DeveloperDashboard() {
                             <div className={`ml-12 border rounded-md p-3 text-xs ${isAccepted ? 'bg-[#7a9e7e]/10 border-[#7a9e7e]/20 text-[#7a9e7e]' : 'bg-[#a05a50]/10 border-[#a05a50]/20 text-[#a05a50]'}`}>
                               <span className="font-bold">{isAccepted ? '✅ note:' : '❌ Rejection reason:'}</span> {fb.adminComment}
                             </div>
-                          )}
-
-                          {isPending && (
-                            rejectFeedbackId === fb.id ? (
-                              <div className="ml-12 bg-[#a05a50]/10 border border-[#a05a50]/20 p-4 rounded-md space-y-3">
-                                <h4 className="text-xs font-bold text-[#a05a50]">Rejection Reason</h4>
-                                <p className="text-[10px] text-[#a05a50]/80">This will delete the feedback and send a private message to the tester explaining why.</p>
-                                <textarea
-                                  value={rejectFeedbackReason}
-                                  onChange={e => setRejectFeedbackReason(e.target.value)}
-                                  placeholder="e.g. Out of scope for this sprint, already planned, duplicate idea..."
-                                  className="w-full h-20 bg-background border border-border rounded-md p-3 text-sm text-foreground focus:outline-none focus:border-[#a05a50]/50 resize-none"
-                                />
-                                <div className="flex items-center justify-end gap-2">
-                                  <Button onClick={() => { setRejectFeedbackId(null); setRejectFeedbackReason(''); }} variant="ghost" className="text-muted-foreground hover:text-foreground hover:bg-[#3a3530] h-8 text-xs">Cancel</Button>
-                                  <Button onClick={async () => {
-                                    if (!rejectFeedbackReason.trim()) return toast.warning('Please provide a rejection reason.');
-                                    toast.loading('Rejecting feedback...');
-                                    await deleteBugReport(fb.id);
-                                    setBugReports(prev => prev.filter(b => b.id !== fb.id));
-                                    const msgObj = {
-                                      senderId: currentUser.id,
-                                      senderName: currentUser.username,
-                                      senderRole: currentUser.role,
-                                      text: `📋 Feedback Review: Your suggestion "${fb.title}" was reviewed and not accepted at this time. Reason: ${rejectFeedbackReason}`,
-                                      receiverId: fb.reporterId,
-                                      imageUrl: null
-                                    };
-                                    await sendMessageDB(msgObj);
-                                    setRejectFeedbackId(null);
-                                    setRejectFeedbackReason('');
-                                    toast.dismiss();
-                                    toast.error('Feedback rejected and tester notified.');
-                                  }} className="bg-[#a05a50] hover:bg-[#a05a50]/90 text-foreground font-bold h-8 text-xs">Reject & Notify</Button>
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="flex items-center justify-end gap-2 pl-12">
-                                <Button
-                                  onClick={() => setRejectFeedbackId(fb.id)}
-                                  variant="ghost"
-                                  className="text-muted-foreground hover:text-[#a05a50] hover:bg-[#a05a50]/10 text-xs h-8"
-                                >
-                                  <ThumbsDown className="w-3.5 h-3.5 mr-1.5" /> Reject
-                                </Button>
-                                <Button
-                                  onClick={async () => {
-                                    toast.loading('Accepting feedback...');
-                                    await updateBugReport(fb.id, { status: 'On Testing', adminComment: `Accepted by ${currentUser.username}`, adminId: currentUser.id });
-                                    setBugReports(prev => prev.map(b => b.id === fb.id ? { ...b, status: 'On Testing', adminComment: `Accepted by ${currentUser.username}`, adminId: currentUser.id } : b));
-                                    const msgObj = {
-                                      senderId: currentUser.id,
-                                      senderName: currentUser.username,
-                                      senderRole: currentUser.role,
-                                      text: `✅ Feedback Accepted: Your suggestion "${fb.title}" has been accepted and will be shared with the development team!`,
-                                      receiverId: fb.reporterId,
-                                      imageUrl: null
-                                    };
-                                    await sendMessageDB(msgObj);
-                                    toast.dismiss();
-                                    toast.success('Feedback accepted and tester notified!');
-                                  }}
-                                  className="bg-[#7a9e7e]/20 hover:bg-[#7a9e7e]/30 text-[#7a9e7e] border border-[#7a9e7e]/30 hover:border-[#7a9e7e]/50 font-bold text-xs h-8"
-                                >
-                                  <ThumbsUp className="w-3.5 h-3.5 mr-1.5" /> Accept
-                                </Button>
-                              </div>
-                            )
                           )}
                         </div>
                       );

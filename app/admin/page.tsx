@@ -103,6 +103,21 @@ export default function AdminPanel() {
   useEffect(() => { tasksRef.current = tasks; }, [tasks]);
   useEffect(() => { usersRef.current = users; }, [users]);
 
+  const activeChatRef = useRef(activeChat);
+  useEffect(() => { activeChatRef.current = activeChat; }, [activeChat]);
+  const currentUserRef = useRef(currentUser);
+  useEffect(() => { currentUserRef.current = currentUser; }, [currentUser]);
+
+  useEffect(() => {
+    if (activeTab === 'chat') {
+      scrollToBottom();
+      const t1 = setTimeout(scrollToBottom, 50);
+      const t2 = setTimeout(scrollToBottom, 150);
+      const t3 = setTimeout(scrollToBottom, 400);
+      return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
+    }
+  }, [activeTab, activeChat]);
+
   // SETTINGS STATES
   const [editName, setEditName] = useState("");
   const [editPassword, setEditPassword] = useState("");
@@ -153,9 +168,9 @@ export default function AdminPanel() {
         if (payload.eventType === 'INSERT') {
           setMessages(prev => prev.some(m => m.id === payload.new.id) ? prev : [...prev, payload.new]);
           
-          const isMyDM = payload.new.senderId !== user.id && payload.new.receiverId === user.id;
+          const isMyDM = payload.new.senderId !== currentUserRef.current.id && payload.new.receiverId === currentUserRef.current.id;
           
-          if (isMyDM && activeChat !== payload.new.senderId) {
+          if (isMyDM && activeChatRef.current !== payload.new.senderId) {
             setUnreadMessages(prev => ({ ...prev, [payload.new.senderId]: true }));
             
             // DND status check for custom notifications
@@ -163,7 +178,7 @@ export default function AdminPanel() {
             if (savedDnd !== 'dnd') {
               toast.custom((t) => (
                 <div 
-                  onClick={() => { switchChat(payload.new.senderId); toast.dismiss(t); }} 
+                  onClick={() => { setActiveTab('chat'); switchChat(payload.new.senderId); toast.dismiss(t); }} 
                   className="bg-[#24211e] border border-[#8c8279]/30 text-foreground p-4 rounded-md shadow-lg flex items-center gap-3 cursor-pointer hover:border-[#8c8279]/60 transition-all select-none animate-in fade-in slide-in-from-bottom-5"
                 >
                   <div className="w-8 h-8 rounded-full bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-xs font-bold shrink-0">
@@ -174,10 +189,10 @@ export default function AdminPanel() {
                     <p className="text-xs text-muted-foreground truncate mt-0.5">{payload.new.text || "📷 Image"}</p>
                   </div>
                 </div>
-              ), { duration: 5000 });
+              ), { position: 'bottom-right', duration: 5000 });
             }
           }
-          if ((payload.new.receiverId === 'global' || !payload.new.receiverId) && activeChat !== 'global' && payload.new.senderId !== user.id) {
+          if ((payload.new.receiverId === 'global' || !payload.new.receiverId) && activeChatRef.current !== 'global' && payload.new.senderId !== currentUserRef.current.id) {
             setUnreadMessages(prev => ({ ...prev, 'global': true }));
           }
           scrollToBottom();
@@ -236,7 +251,7 @@ export default function AdminPanel() {
     const typingChannel = supabase.channel('typing_events', { config: { broadcast: { self: false } } });
     typingChannel.on('broadcast', { event: 'typing' }, (payload: any) => {
       const { userId, username, chatId, isTyping } = payload.payload;
-      if (chatId === activeChat) {
+      if (chatId === activeChatRef.current) {
         setTypingUsers(prev => {
           const newTyping = { ...prev };
           if (isTyping) newTyping[userId] = username;
@@ -403,7 +418,11 @@ export default function AdminPanel() {
     const msgObj = { senderId: currentUser.id, senderName: currentUser.username, senderRole: currentUser.role, text: newMessageText, receiverId: activeChat, imageUrl: imageUrl };
     setNewMessageText(""); 
     if (broadcastChannelRef.current) broadcastChannelRef.current.send({ type: 'broadcast', event: 'typing', payload: { userId: currentUser.id, username: currentUser.username, chatId: activeChat, isTyping: false } });
-    await sendMessageDB(msgObj);
+    const sentMsg = await sendMessageDB(msgObj);
+    if (sentMsg) {
+      setMessages(prev => prev.some(m => m.id === sentMsg.id) ? prev : [...prev, sentMsg]);
+      scrollToBottom();
+    }
   };
 
   const handleSendImage = () => {
@@ -1705,17 +1724,17 @@ export default function AdminPanel() {
                   </h2>
                   <p className="text-xs text-muted-foreground mt-2">Manage bugs and feedback from Quality Assurance testers.</p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <div className="flex bg-card/50 p-1 border border-border rounded-md mr-2">
+                <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+                  <div className="flex flex-wrap bg-card/50 p-1 border border-border rounded-md w-full sm:w-auto">
                     {['All', 'Open', 'On Testing', 'Fixed'].map(stat => (
-                      <button key={stat} onClick={() => setFilterStatusBugs(stat)} className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${filterStatusBugs === stat ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>{stat}</button>
+                      <button key={stat} onClick={() => setFilterStatusBugs(stat)} className={`flex-1 sm:flex-initial px-4 py-1.5 rounded-md text-sm font-bold transition-all ${filterStatusBugs === stat ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>{stat}</button>
                     ))}
                   </div>
-                  <div className="relative">
+                  <div className="relative flex-1 sm:flex-initial w-full sm:w-auto">
                     <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                    <Input value={searchQueryBugs} onChange={e=>setSearchQueryBugs(e.target.value)} placeholder="Search reports..." className="pl-9 bg-card/50 border-border text-sm h-10 w-48 focus-visible:ring-1 focus-visible:ring-[#8c8279]/30" />
+                    <Input value={searchQueryBugs} onChange={e=>setSearchQueryBugs(e.target.value)} placeholder="Search reports..." className="pl-9 bg-card/50 border-border text-sm h-10 w-full sm:w-48 focus-visible:ring-1 focus-visible:ring-[#8c8279]/30" />
                   </div>
-                  <select value={filterSeverityBugs} onChange={e=>setFilterSeverityBugs(e.target.value)} className="bg-card/50 border border-border rounded-md text-sm h-10 px-3 text-foreground/80 focus:outline-none">
+                  <select value={filterSeverityBugs} onChange={e=>setFilterSeverityBugs(e.target.value)} className="bg-card/50 border border-border rounded-md text-sm h-10 px-3 text-foreground/80 focus:outline-none w-full sm:w-auto">
                     <option value="All">All Severities</option>
                     <option value="Minor">Minor</option>
                     <option value="Moderate">Moderate</option>
@@ -1927,15 +1946,15 @@ export default function AdminPanel() {
                     </h2>
                     <p className="text-xs text-muted-foreground mt-2">Review suggestions and feature ideas submitted by testers. Accept to share team-wide or reject with a reason.</p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <div className="flex bg-card/50 p-1 border border-border rounded-md">
+                  <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+                    <div className="flex bg-card/50 p-1 border border-border rounded-md w-full sm:w-auto">
                       {['Pending', 'Accepted', 'Rejected', 'All'].map(f => (
-                        <button key={f} onClick={() => setFeedbackFilter(f)} className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${feedbackFilter === f ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>{f}</button>
+                        <button key={f} onClick={() => setFeedbackFilter(f)} className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-md text-xs font-bold transition-all ${feedbackFilter === f ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>{f}</button>
                       ))}
                     </div>
-                    <div className="relative">
+                    <div className="relative flex-1 sm:flex-initial w-full sm:w-auto">
                       <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                      <Input value={feedbackSearch} onChange={e => setFeedbackSearch(e.target.value)} placeholder="Search feedback..." className="pl-9 bg-card/50 border-border text-sm h-10 w-48 focus-visible:ring-1 focus-visible:ring-[#8c8279]/30" />
+                      <Input value={feedbackSearch} onChange={e => setFeedbackSearch(e.target.value)} placeholder="Search feedback..." className="pl-9 bg-card/50 border-border text-sm h-10 w-full sm:w-48 focus-visible:ring-1 focus-visible:ring-[#8c8279]/30" />
                     </div>
                   </div>
                 </div>
