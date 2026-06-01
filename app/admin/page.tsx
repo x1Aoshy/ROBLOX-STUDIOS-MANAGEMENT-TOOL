@@ -140,7 +140,7 @@ export default function AdminPanel() {
     loadData();
 
     const msgChannel = supabase.channel('realtime_admin_msgs')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (payload) => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (payload: any) => {
         if (payload.eventType === 'INSERT') {
           setMessages(prev => prev.some(m => m.id === payload.new.id) ? prev : [...prev, payload.new]);
           if (payload.new.senderId !== user.id && payload.new.receiverId === user.id && activeChat !== payload.new.senderId) {
@@ -158,7 +158,7 @@ export default function AdminPanel() {
       }).subscribe();
 
     const taskChannel = supabase.channel('realtime_admin_tasks')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, (payload) => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, (payload: any) => {
         const getDevName = (devId: string) => {
           const dev = usersRef.current.find(u => u.id === devId);
           return dev ? dev.username : 'A developer';
@@ -179,7 +179,7 @@ export default function AdminPanel() {
       }).subscribe();
 
     const bugChannel = supabase.channel('realtime_bugs_admin')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'bug_reports' }, (payload) => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'bug_reports' }, (payload: any) => {
         if (payload.eventType === 'INSERT') {
           setBugReports(prev => prev.some(b => b.id === payload.new.id) ? prev : [payload.new, ...prev]);
         } else if (payload.eventType === 'UPDATE') {
@@ -188,7 +188,7 @@ export default function AdminPanel() {
       }).subscribe();
 
     const typingChannel = supabase.channel('typing_events', { config: { broadcast: { self: false } } });
-    typingChannel.on('broadcast', { event: 'typing' }, (payload) => {
+    typingChannel.on('broadcast', { event: 'typing' }, (payload: any) => {
       const { userId, username, chatId, isTyping } = payload.payload;
       if (chatId === activeChat) {
         setTypingUsers(prev => {
@@ -204,7 +204,7 @@ export default function AdminPanel() {
     broadcastChannelRef.current = typingChannel;
 
     const sChannel = supabase.channel('status_events', { config: { broadcast: { self: false } } });
-    sChannel.on('broadcast', { event: 'status_update' }, (payload) => {
+    sChannel.on('broadcast', { event: 'status_update' }, (payload: any) => {
       const { userId, status } = payload.payload;
       setUserStatuses(prev => ({ ...prev, [userId]: status }));
     }).on('broadcast', { event: 'request_status' }, () => {
@@ -214,7 +214,7 @@ export default function AdminPanel() {
         event: 'status_update',
         payload: { userId: user.id, status: saved }
       });
-    }).subscribe((status) => {
+    }).subscribe((status: any) => {
       if (status === 'SUBSCRIBED') {
         const saved = localStorage.getItem('myStatus') || 'online';
         sChannel.send({ type: 'broadcast', event: 'request_status', payload: {} });

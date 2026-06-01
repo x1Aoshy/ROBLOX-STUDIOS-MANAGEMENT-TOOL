@@ -107,7 +107,7 @@ export default function TesterDashboard() {
     loadData();
 
     const msgChannel = supabase.channel('realtime_tester_msgs')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (payload) => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (payload: any) => {
         if (payload.eventType === 'INSERT') {
           setMessages(prev => prev.some(m => m.id === payload.new.id) ? prev : [...prev, payload.new]);
           if (payload.new.senderId !== user.id && payload.new.receiverId === user.id && activeChat !== payload.new.senderId) {
@@ -125,7 +125,7 @@ export default function TesterDashboard() {
       }).subscribe();
 
     const bugChannel = supabase.channel('realtime_bugs_tester')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'bug_reports' }, (payload) => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'bug_reports' }, (payload: any) => {
         const pNew = payload.new as any;
         const mapped = { ...pNew, reporterId: pNew.reporterId || pNew.reporterid, adminComment: pNew.adminComment || pNew.admincomment, createdAt: pNew.createdAt || pNew.createdat };
         if (payload.eventType === 'INSERT') {
@@ -136,7 +136,7 @@ export default function TesterDashboard() {
       }).subscribe();
 
     const typingChannel = supabase.channel('typing_events', { config: { broadcast: { self: false } } });
-    typingChannel.on('broadcast', { event: 'typing' }, (payload) => {
+    typingChannel.on('broadcast', { event: 'typing' }, (payload: any) => {
       const { userId, username, chatId, isTyping } = payload.payload;
       if (chatId === activeChat) {
         setTypingUsers(prev => {
@@ -152,7 +152,7 @@ export default function TesterDashboard() {
     broadcastChannelRef.current = typingChannel;
 
     const sChannel = supabase.channel('status_events', { config: { broadcast: { self: false } } });
-    sChannel.on('broadcast', { event: 'status_update' }, (payload) => {
+    sChannel.on('broadcast', { event: 'status_update' }, (payload: any) => {
       const { userId, status } = payload.payload;
       setUserStatuses(prev => ({ ...prev, [userId]: status }));
     }).on('broadcast', { event: 'request_status' }, () => {
@@ -162,7 +162,7 @@ export default function TesterDashboard() {
         event: 'status_update',
         payload: { userId: user.id, status: saved }
       });
-    }).subscribe((status) => {
+    }).subscribe((status: any) => {
       if (status === 'SUBSCRIBED') {
         const saved = localStorage.getItem('myStatus') || 'online';
         sChannel.send({ type: 'broadcast', event: 'request_status', payload: {} });

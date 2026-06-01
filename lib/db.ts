@@ -68,13 +68,13 @@ export const fetchBugReports = async () => {
   const { data, error } = await supabase.from('bug_reports').select('*');
   if (error) console.error("Error fetching bugs:", error);
   const arr = data || [];
-  return arr.map(b => ({
+  return arr.map((b: any) => ({
     ...b,
     reporterId: b.reporterId || b.reporterid,
     adminComment: b.adminComment || b.admincomment,
     adminId: b.adminId || b.adminid,
     createdAt: b.createdAt || b.createdat
-  })).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  })).sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 };
 
 export const createBugReport = async (report: any) => {
