@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  Users, CheckCircle, XCircle, AlertCircle, ListTodo, ClipboardCheck, LogOut, Plus, Video, FileText, Download, MessageSquare, History, Archive, ChevronDown, ChevronUp, Search, Filter, Bell, User, Settings, Award, MessageCircle, Edit2, Trash2, Send, Hash, ImagePlus, Camera, Smile, Bug, Lightbulb, Home, Activity, Gamepad2, ShieldAlert,
+  Users, CheckCircle, XCircle, AlertCircle, ListTodo, ClipboardCheck, LogOut, Plus, Video, FileText, Download, MessageSquare, History, Archive, ChevronDown, ChevronUp, Search, Filter, Bell, User, Settings, Award, MessageCircle, Edit2, Trash2, Send, Hash, ImagePlus, Camera, Smile, Bug, Lightbulb, Home, Activity, Gamepad2, ShieldAlert, Inbox, ThumbsUp, ThumbsDown, MessageSquareDashed,
   Menu, ArrowLeft
 } from 'lucide-react';
 import { fetchUsers, fetchTasks, updateTaskDB, createTaskDB, createUserDB, deleteUserDB, updateUserDB, fetchMessages, sendMessageDB, deleteMessageDB, fetchBugReports, updateBugReport, deleteBugReport } from "@/lib/db";
@@ -79,6 +79,12 @@ export default function AdminPanel() {
   const [userStatuses, setUserStatuses] = useState<{[key:string]: string}>({});
   const [myStatus, setMyStatus] = useState<'online' | 'dnd' | 'snooze'>('online');
   const statusChannelRef = useRef<any>(null);
+
+  // FEEDBACK DESK STATES
+  const [feedbackSearch, setFeedbackSearch] = useState("");
+  const [feedbackFilter, setFeedbackFilter] = useState("Pending");
+  const [rejectFeedbackId, setRejectFeedbackId] = useState<number | null>(null);
+  const [rejectFeedbackReason, setRejectFeedbackReason] = useState("");
 
   // CHAT STATES
   const [messages, setMessages] = useState<any[]>([]);
@@ -488,12 +494,33 @@ export default function AdminPanel() {
 
   const handleCreateUser = async () => {
     if (!newUser.username || !newUser.password || !newUser.role) return toast.warning("All fields required.");
+    
+    const isGekkoH = currentUser.username.toLowerCase() === 'gekkoh';
+    const isTargetAdmin = newUser.role.toLowerCase() === 'admin' || newUser.role === 'Admin';
+    
+    if (isTargetAdmin && !isGekkoH) {
+      return toast.error("Only GekkoH can create Admin accounts.");
+    }
+    
+    const finalRole = isTargetAdmin ? 'Admin' : newUser.role;
     const newId = `dev_${Date.now()}`;
-    const userObj = { id: newId, username: newUser.username, password: newUser.password, role: newUser.role, adminNotes: '' };
-    toast.loading("Creating developer...");
+    const userObj = { 
+      id: newId, 
+      username: newUser.username, 
+      password: newUser.password, 
+      role: finalRole, 
+      adminNotes: isTargetAdmin ? `Created by ${currentUser.username}` : '' 
+    };
+    
+    toast.loading("Creating user account...");
     const savedUser = await createUserDB(userObj);
     toast.dismiss();
-    if (savedUser) { saveUsersToDB([...users, savedUser]); toast.success(`${newUser.username} added!`); setNewUser({ username: '', password: '', role: '' }); setIsAddingUser(false); }
+    if (savedUser) { 
+      saveUsersToDB([...users, savedUser]); 
+      toast.success(`${newUser.username} added!`); 
+      setNewUser({ username: '', password: '', role: '' }); 
+      setIsAddingUser(false); 
+    }
   };
 
   const handleDeleteUser = async (id: string, name: string) => {
@@ -508,12 +535,27 @@ export default function AdminPanel() {
 
   const saveUserEdits = async (id: string) => {
     if (!editUserForm.role || !editUserForm.password) return toast.warning("Fields cannot be empty.");
+    
+    const isGekkoH = currentUser.username.toLowerCase() === 'gekkoh';
+    const isTargetAdmin = editUserForm.role.toLowerCase() === 'admin' || editUserForm.role === 'Admin';
+    
+    if (isTargetAdmin && !isGekkoH) {
+      return toast.error("Only GekkoH can grant the Admin role.");
+    }
+    
+    const finalRole = isTargetAdmin ? 'Admin' : editUserForm.role;
+    const payload = {
+      role: finalRole,
+      password: editUserForm.password,
+      ...(isTargetAdmin ? { adminNotes: `Promoted to Admin by ${currentUser.username}` } : {})
+    };
+    
     toast.loading("Saving changes...");
-    await updateUserDB(id, editUserForm);
-    saveUsersToDB(users.map(u => u.id === id ? { ...u, role: editUserForm.role, password: editUserForm.password } : u));
+    await updateUserDB(id, payload);
+    saveUsersToDB(users.map(u => u.id === id ? { ...u, ...payload } : u));
     setEditingUserId(null);
     toast.dismiss();
-    toast.success("Developer updated.");
+    toast.success("User updated successfully.");
   };
 
   const handleSaveProfile = async () => {
@@ -582,6 +624,9 @@ export default function AdminPanel() {
   const filteredReviewTasks = tasks.filter(t => { if (t.status !== 'In Review') return false; const matchesSearch = t.title.toLowerCase().includes(searchReview.toLowerCase()) || (users.find(u => u.id === t.devId)?.username || '').toLowerCase().includes(searchReview.toLowerCase()); const matchesDev = devFilterReview === 'All' || t.devId === devFilterReview; return matchesSearch && matchesDev; });
   const filteredHistoryTasks = completedTasks.filter(t => { const matchesSearch = t.title.toLowerCase().includes(searchHistory.toLowerCase()) || (users.find(u => u.id === t.devId)?.username || '').toLowerCase().includes(searchHistory.toLowerCase()); const matchesDev = devFilterHistory === 'All' || t.devId === devFilterHistory; return matchesSearch && matchesDev; });
 
+  const isGekkoH = currentUser.username.toLowerCase() === 'gekkoh';
+  const visibleUsers = users.filter(u => u.id !== currentUser.id && (isGekkoH || u.role !== 'Admin'));
+
   const currentChatMessages = messages.filter(m => activeChat === 'global' ? m.receiverId === 'global' || !m.receiverId : (m.senderId === currentUser.id && m.receiverId === activeChat) || (m.senderId === activeChat && m.receiverId === currentUser.id));
   const othersTypingList = Object.entries(typingUsers).filter(([id]) => id !== currentUser.id).map(([_, name]) => name);
 
@@ -627,7 +672,8 @@ export default function AdminPanel() {
                   {id:'tasks', icon:ListTodo, label:'Assign Tasks'},
                   {id:'history', icon:History, label:'Task History'},
                   {id:'team', icon:Users, label:'Manage Team'},
-                  {id:'bugs', icon:Bug, label:'QA Center', badge: bugReports.filter(b => b.status === 'New' || b.status === 'Reopened').length},
+                  {id:'bugs', icon:Bug, label:'QA Center', badge: bugReports.filter(b => b.type !== 'Feedback' && (b.status === 'New' || b.status === 'Reopened')).length},
+                  {id:'feedback', icon:Inbox, label:'Feedback Desk', badge: bugReports.filter(b => b.type === 'Feedback' && b.status === 'New').length},
                   {id:'roblox', icon:Gamepad2, label:'Game Moderation'},
                   {id:'chat', icon:MessageCircle, label:'Studio Comms'}
                 ].map(item => (
@@ -668,7 +714,8 @@ export default function AdminPanel() {
             {id:'tasks', icon:ListTodo, label:'Assign Tasks'},
             {id:'history', icon:History, label:'Task History'},
             {id:'team', icon:Users, label:'Manage Team'},
-            {id:'bugs', icon:Bug, label:'QA Center', badge: bugReports.filter(b => b.status === 'New' || b.status === 'Reopened').length},
+            {id:'bugs', icon:Bug, label:'QA Center', badge: bugReports.filter(b => b.type !== 'Feedback' && (b.status === 'New' || b.status === 'Reopened')).length},
+            {id:'feedback', icon:Inbox, label:'Feedback Desk', badge: bugReports.filter(b => b.type === 'Feedback' && b.status === 'New').length},
             {id:'roblox', icon:Gamepad2, label:'Game Moderation'},
             {id:'chat', icon:MessageCircle, label:'Studio Comms'}
           ].map(item => (
@@ -690,7 +737,7 @@ export default function AdminPanel() {
             <button onClick={() => setIsMobileMenuOpen(true)} className="md:hidden p-2 -ml-2 text-muted-foreground hover:text-foreground">
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="text-lg md:text-xl font-bold tracking-tight text-foreground">{activeTab === 'home' ? 'Admin Overview' : activeTab === 'chat' ? 'Communications' : activeTab === 'bugs' ? 'QA Center' : activeTab === 'team' ? 'Team Management' : activeTab === 'history' ? 'Task History' : activeTab === 'tasks' ? 'Task Management' : activeTab === 'settings' ? 'Account Settings' : activeTab === 'roblox' ? 'Game Moderation' : 'Review Center'}</h1>
+            <h1 className="text-lg md:text-xl font-bold tracking-tight text-foreground">{activeTab === 'home' ? 'Admin Overview' : activeTab === 'chat' ? 'Communications' : activeTab === 'bugs' ? 'QA Center' : activeTab === 'feedback' ? 'Feedback Desk' : activeTab === 'team' ? 'Team Management' : activeTab === 'history' ? 'Task History' : activeTab === 'tasks' ? 'Task Management' : activeTab === 'settings' ? 'Account Settings' : activeTab === 'roblox' ? 'Game Moderation' : 'Review Center'}</h1>
           </div>
           
           <div className="relative z-50">
@@ -1012,7 +1059,7 @@ export default function AdminPanel() {
                  </div>
                  <div>
                    <span className="text-[10px] font-bold uppercase text-muted-foreground/70 px-3 mb-2 block">Direct Messages</span>
-                   {users.filter(u => u.role !== 'Admin').map(u => (
+                   {visibleUsers.map(u => (
                      <button key={u.id} onClick={() => switchChat(u.id)} className={`w-full flex items-center gap-3 px-3 py-2 rounded-md transition-colors mb-1 relative ${activeChat === u.id ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:bg-card'}`}>
                        <div className="relative shrink-0">
                          <div className="w-6 h-6 rounded-full bg-[#3a3530] border border-[#8c8279]/30 text-foreground/80 flex items-center justify-center text-[10px] font-bold overflow-hidden">
@@ -1609,6 +1656,7 @@ export default function AdminPanel() {
               </div>
 
               {bugReports.filter(bug => {
+                if (bug.type === 'Feedback') return false;
                 if (filterSeverityBugs !== 'All' && bug.severity !== filterSeverityBugs) return false;
                 if (searchQueryBugs && !bug.title.toLowerCase().includes(searchQueryBugs.toLowerCase())) return false;
                 if (filterStatusBugs === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
@@ -1622,6 +1670,7 @@ export default function AdminPanel() {
               ) : (
                 <div className="space-y-4">
                   {bugReports.filter(bug => {
+                    if (bug.type === 'Feedback') return false;
                     if (filterSeverityBugs !== 'All' && bug.severity !== filterSeverityBugs) return false;
                     if (searchQueryBugs && !bug.title.toLowerCase().includes(searchQueryBugs.toLowerCase())) return false;
                     if (filterStatusBugs === 'Open' && (bug.status === 'Fixed' || bug.status === 'On Testing')) return false;
@@ -1782,6 +1831,156 @@ export default function AdminPanel() {
               )}
             </div>
           )}
+
+          {activeTab === 'feedback' && (() => {
+            const pendingFeedback = bugReports.filter(b => b.type === 'Feedback');
+            const filteredFeedback = pendingFeedback.filter(fb => {
+              const matchSearch = !feedbackSearch || fb.title.toLowerCase().includes(feedbackSearch.toLowerCase()) || fb.description?.toLowerCase().includes(feedbackSearch.toLowerCase());
+              const matchStatus = feedbackFilter === 'All' || (feedbackFilter === 'Pending' && fb.status === 'New') || (feedbackFilter === 'Accepted' && fb.status === 'On Testing') || (feedbackFilter === 'Rejected' && fb.status === 'Fixed');
+              return matchSearch && matchStatus;
+            });
+            return (
+              <div className="max-w-[1600px] mx-auto space-y-8 p-6">
+                {/* Header */}
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-3">
+                      <span className="w-8 h-8 rounded-full bg-card flex items-center justify-center border border-border">
+                        <Inbox className="w-4 h-4 text-[#7a8da0]"/>
+                      </span>
+                      Feedback Desk
+                      {pendingFeedback.filter(b => b.status === 'New').length > 0 && (
+                        <span className="ml-1 px-2 py-0.5 rounded-full bg-[#7a8da0]/20 text-[#7a8da0] text-[11px] font-bold border border-[#7a8da0]/30">
+                          {pendingFeedback.filter(b => b.status === 'New').length} new
+                        </span>
+                      )}
+                    </h2>
+                    <p className="text-xs text-muted-foreground mt-2">Review suggestions and feature ideas submitted by testers. Accept to share team-wide or reject with a reason.</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="flex bg-card/50 p-1 border border-border rounded-md">
+                      {['Pending', 'Accepted', 'Rejected', 'All'].map(f => (
+                        <button key={f} onClick={() => setFeedbackFilter(f)} className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${feedbackFilter === f ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>{f}</button>
+                      ))}
+                    </div>
+                    <div className="relative">
+                      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                      <Input value={feedbackSearch} onChange={e => setFeedbackSearch(e.target.value)} placeholder="Search feedback..." className="pl-9 bg-card/50 border-border text-sm h-10 w-48 focus-visible:ring-1 focus-visible:ring-[#8c8279]/30" />
+                    </div>
+                  </div>
+                </div>
+
+                {filteredFeedback.length === 0 ? (
+                  <div className="text-center py-20 text-muted-foreground/60 border border-dashed border-border rounded-md bg-card/20 flex flex-col items-center gap-3">
+                    <MessageSquareDashed className="w-10 h-10 opacity-30" />
+                    <p className="text-sm">{feedbackFilter === 'Pending' ? 'No pending feedback. Testers haven\'t submitted any yet.' : 'No feedback matches your current filter.'}</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {filteredFeedback.map(fb => {
+                      const reporterName = users.find(u => u.id === fb.reporterId)?.username || 'Unknown';
+                      const isPending = fb.status === 'New';
+                      const isAccepted = fb.status === 'On Testing';
+                      return (
+                        <div key={fb.id} className="bg-card/50 border border-border rounded-md p-5 space-y-4 hover:border-[#7a8da0]/40 transition-colors">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-start gap-3">
+                              <div className="w-9 h-9 rounded-full bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-xs font-bold text-foreground/80 shrink-0">
+                                {getInitials(reporterName)}
+                              </div>
+                              <div>
+                                <p className="font-semibold text-sm text-foreground">{fb.title}</p>
+                                <p className="text-[11px] text-muted-foreground mt-0.5">by <span className="text-foreground/70 font-medium">{reporterName}</span> · {fb.createdAt ? new Date(fb.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</p>
+                              </div>
+                            </div>
+                            <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full border shrink-0 ${isPending ? 'text-[#b8956a] bg-[#b8956a]/10 border-[#b8956a]/20' : isAccepted ? 'text-[#7a9e7e] bg-[#7a9e7e]/10 border-[#7a9e7e]/20' : 'text-muted-foreground bg-card border-border'}`}>
+                              {isPending ? 'Pending Review' : isAccepted ? 'Accepted' : 'Rejected'}
+                            </span>
+                          </div>
+
+                          <p className="text-sm text-muted-foreground leading-relaxed pl-12">{fb.description}</p>
+
+                          {fb.adminComment && !isPending && (
+                            <div className={`ml-12 border rounded-md p-3 text-xs ${isAccepted ? 'bg-[#7a9e7e]/10 border-[#7a9e7e]/20 text-[#7a9e7e]' : 'bg-[#a05a50]/10 border-[#a05a50]/20 text-[#a05a50]'}`}>
+                              <span className="font-bold">{isAccepted ? '✅ Admin note:' : '❌ Rejection reason:'}</span> {fb.adminComment}
+                            </div>
+                          )}
+
+                          {isPending && (
+                            rejectFeedbackId === fb.id ? (
+                              <div className="ml-12 bg-[#a05a50]/10 border border-[#a05a50]/20 p-4 rounded-md space-y-3">
+                                <h4 className="text-xs font-bold text-[#a05a50]">Rejection Reason</h4>
+                                <p className="text-[10px] text-[#a05a50]/80">This will delete the feedback and send a private message to the tester explaining why.</p>
+                                <textarea
+                                  value={rejectFeedbackReason}
+                                  onChange={e => setRejectFeedbackReason(e.target.value)}
+                                  placeholder="e.g. Out of scope for this sprint, already planned, duplicate idea..."
+                                  className="w-full h-20 bg-background border border-border rounded-md p-3 text-sm text-foreground focus:outline-none focus:border-[#a05a50]/50 resize-none"
+                                />
+                                <div className="flex items-center justify-end gap-2">
+                                  <Button onClick={() => { setRejectFeedbackId(null); setRejectFeedbackReason(''); }} variant="ghost" className="text-muted-foreground hover:text-foreground hover:bg-[#3a3530] h-8 text-xs">Cancel</Button>
+                                  <Button onClick={async () => {
+                                    if (!rejectFeedbackReason.trim()) return toast.warning('Please provide a rejection reason.');
+                                    toast.loading('Rejecting feedback...');
+                                    await deleteBugReport(fb.id);
+                                    setBugReports(prev => prev.filter(b => b.id !== fb.id));
+                                    const msgObj = {
+                                      senderId: currentUser.id,
+                                      senderName: currentUser.username,
+                                      senderRole: currentUser.role,
+                                      text: `📋 Feedback Review: Your suggestion "${fb.title}" was reviewed and not accepted at this time. Reason: ${rejectFeedbackReason}`,
+                                      receiverId: fb.reporterId,
+                                      imageUrl: null
+                                    };
+                                    await sendMessageDB(msgObj);
+                                    setRejectFeedbackId(null);
+                                    setRejectFeedbackReason('');
+                                    toast.dismiss();
+                                    toast.error('Feedback rejected and tester notified.');
+                                  }} className="bg-[#a05a50] hover:bg-[#a05a50]/90 text-foreground font-bold h-8 text-xs">Reject & Notify</Button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-end gap-2 pl-12">
+                                <Button
+                                  onClick={() => setRejectFeedbackId(fb.id)}
+                                  variant="ghost"
+                                  className="text-muted-foreground hover:text-[#a05a50] hover:bg-[#a05a50]/10 text-xs h-8"
+                                >
+                                  <ThumbsDown className="w-3.5 h-3.5 mr-1.5" /> Reject
+                                </Button>
+                                <Button
+                                  onClick={async () => {
+                                    toast.loading('Accepting feedback...');
+                                    await updateBugReport(fb.id, { status: 'On Testing', adminComment: `Accepted by ${currentUser.username}`, adminId: currentUser.id });
+                                    setBugReports(prev => prev.map(b => b.id === fb.id ? { ...b, status: 'On Testing', adminComment: `Accepted by ${currentUser.username}`, adminId: currentUser.id } : b));
+                                    const msgObj = {
+                                      senderId: currentUser.id,
+                                      senderName: currentUser.username,
+                                      senderRole: currentUser.role,
+                                      text: `✅ Feedback Accepted: Your suggestion "${fb.title}" has been accepted and will be shared with the development team!`,
+                                      receiverId: fb.reporterId,
+                                      imageUrl: null
+                                    };
+                                    await sendMessageDB(msgObj);
+                                    toast.dismiss();
+                                    toast.success('Feedback accepted and tester notified!');
+                                  }}
+                                  className="bg-[#7a9e7e]/20 hover:bg-[#7a9e7e]/30 text-[#7a9e7e] border border-[#7a9e7e]/30 hover:border-[#7a9e7e]/50 font-bold text-xs h-8"
+                                >
+                                  <ThumbsUp className="w-3.5 h-3.5 mr-1.5" /> Accept
+                                </Button>
+                              </div>
+                            )
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {activeTab === 'roblox' && (
             <div className="max-w-[1600px] mx-auto space-y-8 p-6">

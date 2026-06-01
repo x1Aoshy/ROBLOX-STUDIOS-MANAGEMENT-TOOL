@@ -69,7 +69,7 @@ export async function GET(req: Request) {
     const apiKey = process.env.ROBLOX_API_KEY;
 
     if (!universeId || !apiKey) {
-      return NextResponse.json({ error: 'Roblox API Key or Universe ID is not configured.' }, { status: 500 });
+      return NextResponse.json({ error: 'Roblox API Key or Universe ID is not configured. Please add ROBLOX_API_KEY and ROBLOX_UNIVERSE_ID to your Vercel Project Environment Variables or local .env.local file.' }, { status: 500 });
     }
 
     // 2. Fetch User Restrictions from Roblox Open Cloud
@@ -112,7 +112,7 @@ export async function POST(req: Request) {
     const apiKey = process.env.ROBLOX_API_KEY;
 
     if (!universeId || !apiKey) {
-      return NextResponse.json({ error: 'Roblox API Key or Universe ID is not configured in .env.local' }, { status: 500 });
+      return NextResponse.json({ error: 'Roblox API Key or Universe ID is not configured. Please add ROBLOX_API_KEY and ROBLOX_UNIVERSE_ID to your Vercel Project Environment Variables or local .env.local file.' }, { status: 500 });
     }
 
     // 2. Process Actions
