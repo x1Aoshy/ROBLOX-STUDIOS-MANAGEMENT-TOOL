@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { 
   LogOut, Video, FileText, Download, MessageSquare, 
-  ChevronDown, ChevronUp, AlertTriangle, User, Settings, Hash, Trash2, Bug, Lightbulb, CheckCircle2, Play, Plus, Camera, Smile, ListTodo, Send, Search, Home, Activity, CheckCircle
+  ChevronDown, ChevronUp, AlertTriangle, User, Settings, Hash, Trash2, Bug, Lightbulb, CheckCircle2, Play, Plus, Camera, Smile, ListTodo, Send, Search, Home, Activity, CheckCircle,
+  Menu, ArrowLeft
 } from 'lucide-react';
 import { fetchMessages, sendMessageDB, fetchUsers, updateUserDB, deleteMessageDB, fetchBugReports, createBugReport, updateBugReport, deleteBugReport } from "@/lib/db";
 import { supabase } from "@/lib/supabase";
@@ -32,6 +33,8 @@ export default function TesterDashboard() {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<'home' | 'database' | 'submit' | 'my_reports' | 'chat' | 'settings'>('home');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [mobileShowChannels, setMobileShowChannels] = useState(true);
   const [users, setUsers] = useState<any[]>([]);
   
   // Bug Report States
@@ -186,6 +189,7 @@ export default function TesterDashboard() {
   const switchChat = (id: string) => {
     setActiveChat(id);
     setUnreadMessages(prev => ({ ...prev, [id]: false }));
+    setMobileShowChannels(false);
     scrollToBottom();
   };
 
@@ -364,7 +368,63 @@ export default function TesterDashboard() {
     >
       {isProfileOpen && <div className="fixed inset-0 z-40" onClick={() => setIsProfileOpen(false)}></div>}
       
-      <aside className="fixed inset-y-0 left-0 z-50 bg-background border-r border-border w-16 hover:w-64 group overflow-hidden flex flex-col transition-all duration-300">
+      {/* Mobile Drawer */}
+      <AnimatePresence>
+        {isMobileMenuOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.5 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="fixed inset-0 bg-black/60 z-50 md:hidden"
+            />
+            <motion.div
+              initial={{ x: "-100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "-100%" }}
+              transition={{ type: "spring", damping: 25, stiffness: 200 }}
+              className="fixed inset-y-0 left-0 w-64 bg-background border-r border-border z-50 md:hidden flex flex-col p-4"
+            >
+              <div className="h-16 flex items-center justify-between px-2 border-b border-border shrink-0 mb-4">
+                <div className="flex items-center">
+                  <div className="bg-foreground h-8 w-8 rounded-md flex items-center justify-center shrink-0">
+                    <span className="text-background font-bold text-sm">ZD</span>
+                  </div>
+                  <span className="ml-3 font-bold text-foreground">ZeroDown Hub</span>
+                </div>
+              </div>
+              <nav className="flex-1 flex flex-col gap-1">
+                {[
+                  { id: 'home', icon: Home, label: 'Overview' },
+                  { id: 'database', icon: Search, label: 'Bug Database' },
+                  { id: 'submit', icon: Plus, label: 'Submit Report' },
+                  { id: 'my_reports', icon: ListTodo, label: 'My Submissions' },
+                  { id: 'chat', icon: MessageSquare, label: 'Global Chat' },
+                ].map(item => (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      setActiveTab(item.id as any);
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className={`flex items-center h-11 px-3 rounded-md transition-all duration-200 ${
+                      activeTab === item.id 
+                        ? 'bg-card text-foreground' 
+                        : 'text-muted-foreground hover:text-foreground/80 hover:bg-card'
+                    }`}
+                  >
+                    <item.icon className="w-5 h-5 shrink-0 mr-3" />
+                    <span className="text-sm font-medium flex-1 text-left">{item.label}</span>
+                  </button>
+                ))}
+              </nav>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      <aside className="fixed inset-y-0 left-0 z-50 bg-background border-r border-border w-16 hover:w-64 group overflow-hidden hidden md:flex flex-col transition-all duration-300">
         <div className="h-20 flex items-center px-4 border-b border-border shrink-0">
           <div className="bg-foreground h-8 w-8 rounded-md flex items-center justify-center shrink-0"><span className="text-background font-bold text-sm">ZD</span></div>
           <span className="ml-3 font-bold text-foreground whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300">ZeroDown Hub</span>
@@ -388,16 +448,21 @@ export default function TesterDashboard() {
         </nav>
       </aside>
 
-      <div className="flex-1 ml-16 flex flex-col">
-        <header className="h-20 flex items-center justify-between px-10 border-b border-border bg-background sticky top-0 z-40">
-          <h1 className="text-xl font-bold tracking-tight text-foreground">
-            {activeTab === 'home' ? 'Overview' :
-             activeTab === 'database' ? 'Global Bug Database' :
-             activeTab === 'chat' ? 'Global Chat' : 
-             activeTab === 'settings' ? 'Settings' : 
-             activeTab === 'my_reports' ? 'My Submissions' :
-             activeTab === 'submit' ? 'Submit Report' : 'Dashboard'}
-          </h1>
+      <div className="flex-1 ml-0 md:ml-16 flex flex-col min-w-0">
+        <header className="h-16 md:h-20 flex items-center justify-between px-4 md:px-10 border-b border-border bg-background sticky top-0 z-40">
+          <div className="flex items-center gap-3">
+            <button onClick={() => setIsMobileMenuOpen(true)} className="md:hidden p-2 -ml-2 text-muted-foreground hover:text-foreground">
+              <Menu className="w-5 h-5" />
+            </button>
+            <h1 className="text-lg md:text-xl font-bold tracking-tight text-foreground">
+              {activeTab === 'home' ? 'Overview' :
+               activeTab === 'database' ? 'Global Bug Database' :
+               activeTab === 'chat' ? 'Global Chat' : 
+               activeTab === 'settings' ? 'Settings' : 
+               activeTab === 'my_reports' ? 'My Submissions' :
+               activeTab === 'submit' ? 'Submit Report' : 'Dashboard'}
+            </h1>
+          </div>
           <div className="relative z-50">
             <button onClick={() => setIsProfileOpen(!isProfileOpen)} className="w-9 h-9 rounded-full bg-[#3a3530] hover:bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-xs font-semibold text-foreground/90 focus:outline-none overflow-hidden">
               {currentUser.avatarUrl ? <img src={currentUser.avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : getInitials(currentUser.username)}
@@ -449,7 +514,7 @@ export default function TesterDashboard() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto scrollbar-hide p-10 max-w-[1600px] mx-auto w-full">
+        <main className="flex-1 overflow-y-auto scrollbar-hide p-4 sm:p-6 md:p-10 max-w-[1600px] mx-auto w-full min-w-0">
           
           {activeTab === 'home' && (
             <div className="max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
@@ -944,7 +1009,7 @@ export default function TesterDashboard() {
 
           {activeTab === 'chat' && (
             <div className="flex h-[75vh] bg-card border border-border rounded-md overflow-hidden">
-              <div className="w-64 border-r border-border bg-background flex flex-col">
+              <div className={`w-full md:w-64 border-r border-border bg-background flex flex-col ${mobileShowChannels ? 'flex' : 'hidden md:flex'}`}>
                 <div className="p-4 border-b border-border"><h2 className="font-bold text-sm text-muted-foreground uppercase tracking-wide">Channels</h2></div>
                 <div className="flex-1 overflow-y-auto p-3 space-y-6">
                   <div>
@@ -976,8 +1041,11 @@ export default function TesterDashboard() {
                 </div>
               </div>
 
-              <div className="flex-1 flex flex-col bg-background relative">
+              <div className={`flex-1 flex flex-col bg-background relative ${!mobileShowChannels ? 'flex' : 'hidden md:flex'}`}>
                 <div className="p-4 border-b border-border bg-background flex items-center gap-3">
+                  <button onClick={() => setMobileShowChannels(true)} className="md:hidden p-1 mr-1 text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="w-5 h-5" />
+                  </button>
                   {activeChat === 'global' ? <Hash className="w-5 h-5 text-muted-foreground"/> : <User className="w-5 h-5 text-muted-foreground"/>}
                   <h2 className="font-bold text-foreground">{activeChat === 'global' ? 'Global Chat' : users.find(u=>u.id===activeChat)?.username || 'Unknown'}</h2>
                 </div>

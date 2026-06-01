@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { 
   ListTodo, Clock, CheckCircle, Send, LogOut, 
   Video, FileText, Download, UploadCloud, MessageSquare, 
-  ChevronDown, ChevronUp, Search, Play, Bell, AlertTriangle, User, Settings, MessageCircle, Hash, ImagePlus, Camera, Trash2, Smile, Bug, Lightbulb, Home, Activity
+  ChevronDown, ChevronUp, Search, Play, Bell, AlertTriangle, User, Settings, MessageCircle, Hash, ImagePlus, Camera, Trash2, Smile, Bug, Lightbulb, Home, Activity,
+  Menu, ArrowLeft
 } from 'lucide-react';
 import {  fetchTasks, updateTaskDB, fetchMessages, sendMessageDB, fetchUsers, updateUserDB, deleteMessageDB, uploadFileToStorage, fetchBugReports, updateBugReport } from "@/lib/db";
 import { supabase } from "@/lib/supabase";
@@ -32,6 +33,8 @@ export default function DeveloperDashboard() {
   const [currentUser, setCurrentUser] = useState<any>(null);
   
   const [activeTab, setActiveTab] = useState('home');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [mobileShowChannels, setMobileShowChannels] = useState(true);
   const [tasks, setTasks] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
   const [bugReports, setBugReports] = useState<any[]>([]);
@@ -315,6 +318,7 @@ export default function DeveloperDashboard() {
     setActiveChat(id);
     setTypingUsers({});
     setUnreadMessages(prev => { const next = {...prev}; delete next[id]; return next; });
+    setMobileShowChannels(false);
     scrollToBottom();
   };
 
@@ -412,7 +416,77 @@ export default function DeveloperDashboard() {
     >
       {isProfileOpen && <div className="fixed inset-0 z-40" onClick={() => setIsProfileOpen(false)}></div>}
       
-      <aside className="fixed inset-y-0 left-0 z-50 bg-background border-r border-border w-16 hover:w-64 group overflow-hidden flex flex-col transition-all duration-300">
+      {/* Mobile Drawer */}
+      <AnimatePresence>
+        {isMobileMenuOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.5 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="fixed inset-0 bg-black/60 z-50 md:hidden"
+            />
+            <motion.div
+              initial={{ x: "-100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "-100%" }}
+              transition={{ type: "spring", damping: 25, stiffness: 200 }}
+              className="fixed inset-y-0 left-0 w-64 bg-background border-r border-border z-50 md:hidden flex flex-col p-4"
+            >
+              <div className="h-16 flex items-center justify-between px-2 border-b border-border shrink-0 mb-4">
+                <div className="flex items-center">
+                  <div className="bg-foreground h-8 w-8 rounded-md flex items-center justify-center shrink-0">
+                    <span className="text-background font-bold text-sm">ZD</span>
+                  </div>
+                  <span className="ml-3 font-bold text-foreground">ZeroDown Hub</span>
+                </div>
+              </div>
+              <nav className="flex-1 flex flex-col gap-1">
+                {[
+                  { id: 'home', icon: Home, label: 'Overview' },
+                  { id: 'active', icon: ListTodo, label: 'Active Tasks' },
+                  { id: 'review', icon: Clock, label: 'Sent for Review' },
+                  { id: 'completed', icon: CheckCircle, label: 'Completed' },
+                  ...(currentUser?.role === 'Scripter' || currentUser?.role === 'Admin' ? [{ id: 'bugs', icon: Bug, label: 'QA Center', badge: bugReports.filter(b => b.status === 'New' || b.status === 'Reopened').length }] : []),
+                  { id: 'chat', icon: MessageCircle, label: 'Team Chat' },
+                ].map(item => {
+                  const hasPings = item.id === 'active' && myTasks.some(t => ['Todo', 'In Progress'].includes(t.status) && t.progressMessage);
+                  const needsFix = item.id === 'active' && myTasks.some(t => t.status === 'Needs Revision');
+
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => {
+                        setActiveTab(item.id);
+                        setExpandedTaskId(null);
+                        setSearchQuery("");
+                        setIsMobileMenuOpen(false);
+                      }}
+                      className={`flex items-center h-11 px-3 rounded-md transition-all duration-200 ${
+                        activeTab === item.id 
+                          ? 'bg-card text-foreground' 
+                          : 'text-muted-foreground hover:text-foreground/80 hover:bg-card'
+                      }`}
+                    >
+                      <item.icon className="w-5 h-5 shrink-0 mr-3" />
+                      <span className="text-sm font-medium flex-1 text-left">{item.label}</span>
+                      {item.badge && item.badge > 0 ? (
+                        <span className="w-5 h-5 bg-[#a05a50] rounded-full flex items-center justify-center text-[10px] font-bold text-foreground shrink-0">{item.badge}</span>
+                      ) : null}
+                      {item.id === 'active' && activeTasksCount > 0 && !item.badge && (
+                        <span className={`w-5 h-5 flex items-center justify-center text-[10px] font-bold rounded-full shrink-0 ${workloadColor}`}>{activeTasksCount}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      <aside className="fixed inset-y-0 left-0 z-50 bg-background border-r border-border w-16 hover:w-64 group overflow-hidden hidden md:flex flex-col transition-all duration-300">
         <div className="h-20 flex items-center px-4 border-b border-border shrink-0">
           <div className="bg-foreground h-8 w-8 rounded-md flex items-center justify-center shrink-0"><span className="text-background font-bold text-sm">ZD</span></div>
           <span className="ml-3 font-bold text-foreground whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300">ZeroDown Hub</span>
@@ -451,9 +525,14 @@ export default function DeveloperDashboard() {
         </nav>
       </aside>
 
-      <div className="flex-1 ml-16 flex flex-col">
-        <header className="h-20 flex items-center justify-between px-10 border-b border-border bg-background sticky top-0 z-40">
-          <h1 className="text-xl font-bold tracking-tight text-foreground">{activeTab === 'home' ? 'Overview' : activeTab === 'chat' ? 'Messages' : activeTab === 'settings' ? 'Account Settings' : 'Workspace'}</h1>
+      <div className="flex-1 ml-0 md:ml-16 flex flex-col min-w-0">
+        <header className="h-16 md:h-20 flex items-center justify-between px-4 md:px-10 border-b border-border bg-background sticky top-0 z-40">
+          <div className="flex items-center gap-3">
+            <button onClick={() => setIsMobileMenuOpen(true)} className="md:hidden p-2 -ml-2 text-muted-foreground hover:text-foreground">
+              <Menu className="w-5 h-5" />
+            </button>
+            <h1 className="text-lg md:text-xl font-bold tracking-tight text-foreground">{activeTab === 'home' ? 'Overview' : activeTab === 'chat' ? 'Messages' : activeTab === 'settings' ? 'Account Settings' : 'Workspace'}</h1>
+          </div>
           <div className="relative z-50">
             <button onClick={() => setIsProfileOpen(!isProfileOpen)} className="w-9 h-9 rounded-full bg-[#3a3530] hover:bg-[#3a3530] border border-[#8c8279]/30 flex items-center justify-center text-xs font-semibold text-foreground/90 focus:outline-none overflow-hidden">
               {currentUser.avatarUrl ? <img src={currentUser.avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : getInitials(currentUser.username)}
@@ -505,7 +584,7 @@ export default function DeveloperDashboard() {
           </div>
         </header>
 
-        <main className="p-10 max-w-[1600px] mx-auto w-full">
+        <main className="p-4 sm:p-6 md:p-10 max-w-[1600px] mx-auto w-full min-w-0">
           
           {activeTab === 'home' && (
             <div className="max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
@@ -929,7 +1008,7 @@ export default function DeveloperDashboard() {
 
           {activeTab === 'chat' && (
             <div className="flex h-[75vh] bg-card border border-border rounded-md overflow-hidden">
-              <div className="w-64 border-r border-border bg-background flex flex-col">
+              <div className={`w-full md:w-64 border-r border-border bg-background flex flex-col ${mobileShowChannels ? 'flex' : 'hidden md:flex'}`}>
                 <div className="p-4 border-b border-border"><h2 className="font-bold text-sm text-muted-foreground uppercase tracking-wide">Channels</h2></div>
                 <div className="flex-1 overflow-y-auto p-3 space-y-6">
                   <div>
@@ -978,8 +1057,11 @@ export default function DeveloperDashboard() {
                 </div>
               </div>
 
-              <div className="flex-1 flex flex-col bg-background relative">
+              <div className={`flex-1 flex flex-col bg-background relative ${!mobileShowChannels ? 'flex' : 'hidden md:flex'}`}>
                 <div className="p-4 border-b border-border bg-background flex items-center gap-3">
+                  <button onClick={() => setMobileShowChannels(true)} className="md:hidden p-1 mr-1 text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="w-5 h-5" />
+                  </button>
                   {activeChat === 'global' ? <Hash className="w-5 h-5 text-muted-foreground"/> : <User className="w-5 h-5 text-muted-foreground"/>}
                   <h2 className="font-bold text-foreground">{activeChat === 'global' ? 'Global Chat' : users.find(u=>u.id===activeChat)?.username || 'Unknown'}</h2>
                 </div>
