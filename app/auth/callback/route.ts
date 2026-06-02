@@ -137,7 +137,8 @@ export async function GET(request: Request) {
           auth_id: user.id,
           username,
           avatarUrl,
-          role: resolvedRole
+          role: resolvedRole,
+          password: '' // Fallback to satisfy legacy NOT NULL constraint if column hasn't been dropped yet
         })
 
       if (insertError) {
