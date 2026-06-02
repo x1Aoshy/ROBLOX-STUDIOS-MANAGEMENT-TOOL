@@ -421,6 +421,10 @@ export default function AdminDashboard() {
   const handleCreateUser = async () => {
     if (!newUser.username || !newUser.password || !newUser.role) return toast.warning("All fields required.");
     
+    if (newUser.password.trim().length < 6) {
+      return toast.error("Password must be at least 6 characters long for security.");
+    }
+    
     const isGekkoH = currentUser.username.toLowerCase() === 'gekkoh';
     const isTargetAdmin = newUser.role.toLowerCase() === 'admin' || newUser.role === 'Admin';
     
@@ -445,6 +449,10 @@ export default function AdminDashboard() {
       setIsAddingUser(false); 
       setNewUser({ username: '', password: '', role: '' }); 
       toast.success(`${userObj.username} added successfully!`);
+      // Fallback: manually update users state in case realtime sync/replication is delayed or off
+      sync.setUsers(prev => prev.some(u => u.id === savedUser.id) ? prev : [...prev, savedUser]);
+    } else {
+      toast.error("Failed to create user account. Username may already exist.");
     }
   };
 
@@ -454,6 +462,8 @@ export default function AdminDashboard() {
     await deleteUserDB(id);
     toast.dismiss();
     toast.success(`${name} has been removed.`);
+    // Fallback: manually update users state in case realtime sync/replication is delayed or off
+    sync.setUsers(prev => prev.filter(u => u.id !== id));
   };
 
   const saveUserEdits = async (id: string) => {
@@ -478,6 +488,8 @@ export default function AdminDashboard() {
     setEditingUserId(null);
     toast.dismiss();
     toast.success("User updated successfully.");
+    // Fallback: manually update users state in case realtime sync/replication is delayed or off
+    sync.setUsers(prev => prev.map(u => u.id === id ? { ...u, ...payload } : u));
   };
 
   const handleSaveProfile = async () => {

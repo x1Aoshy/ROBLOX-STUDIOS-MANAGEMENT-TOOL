@@ -413,6 +413,7 @@ export function useRealtimeSync(currentUser: any) {
     unreadMessages,
     notifications,
     setNotifications,
+    setUsers,
     setTasks,
     setBugReports,
     setMessages,
