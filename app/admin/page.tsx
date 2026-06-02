@@ -73,6 +73,7 @@ export default function AdminDashboard() {
 
   // Roblox Moderation States
   const [robloxBroadcastMessage, setRobloxBroadcastMessage] = useState("");
+  const [robloxGlobalWeather, setRobloxGlobalWeather] = useState("Clear");
   const [robloxTargetUser, setRobloxTargetUser] = useState("");
   const [robloxModerationReason, setRobloxModerationReason] = useState("");
   const [robloxBanDuration, setRobloxBanDuration] = useState("-1s");
@@ -175,11 +176,14 @@ export default function AdminDashboard() {
   if (!mounted || !currentUser) return null;
 
   // 3. Roblox Moderation Actions
-  const handleRobloxAction = async (action: 'global_message' | 'kick' | 'ban' | 'unban', customTarget?: string) => {
+  const handleRobloxAction = async (action: 'global_message' | 'kick' | 'ban' | 'unban' | 'global_weather', customTarget?: string) => {
     const targetVal = customTarget || robloxTargetUser;
     
     if (action === 'global_message' && !robloxBroadcastMessage.trim()) {
       return toast.warning("Please enter a message to broadcast.");
+    }
+    if (action === 'global_weather' && !robloxGlobalWeather) {
+      return toast.warning("Please select a weather condition.");
     }
     if ((action === 'kick' || action === 'ban') && !targetVal.trim()) {
       return toast.warning("Please specify a target Username or User ID.");
@@ -199,7 +203,7 @@ export default function AdminDashboard() {
         },
         body: JSON.stringify({
           action,
-          target: action === 'global_message' ? robloxBroadcastMessage : targetVal,
+          target: action === 'global_message' ? robloxBroadcastMessage : action === 'global_weather' ? robloxGlobalWeather : targetVal,
           reason: robloxModerationReason,
           duration: robloxBanDuration,
           adminUserId: currentUser.id,
@@ -1381,6 +1385,45 @@ export default function AdminDashboard() {
                         className="w-full bg-[#b8956a] hover:bg-[#b8956a]/85 active:scale-[0.98] text-black font-bold h-11 rounded-md transition-all duration-200 disabled:opacity-50 shadow-md shadow-[#b8956a]/15"
                       >
                         Send Universe Announcement
+                      </button>
+                    </div>
+
+                    {/* Global Weather Control */}
+                    <div className="bg-card border border-border rounded-md p-6 flex flex-col justify-between space-y-6">
+                      <div>
+                        <h3 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-2">
+                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-[#3b82f6]">
+                            <path d="M17.5 19C19.9853 19 22 16.9853 22 14.5C22 12.1382 20.1873 10.2036 17.8824 10.021C17.4093 6.61111 14.4764 4 11 4C7.13401 4 4 7.13401 4 11C4 11.2383 4.01188 11.4739 4.035 11.706C1.72753 12.0151 0 14.0416 0 16.5C0 19.5376 2.46243 22 5.5 22H17.5Z"/>
+                          </svg>
+                          Global Weather Control
+                        </h3>
+                        <p className="text-xs text-muted-foreground mt-1">Change the weather dynamically across the entire active game universe.</p>
+                      </div>
+
+                      <div className="space-y-4">
+                        <div className="space-y-1.5">
+                          <label className="text-[10px] font-bold uppercase text-muted-foreground/75 tracking-wider">Select Weather Condition</label>
+                          <select
+                            value={robloxGlobalWeather}
+                            onChange={(e) => setRobloxGlobalWeather(e.target.value)}
+                            disabled={isSubmittingRoblox}
+                            className="w-full h-[38px] bg-background border border-border rounded px-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[#b8956a]"
+                          >
+                            <option value="Clear">☀️ Clear (Sunny)</option>
+                            <option value="Rain">🌧️ Rain</option>
+                            <option value="Wind">💨 Wind</option>
+                            <option value="Storm">⛈️ Storm</option>
+                            <option value="Blizzard">❄️ Blizzard</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => handleRobloxAction('global_weather')}
+                        disabled={isSubmittingRoblox || !robloxGlobalWeather}
+                        className="w-full bg-[#3b82f6] hover:bg-[#3b82f6]/85 active:scale-[0.98] text-white font-bold h-11 rounded-md transition-all duration-200 disabled:opacity-50 shadow-md shadow-[#3b82f6]/15"
+                      >
+                        Apply Weather Override
                       </button>
                     </div>
 

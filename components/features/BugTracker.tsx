@@ -660,6 +660,104 @@ export function BugTracker({
                             </div>
                           )}
 
+                          {/* Bug/Fix Verification Reactions */}
+                          {bug.status !== 'Verified Fixed' && bug.status !== 'Not a Bug' && (() => {
+                            const reactions = getBugReactions(bug.adminComment);
+                            const userVotedYes = reactions.yes.includes(currentUser.username);
+                            const userVotedDeny = reactions.deny.includes(currentUser.username);
+                            
+                            const isFixedState = ['Fixed Pending to test', 'Fixed'].includes(bug.status || 'New');
+                            
+                            const title = isFixedState 
+                              ? "Fix Verification (Confirm Developer Fix)" 
+                              : "Bug Verification (Confirm Bug Presence)";
+                              
+                            const description = isFixedState
+                              ? "Verify if the bug is resolved. 3 positive votes will automatically close and archive the bug; 3 negative votes will return it to Dev."
+                              : "Confirm if this bug is reproducible in-game. Green indicates it is reproducible; Red indicates it is not reproducible / invalid.";
+                              
+                            const yesLabel = isFixedState ? "Confirm Fix" : "Confirm Bugged";
+                            const denyLabel = isFixedState ? "Deny Fix" : "Not Reproducible";
+                            
+                            return (
+                              <div className="w-full pt-3 pb-2 border-t border-border/40 space-y-2">
+                                <div className="flex items-center justify-between">
+                                  <h4 className="text-[10px] font-bold uppercase text-[#b8956a] tracking-wide">{title}</h4>
+                                  <span className="text-[9px] text-muted-foreground font-semibold">
+                                    Votes: {reactions.yes.length} Y / {reactions.deny.length} N
+                                  </span>
+                                </div>
+                                <p className="text-[10px] text-muted-foreground leading-relaxed">{description}</p>
+                                
+                                <div className="flex gap-3 w-full">
+                                  <div className="flex-1">
+                                    <button 
+                                      type="button"
+                                      disabled={!isTester}
+                                      onClick={async () => {
+                                        if (!isTester) return;
+                                        const updated = saveBugReaction(bug.adminComment, currentUser.username, 'yes');
+                                        const parsedReactions = getBugReactions(updated);
+                                        
+                                        if (isFixedState && parsedReactions.yes.length >= 3) {
+                                          toast.loading("Bug solved by 3 confirm votes! Permanently removing...");
+                                          if (bug.files && bug.files.length > 0) {
+                                            const fileUrls = bug.files.filter((f: any) => f.url).map((f: any) => f.url);
+                                            if (fileUrls.length > 0) {
+                                              try {
+                                                await deleteFilesFromStorage(fileUrls);
+                                              } catch (e) {
+                                                console.error("Error deleting bug attachments:", e);
+                                              }
+                                            }
+                                          }
+                                          const actualDelete = deleteBugReport || deleteBugReportDb;
+                                          await actualDelete(bug.id);
+                                          setBugReports(prev => prev.filter(b => b.id !== bug.id));
+                                          toast.dismiss();
+                                          toast.success("Bug permanently solved and removed from system!");
+                                        } else {
+                                          await updateBugReport(bug.id, { adminComment: updated });
+                                          setBugReports(prev => prev.map(b => b.id === bug.id ? { ...b, adminComment: updated } : b));
+                                          toast.success("Reaction updated!");
+                                        }
+                                      }}
+                                      className={`w-full flex items-center justify-center gap-2 h-9 text-xs font-bold rounded border transition-all select-none ${
+                                        userVotedYes 
+                                          ? 'bg-[#7a9e7e]/15 text-[#7a9e7e] border-[#7a9e7e]/30' 
+                                          : 'bg-background border-border hover:bg-[#3a3530]/20 hover:text-foreground'
+                                      } ${!isTester ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer active:scale-95'}`}
+                                    >
+                                      <ThumbsUp className="w-3.5 h-3.5" />
+                                      {yesLabel} ({reactions.yes.length})
+                                    </button>
+                                  </div>
+                                  
+                                  <div className="flex-1">
+                                    <button 
+                                      type="button"
+                                      disabled={!isTester}
+                                      onClick={() => {
+                                        if (!isTester) return;
+                                        setDenyBugId(bug.id);
+                                        setIsDenyModalOpen(true);
+                                        setDenyFeedback('');
+                                      }}
+                                      className={`w-full flex items-center justify-center gap-2 h-9 text-xs font-bold rounded border transition-all select-none ${
+                                        userVotedDeny 
+                                          ? 'bg-[#a05a50]/15 text-[#a05a50] border-[#a05a50]/30' 
+                                          : 'bg-background border-border hover:bg-[#3a3530]/20 hover:text-foreground'
+                                      } ${!isTester ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer active:scale-95'}`}
+                                    >
+                                      <ThumbsDown className="w-3.5 h-3.5" />
+                                      {denyLabel} ({reactions.deny.length})
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })()}
+
                           {/* Comments log */}
                           <div className="space-y-2">
                             <h5 className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Activity Logs & QA Discussion</h5>
@@ -740,85 +838,6 @@ export function BugTracker({
                                     </>
                                   )}
 
-                                  {bug.status === 'Fixed' && (() => {
-                                    const skippedDirectly = !parseComments(bug.adminComment || '').some((c: any) => c.role === 'Log' && c.text.toLowerCase().includes('status to on testing'));
-                                    if (!skippedDirectly) return null;
-                                    
-                                    const reactions = getBugReactions(bug.adminComment);
-                                    const userVotedYes = reactions.yes.includes(currentUser.username);
-                                    const userVotedDeny = reactions.deny.includes(currentUser.username);
-                                    
-                                    return (
-                                      <div className="w-full mt-4 pt-4 border-t border-border/50 space-y-3">
-                                        <h4 className="text-[10px] font-bold uppercase text-[#b8956a] tracking-wide">Verification Reactions (Direct Admin Fix)</h4>
-                                        <p className="text-xs text-muted-foreground leading-relaxed">Admin marked this fixed directly. Testers, please confirm if it works or deny to reopen. 3 negative verification votes will automatically return it to Dev.</p>
-                                        
-                                        <div className="flex gap-3 w-full">
-                                          <div className="flex-1 relative">
-                                            <motion.button 
-                                              whileHover={{ scale: 1.03 }}
-                                              whileTap={{ scale: 0.97 }}
-                                              onClick={async () => {
-                                                const updated = saveBugReaction(bug.adminComment, currentUser.username, 'yes');
-                                                const parsedReactions = getBugReactions(updated);
-                                                
-                                                if (parsedReactions.yes.length >= 3) {
-                                                  toast.loading("Bug solved by 3 confirm votes! Permanently removing...");
-                                                  if (bug.files && bug.files.length > 0) {
-                                                    const fileUrls = bug.files.filter((f: any) => f.url).map((f: any) => f.url);
-                                                    if (fileUrls.length > 0) {
-                                                      try {
-                                                        await deleteFilesFromStorage(fileUrls);
-                                                      } catch (e) {
-                                                        console.error("Error deleting bug attachments:", e);
-                                                      }
-                                                    }
-                                                  }
-                                                  const actualDelete = deleteBugReport || deleteBugReportDb;
-                                                  await actualDelete(bug.id);
-                                                  setBugReports(prev => prev.filter(b => b.id !== bug.id));
-                                                  toast.dismiss();
-                                                  toast.success("Bug permanently solved and removed from system!");
-                                                } else {
-                                                  await updateBugReport(bug.id, { adminComment: updated });
-                                                  setBugReports(prev => prev.map(b => b.id === bug.id ? { ...b, adminComment: updated } : b));
-                                                  toast.success("Reaction updated!");
-                                                }
-                                              }}
-                                              className={`w-full flex items-center justify-center gap-2 h-9 text-xs font-extrabold tracking-tight rounded-xl border transition-all hover:-translate-y-0.5 active:scale-95 ${
-                                                userVotedYes 
-                                                  ? 'bg-[#7a9e7e]/15 text-[#7a9e7e] border-[#7a9e7e]/30 hover:bg-[#7a9e7e]/25' 
-                                                  : 'bg-card border-border/80 hover:bg-muted/70 hover:text-foreground'
-                                              }`}
-                                            >
-                                              <ThumbsUp className="w-4 h-4" />
-                                              Confirm Fix ({reactions.yes.length})
-                                            </motion.button>
-                                          </div>
-                                          
-                                          <div className="flex-1 relative">
-                                            <motion.button 
-                                              whileHover={{ scale: 1.03 }}
-                                              whileTap={{ scale: 0.97 }}
-                                              onClick={() => {
-                                                setDenyBugId(bug.id);
-                                                setIsDenyModalOpen(true);
-                                                setDenyFeedback('');
-                                              }}
-                                              className={`w-full flex items-center justify-center gap-2 h-9 text-xs font-extrabold tracking-tight rounded-xl border transition-all hover:-translate-y-0.5 active:scale-95 ${
-                                                userVotedDeny 
-                                                  ? 'bg-[#a05a50]/15 text-[#a05a50] border-[#a05a50]/30 hover:bg-[#a05a50]/25' 
-                                                  : 'bg-card border-border/80 hover:bg-muted/70 hover:text-foreground'
-                                              }`}
-                                            >
-                                              <ThumbsDown className="w-4 h-4" />
-                                              Deny Fix ({reactions.deny.length})
-                                            </motion.button>
-                                          </div>
-                                        </div>
-                                      </div>
-                                    );
-                                  })()}
                                 </>
                               )}
 
@@ -927,10 +946,8 @@ export function BugTracker({
                     const bug = bugReports.find(b => b.id === denyBugId);
                     if (!bug) return;
 
-                    const reactions = getBugReactions(bug.adminComment);
-                    const userVotedDeny = reactions.deny.includes(currentUser.username);
-                    const currentDenyCount = reactions.deny.length;
-                    const isReopening = !userVotedDeny && (currentDenyCount + 1 >= 3);
+                    const isFixedState = ['Fixed Pending to test', 'Fixed'].includes(bug.status || '');
+                    const isReopening = isFixedState && !userVotedDeny && (currentDenyCount + 1 >= 3);
 
                     let updated = saveBugReaction(bug.adminComment, currentUser.username, 'deny');
                     updated = appendComment(updated, `Verification Denied Feedback: ${denyFeedback}`, currentUser.username, currentUser.role);
@@ -973,9 +990,11 @@ export function BugTracker({
                     setDenyFeedback('');
                     setExpandedBugId(null);
                   }}
-                  className="bg-[#a05a50]/15 text-[#a05a50] border border-[#a05a50]/20 hover:bg-[#a05a50]/25 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-9 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow"
+                  className="bg-[#a05a50]/15 text-[#a05a50] border border-[#a05a50]/20 hover:bg-[#a05a50]/25 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-9 px-4.5 text-xs font-extrabold tracking-tight rounded-md shadow"
                 >
-                  Deny Fix & Vote Reopen
+                  {denyBugId !== null && ['Fixed Pending to test', 'Fixed'].includes(bugReports.find(b => b.id === denyBugId)?.status || '')
+                    ? "Deny Fix & Vote Reopen"
+                    : "Submit Negative Reaction"}
                 </Button>
               </div>
             </motion.div>

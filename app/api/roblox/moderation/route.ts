@@ -116,6 +116,39 @@ export async function POST(req: Request) {
     }
 
     // 2. Process Actions
+    if (action === 'global_weather') {
+      if (!target || target.trim() === '') {
+        return NextResponse.json({ error: 'Weather target is required.' }, { status: 400 });
+      }
+
+      const url = `https://apis.roblox.com/cloud/v2/universes/${universeId}:publishMessage`;
+      const payload = {
+        topic: 'ZeroDownModeration',
+        message: JSON.stringify({
+          action: 'global_weather',
+          weather: target.trim(),
+          sender: body.senderName || 'Administrator',
+        }),
+      };
+
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'x-api-key': apiKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error(`Roblox MessagingService API returned ${response.status}: ${errorText}`);
+        return NextResponse.json({ error: `Roblox API Error: ${errorText}` }, { status: response.status });
+      }
+
+      return NextResponse.json({ success: true, message: `Global weather changed to ${target}!` });
+    }
+
     if (action === 'global_message') {
       if (!target || target.trim() === '') {
         return NextResponse.json({ error: 'Message content is required.' }, { status: 400 });
