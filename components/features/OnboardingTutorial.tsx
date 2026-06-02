@@ -106,7 +106,7 @@ export function OnboardingTutorial({ role, onClose }: OnboardingTutorialProps) {
         <div className="p-8 space-y-7">
           {/* Badge */}
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider bg-[#b8956a]/15 text-[#b8956a] border border-[#b8956a]/25 shadow-sm">
-            <Sparkles className="w-3.5 h-3.5 animate-pulse" />
+            <Sparkles className="w-3.5 h-3.5" />
             <span>Interactive Onboarding</span>
           </div>
 

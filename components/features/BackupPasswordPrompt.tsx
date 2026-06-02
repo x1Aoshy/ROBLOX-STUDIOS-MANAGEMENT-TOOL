@@ -100,7 +100,7 @@ export function BackupPasswordPrompt({ currentUser, onPasswordSet }: BackupPassw
             className="relative w-full max-w-[400px] overflow-hidden bg-card border border-border rounded-xl shadow-xl p-6"
           >
             <div className="flex flex-col items-center text-center space-y-4">
-              <div className="bg-[#b8956a]/15 text-[#b8956a] h-12 w-12 rounded-full flex items-center justify-center animate-pulse">
+              <div className="bg-[#b8956a]/15 text-[#b8956a] h-12 w-12 rounded-full flex items-center justify-center">
                 <KeyRound className="w-5 h-5" />
               </div>
 

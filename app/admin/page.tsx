@@ -1054,7 +1054,7 @@ export default function AdminDashboard() {
                           
                           return filteredList.map(u => {
                             const isMe = u.id === currentUser.id;
-                            const status = isMe ? sync.myStatus : (sync.userStatuses[u.id] || 'offline');
+                            const status = isMe ? sync.myStatus : (sync.userStatuses[u.id] || (u.auth_id ? sync.userStatuses[u.auth_id] : undefined) || 'offline');
                             const statusColor = 
                               status === 'online' ? 'bg-[#7a9e7e]' : 
                               status === 'dnd' ? 'bg-[#a05a50]' : 
@@ -1315,7 +1315,7 @@ export default function AdminDashboard() {
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full bg-[#7a9e7e]/10 text-[#7a9e7e] border border-[#7a9e7e]/20">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#7a9e7e] animate-pulse" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#7a9e7e]" />
                         Open Cloud Synced
                       </span>
                       <button 

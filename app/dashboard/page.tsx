@@ -724,7 +724,7 @@ export default function DeveloperDashboard() {
                           
                           return filteredList.map(u => {
                             const isMe = u.id === currentUser.id;
-                            const status = isMe ? sync.myStatus : (sync.userStatuses[u.id] || 'offline');
+                            const status = isMe ? sync.myStatus : (sync.userStatuses[u.id] || (u.auth_id ? sync.userStatuses[u.auth_id] : undefined) || 'offline');
                             const statusColor = 
                               status === 'online' ? 'bg-[#7a9e7e]' : 
                               status === 'dnd' ? 'bg-[#a05a50]' : 

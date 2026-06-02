@@ -531,12 +531,11 @@ export function BugTracker({
             <motion.div 
               initial={{ opacity: 0, scale: 0.98 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="bg-card/40 border border-border/80 p-12 rounded-md flex flex-col items-center justify-center text-center select-none shadow-offset"
+              className="bg-card border border-border p-12 rounded-md flex flex-col items-center justify-center text-center select-none shadow-sm"
             >
               <div className="relative mb-4 flex items-center justify-center">
-                <div className="absolute -inset-4 rounded-full bg-gradient-to-tr from-[#7a9e7e]/15 to-[#7a8da0]/15 blur-xl opacity-50" />
-                <div className="w-16 h-16 rounded-full bg-card border border-border flex items-center justify-center shadow-md relative z-10">
-                  <Gamepad className="w-7 h-7 text-[#7a9e7e] stroke-[1.25] animate-pulse" />
+                <div className="w-16 h-16 rounded-full bg-card border border-border flex items-center justify-center shadow-sm relative z-10">
+                  <Gamepad className="w-6 h-6 text-[#7a9e7e] stroke-[1.2]" />
                 </div>
               </div>
               <h4 className="text-xs font-bold text-foreground">No bug logs match these filters</h4>
@@ -549,7 +548,7 @@ export function BugTracker({
                 {isTester ? (
                   <Button 
                     onClick={() => setActiveSubTab('report')}
-                    className="bg-[#b8956a] hover:bg-[#b8956a]/85 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-black h-9 px-5 text-xs font-bold rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.25)] flex items-center gap-1.5"
+                    className="bg-[#b8956a] hover:bg-[#b8956a]/85 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-black h-9 px-4 text-xs font-bold rounded-md shadow-sm flex items-center gap-1.5"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Report your First Bug</span>

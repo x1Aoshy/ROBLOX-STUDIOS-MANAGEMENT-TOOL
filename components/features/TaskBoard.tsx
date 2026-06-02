@@ -368,12 +368,11 @@ export function TaskBoard({
           <motion.div 
             initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="bg-card/40 border border-border/80 p-12 rounded-md flex flex-col items-center justify-center text-center select-none shadow-offset"
+            className="bg-card border border-border p-12 rounded-md flex flex-col items-center justify-center text-center select-none shadow-sm"
           >
             <div className="relative mb-4 flex items-center justify-center">
-              <div className="absolute -inset-4 rounded-full bg-gradient-to-tr from-[#b8956a]/15 to-[#7a9e7e]/15 blur-xl opacity-50" />
-              <div className="w-16 h-16 rounded-full bg-card border border-border flex items-center justify-center shadow-md relative z-10">
-                <Inbox className="w-7 h-7 text-[#b8956a] stroke-[1.25]" />
+              <div className="w-16 h-16 rounded-full bg-card border border-border flex items-center justify-center shadow-sm relative z-10">
+                <Inbox className="w-6 h-6 text-[#b8956a] stroke-[1.2]" />
               </div>
             </div>
             <h4 className="text-xs font-bold text-foreground">No tasks matching filters</h4>
@@ -387,7 +386,7 @@ export function TaskBoard({
                 onNavigateToTab && (
                   <Button 
                     onClick={() => onNavigateToTab('chat')}
-                    className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)] flex items-center gap-1.5"
+                    className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-9 px-4 text-xs font-bold rounded-md shadow-sm flex items-center gap-1.5"
                   >
                     <MessageCircle className="w-4 h-4" />
                     <span>Go to Team Chat</span>

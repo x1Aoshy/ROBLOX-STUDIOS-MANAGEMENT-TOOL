@@ -48,7 +48,7 @@ export function ChatSystem({
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
   const getSenderAvatar = (senderId: string) => {
-    const u = users.find(x => x.id === senderId);
+    const u = users.find(x => x.id === senderId || x.auth_id === senderId);
     return u ? (u.avatarUrl || u.avatarurl) : null;
   };
   const [reactionTargetId, setReactionTargetId] = useState<number | null>(null);
@@ -127,7 +127,7 @@ export function ChatSystem({
   const testerUsers = users.filter(u => u.role === 'Tester' && u.id !== currentUser.id);
   const devUsers = users.filter(u => u.role !== 'Admin' && u.role !== 'Tester' && u.id !== currentUser.id && (isGekkoH || u.role !== 'Admin'));
 
-  const activeChatUser = users.find(u => u.id === activeChat);
+  const activeChatUser = users.find(u => u.id === activeChat || u.auth_id === activeChat);
   const currentChatMessages = messages.filter(m => {
     if (activeChat === 'global') {
       return m.receiverId === 'global' || !m.receiverId;
@@ -173,7 +173,12 @@ export function ChatSystem({
             <div className="space-y-1">
               <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider px-2">Admins</p>
               {adminUsers.map(user => {
-                const status = userStatuses[user.id] || 'offline';
+                const status = userStatuses[user.id] || (user.auth_id ? userStatuses[user.auth_id] : undefined) || 'offline';
+                const statusColor = 
+                  status === 'online' ? 'bg-[#7a9e7e]' : 
+                  status === 'dnd' ? 'bg-[#a05a50]' : 
+                  status === 'snooze' ? 'bg-[#b8956a]' : 
+                  'bg-zinc-500/40';
                 return (
                   <button
                     key={user.id}
@@ -189,7 +194,7 @@ export function ChatSystem({
                             getInitials(user.username)
                           )}
                         </div>
-                        <span className={`absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full ring-1 ring-background ${status === 'online' ? 'bg-[#7a9e7e]' : status === 'dnd' ? 'bg-[#a05a50]' : 'bg-[#b8956a]'}`} />
+                        <span className={`absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full ring-1 ring-background ${statusColor}`} />
                       </div>
                       <span className="truncate">{user.username}</span>
                     </div>
@@ -207,7 +212,12 @@ export function ChatSystem({
             <div className="space-y-1">
               <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider px-2">Developers</p>
               {devUsers.map(user => {
-                const status = userStatuses[user.id] || 'offline';
+                const status = userStatuses[user.id] || (user.auth_id ? userStatuses[user.auth_id] : undefined) || 'offline';
+                const statusColor = 
+                  status === 'online' ? 'bg-[#7a9e7e]' : 
+                  status === 'dnd' ? 'bg-[#a05a50]' : 
+                  status === 'snooze' ? 'bg-[#b8956a]' : 
+                  'bg-zinc-500/40';
                 return (
                   <button
                     key={user.id}
@@ -223,7 +233,7 @@ export function ChatSystem({
                             getInitials(user.username)
                           )}
                         </div>
-                        <span className={`absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full ring-1 ring-background ${status === 'online' ? 'bg-[#7a9e7e]' : status === 'dnd' ? 'bg-[#a05a50]' : 'bg-[#b8956a]'}`} />
+                        <span className={`absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full ring-1 ring-background ${statusColor}`} />
                       </div>
                       <span className="truncate">{user.username} <span className="text-[9px] opacity-60">({user.role})</span></span>
                     </div>
@@ -241,7 +251,12 @@ export function ChatSystem({
             <div className="space-y-1">
               <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider px-2">QA / Testers</p>
               {testerUsers.map(user => {
-                const status = userStatuses[user.id] || 'offline';
+                const status = userStatuses[user.id] || (user.auth_id ? userStatuses[user.auth_id] : undefined) || 'offline';
+                const statusColor = 
+                  status === 'online' ? 'bg-[#7a9e7e]' : 
+                  status === 'dnd' ? 'bg-[#a05a50]' : 
+                  status === 'snooze' ? 'bg-[#b8956a]' : 
+                  'bg-zinc-500/40';
                 return (
                   <button
                     key={user.id}
@@ -257,7 +272,7 @@ export function ChatSystem({
                             getInitials(user.username)
                           )}
                         </div>
-                        <span className={`absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full ring-1 ring-background ${status === 'online' ? 'bg-[#7a9e7e]' : status === 'dnd' ? 'bg-[#a05a50]' : 'bg-[#b8956a]'}`} />
+                        <span className={`absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full ring-1 ring-background ${statusColor}`} />
                       </div>
                       <span className="truncate">{user.username}</span>
                     </div>
@@ -299,7 +314,17 @@ export function ChatSystem({
                         getInitials(activeChatUser?.username || 'User')
                       )}
                     </div>
-                    <span className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-1 ring-background ${userStatuses[activeChat] === 'online' ? 'bg-[#7a9e7e]' : userStatuses[activeChat] === 'dnd' ? 'bg-[#a05a50]' : 'bg-[#b8956a]'}`} />
+                    {(() => {
+                      const activeStatus = userStatuses[activeChat] || (activeChatUser?.auth_id ? userStatuses[activeChatUser.auth_id] : undefined) || 'offline';
+                      const statusColor = 
+                        activeStatus === 'online' ? 'bg-[#7a9e7e]' : 
+                        activeStatus === 'dnd' ? 'bg-[#a05a50]' : 
+                        activeStatus === 'snooze' ? 'bg-[#b8956a]' : 
+                        'bg-zinc-500/40';
+                      return (
+                        <span className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-1 ring-background ${statusColor}`} />
+                      );
+                    })()}
                   </div>
                   <span className="font-bold text-sm text-foreground truncate">{activeChatUser?.username}</span>
                   <span className="text-[10px] text-muted-foreground">({activeChatUser?.role})</span>
@@ -319,9 +344,8 @@ export function ChatSystem({
               className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 select-none"
             >
               <div className="relative mb-4 flex items-center justify-center">
-                <div className="absolute -inset-4 rounded-full bg-gradient-to-tr from-[#b8956a]/10 to-[#7a8da0]/10 blur-xl opacity-60" />
-                <div className="w-16 h-16 rounded-full bg-card/65 border border-border/80 flex items-center justify-center shadow-offset relative z-10">
-                  <MessageSquareDashed className="w-8 h-8 text-[#b8956a] stroke-[1.25] animate-pulse" />
+                <div className="w-16 h-16 rounded-full bg-card border border-border flex items-center justify-center relative z-10">
+                  <MessageSquareDashed className="w-7 h-7 text-[#b8956a] stroke-[1.2]" />
                 </div>
               </div>
               <h4 className="text-xs font-bold text-foreground">No messages here yet</h4>
