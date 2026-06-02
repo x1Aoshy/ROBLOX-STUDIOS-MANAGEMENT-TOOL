@@ -246,9 +246,9 @@ export default function DeveloperDashboard() {
   const activeTasksList = myTasks.filter(t => ['Todo', 'In Progress', 'Needs Revision'].includes(t.status));
   const activeTasksCount = activeTasksList.length;
 
-  let workloadColor = "bg-[#7a9e7e] text-foreground border-[#7a9e7e]/20"; 
-  if (activeTasksCount > 3 && activeTasksCount <= 5) workloadColor = "bg-[#b8956a] text-black border-[#b8956a]/20"; 
-  else if (activeTasksCount >= 6) workloadColor = "bg-[#a05a50] text-foreground border-[#a05a50]/20"; 
+  let workloadColor = "bg-[#7a9e7e] text-zinc-950 font-bold"; 
+  if (activeTasksCount > 3 && activeTasksCount <= 5) workloadColor = "bg-[#b8956a] text-zinc-950 font-bold"; 
+  else if (activeTasksCount >= 6) workloadColor = "bg-[#a05a50] text-white font-bold"; 
 
   const bugReportsCount = sync.bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened', 'Fixed Pending to test'].includes(b.status)).length;
 
@@ -286,7 +286,7 @@ export default function DeveloperDashboard() {
                 {[
                   { id: 'home', icon: Home, label: 'Overview' },
                   { id: 'tasks', icon: ListTodo, label: 'Task Management', badge: activeTasksCount, badgeColor: workloadColor },
-                  { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount, badgeColor: 'bg-[#b8956a] text-black border-[#b8956a]/20' },
+                  { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount, badgeColor: 'bg-[#b8956a] text-zinc-950 font-bold' },
                   { id: 'chat', icon: MessageCircle, label: 'Team Chat' },
                 ].map(item => (
                   <button
@@ -303,8 +303,8 @@ export default function DeveloperDashboard() {
                   >
                     <item.icon className="w-5 h-5 shrink-0 mr-3" />
                     <span className="text-sm font-medium flex-1 text-left">{item.label}</span>
-                    {item.badge && item.badge > 0 ? (
-                      <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold border shrink-0 ${item.badgeColor}`}>
+                    {(item.badge ?? 0) > 0 ? (
+                      <span className={`min-w-[20px] h-5 px-1.5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 shadow-sm ${item.badgeColor}`}>
                         {item.badge}
                       </span>
                     ) : null}
@@ -328,7 +328,7 @@ export default function DeveloperDashboard() {
           {[
             { id: 'home', icon: Home, label: 'Overview' },
             { id: 'tasks', icon: ListTodo, label: 'Task Management', badge: activeTasksCount, badgeColor: workloadColor },
-            { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount, badgeColor: 'bg-[#b8956a] text-black border-[#b8956a]/20' },
+            { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount, badgeColor: 'bg-[#b8956a] text-zinc-950 font-bold' },
             { id: 'chat', icon: MessageCircle, label: 'Team Chat' },
           ].map(item => (
             <button 
@@ -341,15 +341,15 @@ export default function DeveloperDashboard() {
               {activeTab === item.id && <div className="absolute left-0 w-0.5 h-5 bg-foreground rounded-r-sm" />}
               <div className="relative flex items-center justify-center ml-1 shrink-0">
                 <item.icon className="w-5 h-5" />
-                {item.badge && item.badge > 0 && (
-                  <span className={`absolute -top-2 -right-2.5 flex items-center justify-center min-w-[15px] h-[15px] px-1 text-[9px] font-bold rounded-full border border-background z-10 transition-all duration-300 group-hover:opacity-0 group-hover:scale-50 ${item.badgeColor}`}>
+                {(item.badge ?? 0) > 0 && (
+                  <span className={`absolute -top-1.5 -right-2 flex items-center justify-center min-w-[16px] h-4 px-1 text-[9.5px] font-bold rounded-full z-10 transition-all duration-300 group-hover:opacity-0 group-hover:scale-50 shadow-sm ${item.badgeColor}`}>
                     {item.badge}
                   </span>
                 )}
               </div>
               <span className="ml-4 text-sm font-semibold whitespace-nowrap overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity duration-300">{item.label}</span>
-              {item.badge && item.badge > 0 && (
-                <span className={`absolute right-3 hidden group-hover:flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[9px] font-bold rounded border ${item.badgeColor}`}>
+              {(item.badge ?? 0) > 0 && (
+                <span className={`absolute right-3 hidden group-hover:flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[9.5px] font-bold rounded-full shadow-sm ${item.badgeColor}`}>
                   {item.badge}
                 </span>
               )}

@@ -258,8 +258,8 @@ export function BugTracker({
     <div className="space-y-6 select-none">
       
       {/* Descriptive UX Header */}
-      <div className="bg-card border border-border/80 p-5 rounded-md shadow-sm">
-        <h2 className="text-base font-bold text-foreground">
+      <div className="bg-card/90 backdrop-blur-md border border-border/60 p-5 rounded-xl shadow-[0_4px_14px_0_rgba(184,149,106,0.08)]">
+        <h2 className="text-base font-extrabold tracking-tight text-foreground">
           {isTester 
             ? "Verify and report scripting bugs on the Roblox server" 
             : isAdmin 
@@ -276,7 +276,7 @@ export function BugTracker({
       </div>
       
       {/* 1. Header Toolbar (Subtabs & QA Filters) */}
-      <div className="bg-card border border-border p-4 rounded-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-card/90 backdrop-blur-md border border-border/60 p-4 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex bg-[#1c1917]/25 p-1 rounded border border-border/80 self-start shrink-0">
           <button 
             onClick={() => setActiveSubTab('active')} 
@@ -516,7 +516,7 @@ export function BugTracker({
             </Button>
             <Button 
               onClick={submitReport} 
-              className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded shadow-md shadow-primary/15"
+              className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)]"
             >
               File Bug Report
             </Button>
@@ -549,7 +549,7 @@ export function BugTracker({
                 {isTester ? (
                   <Button 
                     onClick={() => setActiveSubTab('report')}
-                    className="bg-[#b8956a] hover:bg-[#b8956a]/85 active:scale-95 transition-all duration-200 text-black h-9 px-5 text-xs font-bold rounded shadow-md shadow-[#b8956a]/15 flex items-center gap-1.5"
+                    className="bg-[#b8956a] hover:bg-[#b8956a]/85 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-black h-9 px-5 text-xs font-bold rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.25)] flex items-center gap-1.5"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Report your First Bug</span>
@@ -558,7 +558,7 @@ export function BugTracker({
                   onNavigateToTab && (
                     <Button 
                       onClick={() => onNavigateToTab('chat')}
-                      className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded shadow-md shadow-primary/10 flex items-center gap-1.5"
+                      className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)] flex items-center gap-1.5"
                     >
                       <MessageSquare className="w-4 h-4" />
                       <span>Go to Team Chat</span>
@@ -574,7 +574,7 @@ export function BugTracker({
               const isBugActive = ['New', 'In Progress', 'Reopened', 'Fixed Pending to test'].includes(bug.status || 'New');
 
               return (
-                <div key={bug.id} className="bg-card border border-border rounded-md overflow-hidden">
+                <div key={bug.id} className="bg-card/90 backdrop-blur-md border border-border/60 rounded-xl overflow-hidden hover:shadow-lg hover:-translate-y-0.5 hover:border-border/80 transition-all duration-200">
                   
                   {/* Row content */}
                   <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -707,14 +707,14 @@ export function BugTracker({
                                   {bug.status !== 'In Progress' && (
                                     <Button
                                       onClick={() => submitStatusUpdate(bug.id, 'In Progress')}
-                                      className="bg-primary text-primary-foreground hover:opacity-95 h-8 px-4 text-xs font-semibold rounded"
+                                      className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-8 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)]"
                                     >
                                       Accept & Fix
                                     </Button>
                                   )}
                                   <Button
                                     onClick={() => submitStatusUpdate(bug.id, 'Fixed Pending to test')}
-                                    className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 text-black h-8 px-4 text-xs font-semibold rounded shadow-sm"
+                                    className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-zinc-950 h-8 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(122,158,126,0.2)]"
                                   >
                                     Mark Fixed (Pending QA)
                                   </Button>
@@ -728,13 +728,13 @@ export function BugTracker({
                                     <>
                                       <Button
                                         onClick={() => submitStatusUpdate(bug.id, 'Reopened')}
-                                        className="bg-card hover:bg-[#a05a50]/15 text-[#a05a50] border border-[#a05a50]/20 h-8 px-4 text-xs font-semibold rounded"
+                                        className="bg-card hover:bg-[#a05a50]/15 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-[#a05a50] border border-[#a05a50]/20 h-8 px-4.5 text-xs font-extrabold tracking-tight rounded-full"
                                       >
                                         Fail Test (Reopen)
                                       </Button>
                                       <Button
                                         onClick={() => submitStatusUpdate(bug.id, 'Verified Fixed')}
-                                        className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 text-black h-8 px-4 text-xs font-semibold rounded shadow-sm"
+                                        className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-zinc-950 h-8 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(122,158,126,0.2)]"
                                       >
                                         Pass Test (Close Bug)
                                       </Button>
@@ -786,7 +786,7 @@ export function BugTracker({
                                                   toast.success("Reaction updated!");
                                                 }
                                               }}
-                                              className={`w-full flex items-center justify-center gap-2 h-9 text-xs font-semibold rounded-md border transition-all ${
+                                              className={`w-full flex items-center justify-center gap-2 h-9 text-xs font-extrabold tracking-tight rounded-xl border transition-all hover:-translate-y-0.5 active:scale-95 ${
                                                 userVotedYes 
                                                   ? 'bg-[#7a9e7e]/15 text-[#7a9e7e] border-[#7a9e7e]/30 hover:bg-[#7a9e7e]/25' 
                                                   : 'bg-card border-border/80 hover:bg-muted/70 hover:text-foreground'
@@ -806,7 +806,7 @@ export function BugTracker({
                                                 setIsDenyModalOpen(true);
                                                 setDenyFeedback('');
                                               }}
-                                              className={`w-full flex items-center justify-center gap-2 h-9 text-xs font-semibold rounded-md border transition-all ${
+                                              className={`w-full flex items-center justify-center gap-2 h-9 text-xs font-extrabold tracking-tight rounded-xl border transition-all hover:-translate-y-0.5 active:scale-95 ${
                                                 userVotedDeny 
                                                   ? 'bg-[#a05a50]/15 text-[#a05a50] border-[#a05a50]/30 hover:bg-[#a05a50]/25' 
                                                   : 'bg-card border-border/80 hover:bg-muted/70 hover:text-foreground'
@@ -829,7 +829,7 @@ export function BugTracker({
                                   {bug.status !== 'Verified Fixed' && bug.status !== 'Fixed' && (
                                     <Button
                                       onClick={() => submitStatusUpdate(bug.id, 'Verified Fixed')}
-                                      className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/85 active:scale-95 transition-all duration-200 text-black font-bold h-8 px-4.5 text-xs rounded shadow-md shadow-[#7a9e7e]/15"
+                                      className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/85 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-black font-extrabold tracking-tight h-8 px-4.5 text-xs rounded-full shadow-[0_4px_14px_0_rgba(122,158,126,0.2)]"
                                     >
                                       Approve & Close
                                     </Button>
@@ -837,7 +837,7 @@ export function BugTracker({
                                   <Button
                                     onClick={() => submitStatusUpdate(bug.id, 'Not a Bug')}
                                     variant="outline"
-                                    className="border-border/80 text-foreground hover:bg-muted/70 active:scale-95 transition-all duration-200 h-8 px-3.5 text-xs font-semibold rounded"
+                                    className="border-border/80 text-foreground hover:bg-muted/70 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-8 px-4 text-xs font-semibold rounded-full"
                                   >
                                     Invalid (Not a Bug)
                                   </Button>
@@ -847,7 +847,7 @@ export function BugTracker({
                               {/* Universal log append */}
                               <Button
                                 onClick={() => submitStatusUpdate(bug.id, bug.status || 'New')}
-                                className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-8 px-4 text-xs font-bold rounded shadow-md shadow-primary/10 flex items-center gap-1.5"
+                                className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-8 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)] flex items-center gap-1.5"
                               >
                                 <Send className="w-3.5 h-3.5 shrink-0" />
                                 <span>Save Comment</span>
@@ -874,7 +874,7 @@ export function BugTracker({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-card border border-border rounded-md max-w-md w-full overflow-hidden shadow-2xl"
+              className="bg-card/95 backdrop-blur-lg border border-border/60 rounded-2xl max-w-md w-full overflow-hidden shadow-[0_10px_30px_rgba(0,0,0,0.3)]"
             >
               <div className="p-5 border-b border-border bg-[#1c1917]/10 flex items-center justify-between">
                 <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
@@ -966,7 +966,7 @@ export function BugTracker({
                     setDenyFeedback('');
                     setExpandedBugId(null);
                   }}
-                  className="bg-[#a05a50]/15 text-[#a05a50] border border-[#a05a50]/20 hover:bg-[#a05a50]/25 active:scale-95 transition-all duration-200 h-9 px-4 text-xs font-bold rounded shadow"
+                  className="bg-[#a05a50]/15 text-[#a05a50] border border-[#a05a50]/20 hover:bg-[#a05a50]/25 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-9 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow"
                 >
                   Deny Fix & Vote Reopen
                 </Button>

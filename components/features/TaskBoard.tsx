@@ -150,8 +150,8 @@ export function TaskBoard({
     <div className="space-y-6 select-none">
       
       {/* Descriptive UX Header */}
-      <div className="bg-card border border-border/80 p-5 rounded-md shadow-sm">
-        <h2 className="text-base font-bold text-foreground">
+      <div className="bg-card/90 backdrop-blur-md border border-border/60 p-5 rounded-xl shadow-[0_4px_14px_0_rgba(184,149,106,0.08)]">
+        <h2 className="text-base font-extrabold tracking-tight text-foreground">
           {!isAdmin 
             ? "Collaborate on your assigned tasks and submit evidence" 
             : "Oversee progress, assign tasks, and evaluate quality control"}
@@ -164,8 +164,8 @@ export function TaskBoard({
       </div>
       
       {/* 1. Header Toolbar (Sub-Tabs & Filtering Controls) */}
-      <div className="bg-card border border-border p-4 rounded-md flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex bg-[#1c1917]/25 p-1 rounded border border-border/80 self-start shrink-0">
+      <div className="bg-card/90 backdrop-blur-md border border-border/60 p-4 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex bg-[#1c1917]/25 p-1 rounded-lg border border-border/80 self-start shrink-0">
           {isAdmin ? (
             <>
               <button onClick={() => setTaskSubTab('assign')} className={`px-4 py-1.5 rounded text-xs font-semibold transition-colors ${taskSubTab === 'assign' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>Assign Board</button>
@@ -242,7 +242,7 @@ export function TaskBoard({
           {isAdmin && taskSubTab === 'assign' && (
             <Button 
               onClick={() => setIsAddingTask(true)} 
-              className="bg-[#b8956a] hover:bg-[#b8956a]/85 active:scale-95 transition-all duration-200 text-black h-9 px-4 text-xs font-bold rounded shrink-0 shadow-md shadow-[#b8956a]/15 flex items-center gap-1.5"
+              className="bg-[#b8956a] hover:bg-[#b8956a]/85 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-black h-9 px-4 text-xs font-extrabold tracking-tight rounded-full shrink-0 shadow-[0_4px_14px_0_rgba(184,149,106,0.25)] flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5 font-bold" />
               <span>Create Task</span>
@@ -259,7 +259,7 @@ export function TaskBoard({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-card border border-border rounded-md max-w-md w-full overflow-hidden shadow-2xl"
+              className="bg-card/95 backdrop-blur-lg border border-border/60 rounded-2xl max-w-md w-full overflow-hidden shadow-[0_10px_30px_rgba(0,0,0,0.3)]"
             >
               <div className="p-5 border-b border-border bg-[#1c1917]/10 flex items-center justify-between">
                 <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
@@ -387,7 +387,7 @@ export function TaskBoard({
                 onNavigateToTab && (
                   <Button 
                     onClick={() => onNavigateToTab('chat')}
-                    className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded shadow-md shadow-primary/10 flex items-center gap-1.5"
+                    className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)] flex items-center gap-1.5"
                   >
                     <MessageCircle className="w-4 h-4" />
                     <span>Go to Team Chat</span>
@@ -397,7 +397,7 @@ export function TaskBoard({
                 taskSubTab === 'assign' ? (
                   <Button 
                     onClick={() => setIsAddingTask(true)}
-                    className="bg-[#b8956a] hover:bg-[#b8956a]/85 active:scale-95 transition-all duration-200 text-black h-9 px-5 text-xs font-bold rounded shadow-md shadow-[#b8956a]/15 flex items-center gap-1.5"
+                    className="bg-[#b8956a] hover:bg-[#b8956a]/85 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-black h-9 px-5 text-xs font-bold rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.25)] flex items-center gap-1.5"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Create your First Task</span>
@@ -406,7 +406,7 @@ export function TaskBoard({
                   onNavigateToTab && (
                     <Button 
                       onClick={() => onNavigateToTab('team')}
-                      className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded shadow-md shadow-primary/10 flex items-center gap-1.5"
+                      className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)] flex items-center gap-1.5"
                     >
                       <User className="w-4 h-4" />
                       <span>Manage Team Members</span>
@@ -426,7 +426,7 @@ export function TaskBoard({
             return (
               <div 
                 key={task.id} 
-                className="bg-card border border-border rounded-md overflow-hidden hover:shadow-md transition-shadow"
+                className="bg-card/90 backdrop-blur-md border border-border/60 rounded-xl overflow-hidden hover:shadow-lg hover:-translate-y-0.5 hover:border-border/80 transition-all duration-200"
               >
                 {/* Main Row */}
                 <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -485,7 +485,7 @@ export function TaskBoard({
                         {isTaskReview && (
                           <Button 
                             onClick={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
-                            className="bg-[#b8956a] hover:bg-[#b8956a]/85 active:scale-95 transition-all duration-200 text-black h-8 px-3 text-xs font-bold rounded shadow-md shadow-[#b8956a]/15 flex items-center gap-1.5"
+                            className="bg-[#b8956a] hover:bg-[#b8956a]/85 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-black h-8 px-3.5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.2)] flex items-center gap-1.5"
                           >
                             <ClipboardCheck className="w-3.5 h-3.5" />
                             <span>Evaluate Proof</span>
@@ -495,7 +495,7 @@ export function TaskBoard({
                           <Button
                             onClick={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
                             variant="outline"
-                            className="border-border/80 text-foreground hover:bg-muted/70 active:scale-95 transition-all duration-200 h-8 px-3.5 text-xs font-semibold rounded"
+                            className="border-border/80 text-foreground hover:bg-muted/70 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-8 px-4 text-xs font-semibold rounded-full"
                           >
                             <span>Ping Dev</span>
                           </Button>
@@ -514,7 +514,7 @@ export function TaskBoard({
                                 toast.success("Task moved to In Progress!");
                               }
                             }}
-                            className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-8 px-4 text-xs font-bold rounded shadow-md shadow-primary/10"
+                            className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-zinc-950 h-8 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(122,158,126,0.2)]"
                           >
                             Start Task
                           </Button>
@@ -526,7 +526,7 @@ export function TaskBoard({
                               updateSingleTask(task.id, { status: 'In Progress' });
                               toast.info("Resuming progress. Status set to In Progress!");
                             }}
-                            className="bg-[#b8956a] hover:bg-[#b8956a]/85 active:scale-95 transition-all duration-200 text-black h-8 px-4 text-xs font-bold rounded shadow-md shadow-[#b8956a]/15"
+                            className="bg-[#b8956a] hover:bg-[#b8956a]/85 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-black h-8 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.2)]"
                           >
                             Resolve Revision
                           </Button>
@@ -535,7 +535,7 @@ export function TaskBoard({
                         {isTaskProgress && handleUploadProgress && (
                           <Button
                             onClick={() => handleUploadProgress(task.id, task.devFiles)}
-                            className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-8 px-4 text-xs font-bold rounded shadow-md shadow-primary/10 flex items-center gap-1.5"
+                            className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-8 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)] flex items-center gap-1.5"
                           >
                             <UploadCloud className="w-3.5 h-3.5" />
                             <span>Upload Proof</span>
@@ -551,7 +551,7 @@ export function TaskBoard({
                               }
                             }}
                             variant="outline"
-                            className="border-[#7a9e7e]/60 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 active:scale-97 transition-all duration-200 h-8 px-3 text-xs font-bold rounded"
+                            className="border-[#7a9e7e]/60 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 hover:-translate-y-0.5 active:scale-97 transition-all duration-200 h-8 px-4 text-xs font-extrabold tracking-tight rounded-full"
                           >
                             Submit Review
                           </Button>
@@ -678,7 +678,7 @@ export function TaskBoard({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-card border border-border rounded-md max-w-md w-full overflow-hidden shadow-2xl"
+              className="bg-card/95 backdrop-blur-lg border border-border/60 rounded-2xl max-w-md w-full overflow-hidden shadow-[0_10px_30px_rgba(0,0,0,0.3)]"
             >
               <div className="p-5 border-b border-border bg-[#1c1917]/10 flex items-center justify-between">
                 <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
