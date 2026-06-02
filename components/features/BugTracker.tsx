@@ -946,6 +946,10 @@ export function BugTracker({
                     const bug = bugReports.find(b => b.id === denyBugId);
                     if (!bug) return;
 
+                    const reactions = getBugReactions(bug.adminComment || '');
+                    const userVotedDeny = reactions.deny.includes(currentUser.username);
+                    const currentDenyCount = reactions.deny.length;
+
                     const isFixedState = ['Fixed Pending to test', 'Fixed'].includes(bug.status || '');
                     const isReopening = isFixedState && !userVotedDeny && (currentDenyCount + 1 >= 3);
 
