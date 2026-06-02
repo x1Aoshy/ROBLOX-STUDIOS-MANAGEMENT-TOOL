@@ -101,6 +101,7 @@ function LoginContent() {
 
       const isDefaultPassword = isDefault || dbUser.is_first_login === true
       let userAuthData: any = null
+      const targetEmail = dbUser.email || syntheticEmail
 
       // 2. We found the database profile! Check if they need to be registered in Supabase Auth
       if (!dbUser.auth_id && !dbUser.id) {
@@ -108,7 +109,7 @@ function LoginContent() {
         
         // Attempt to sign up the user
         const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-          email: syntheticEmail,
+          email: targetEmail,
           password: authPassword,
           options: {
             data: {
@@ -123,7 +124,7 @@ function LoginContent() {
           // If they already exist in Supabase Auth, perform standard sign in and link auth_id
           if (signUpError.message.includes("already registered") || signUpError.code === 'email_exists') {
             const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-              email: syntheticEmail,
+              email: targetEmail,
               password: authPassword
             })
 
@@ -151,7 +152,7 @@ function LoginContent() {
           if (!signUpData.session) {
             // Sign in manually if session is not active automatically
             const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-              email: syntheticEmail,
+              email: targetEmail,
               password: authPassword
             })
             
@@ -166,7 +167,7 @@ function LoginContent() {
       } else {
         // 3. User is already migrated! Perform standard Supabase Auth sign in
         const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-          email: syntheticEmail,
+          email: targetEmail,
           password: authPassword
         })
 

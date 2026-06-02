@@ -33,6 +33,7 @@ import { ChatSystem } from "@/components/features/ChatSystem";
 import { TaskBoard } from "@/components/features/TaskBoard";
 import { BugTracker } from "@/components/features/BugTracker";
 import { OnboardingTutorial } from "@/components/features/OnboardingTutorial";
+import { BackupPasswordPrompt } from "@/components/features/BackupPasswordPrompt";
 
 const getInitials = (name: string) => {
   if (!name) return "U";
@@ -256,6 +257,7 @@ export default function DeveloperDashboard() {
 
   return (
     <div className="min-h-screen flex bg-background text-foreground font-sans selection:bg-[#3a3530] relative w-full">
+      <BackupPasswordPrompt currentUser={currentUser} onPasswordSet={(p) => setCurrentUser({ ...currentUser, password: p })} />
       {isProfileOpen && <div className="fixed inset-0 z-40" onClick={() => setIsProfileOpen(false)}></div>}
       
       {/* Mobile Drawer */}

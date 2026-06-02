@@ -115,12 +115,13 @@ export async function GET(request: Request) {
     }
 
     if (existingUser) {
-      // User exists: Update ONLY role and auth_id (preserves customized name and avatar)
+      // User exists: Update ONLY role, auth_id, and email (preserves customized name and avatar)
       const { error: updateError } = await supabase
         .from('users')
         .update({
           auth_id: user.id,
-          role: resolvedRole
+          role: resolvedRole,
+          email: user.email
         })
         .eq('id', existingUser.id)
 
@@ -138,7 +139,8 @@ export async function GET(request: Request) {
           username,
           avatarUrl,
           role: resolvedRole,
-          password: '' // Fallback to satisfy legacy NOT NULL constraint if column hasn't been dropped yet
+          password: '', // Fallback to satisfy legacy NOT NULL constraint if column hasn't been dropped yet
+          email: user.email
         })
 
       if (insertError) {
