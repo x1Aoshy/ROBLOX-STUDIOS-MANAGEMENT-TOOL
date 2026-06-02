@@ -295,6 +295,16 @@ export function useRealtimeSync(currentUser: any) {
     };
   }, [currentUser]);
 
+  // Synchronize current user status locally to ensure presence matches on home page
+  useEffect(() => {
+    if (currentUser?.id) {
+      setUserStatuses(prev => {
+        if (prev[currentUser.id] === myStatus) return prev;
+        return { ...prev, [currentUser.id]: myStatus };
+      });
+    }
+  }, [currentUser?.id, myStatus]);
+
   // 3. Helper Actions and Handlers
   const handleUpdateStatus = (newStatus: 'online' | 'dnd' | 'snooze') => {
     setMyStatus(newStatus);

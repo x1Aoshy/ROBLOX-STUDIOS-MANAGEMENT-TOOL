@@ -46,6 +46,11 @@ export function ChatSystem({
 }: ChatSystemProps) {
   const [newMessageText, setNewMessageText] = useState('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+
+  const getSenderAvatar = (senderId: string) => {
+    const u = users.find(x => x.id === senderId);
+    return u ? u.avatarUrl : null;
+  };
   const [reactionTargetId, setReactionTargetId] = useState<number | null>(null);
   const [mobileShowChannels, setMobileShowChannels] = useState(true);
   
@@ -177,8 +182,12 @@ export function ChatSystem({
                   >
                     <div className="flex items-center gap-2 truncate">
                       <div className="relative shrink-0">
-                        <div className="w-5 h-5 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold">
-                          {getInitials(user.username)}
+                        <div className="w-5 h-5 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold overflow-hidden">
+                          {user.avatarUrl ? (
+                            <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            getInitials(user.username)
+                          )}
                         </div>
                         <span className={`absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full ring-1 ring-background ${status === 'online' ? 'bg-[#7a9e7e]' : status === 'dnd' ? 'bg-[#a05a50]' : 'bg-[#b8956a]'}`} />
                       </div>
@@ -207,8 +216,12 @@ export function ChatSystem({
                   >
                     <div className="flex items-center gap-2 truncate">
                       <div className="relative shrink-0">
-                        <div className="w-5 h-5 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold">
-                          {getInitials(user.username)}
+                        <div className="w-5 h-5 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold overflow-hidden">
+                          {user.avatarUrl ? (
+                            <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            getInitials(user.username)
+                          )}
                         </div>
                         <span className={`absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full ring-1 ring-background ${status === 'online' ? 'bg-[#7a9e7e]' : status === 'dnd' ? 'bg-[#a05a50]' : 'bg-[#b8956a]'}`} />
                       </div>
@@ -237,8 +250,12 @@ export function ChatSystem({
                   >
                     <div className="flex items-center gap-2 truncate">
                       <div className="relative shrink-0">
-                        <div className="w-5 h-5 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold">
-                          {getInitials(user.username)}
+                        <div className="w-5 h-5 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold overflow-hidden">
+                          {user.avatarUrl ? (
+                            <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            getInitials(user.username)
+                          )}
                         </div>
                         <span className={`absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full ring-1 ring-background ${status === 'online' ? 'bg-[#7a9e7e]' : status === 'dnd' ? 'bg-[#a05a50]' : 'bg-[#b8956a]'}`} />
                       </div>
@@ -275,8 +292,12 @@ export function ChatSystem({
               ) : (
                 <>
                   <div className="relative shrink-0">
-                    <div className="w-6 h-6 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold text-foreground">
-                      {getInitials(activeChatUser?.username || 'User')}
+                    <div className="w-6 h-6 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold text-foreground overflow-hidden">
+                      {activeChatUser?.avatarUrl ? (
+                        <img src={activeChatUser.avatarUrl} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        getInitials(activeChatUser?.username || 'User')
+                      )}
                     </div>
                     <span className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-1 ring-background ${userStatuses[activeChat] === 'online' ? 'bg-[#7a9e7e]' : userStatuses[activeChat] === 'dnd' ? 'bg-[#a05a50]' : 'bg-[#b8956a]'}`} />
                   </div>
@@ -314,9 +335,18 @@ export function ChatSystem({
               const isDeleted = msg.text === 'This message was deleted';
               return (
                 <div key={msg.id} className={`flex items-start gap-3 group/msg ${isMe ? 'flex-row-reverse' : ''}`}>
-                  <div className="w-7 h-7 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold shrink-0 text-foreground">
-                    {getInitials(msg.senderName)}
-                  </div>
+                  {(() => {
+                    const senderAvatar = getSenderAvatar(msg.senderId);
+                    return (
+                      <div className="w-7 h-7 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold shrink-0 text-foreground overflow-hidden">
+                        {senderAvatar ? (
+                          <img src={senderAvatar} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          getInitials(msg.senderName)
+                        )}
+                      </div>
+                    );
+                  })()}
                   <div className="max-w-[70%] space-y-1 relative">
                     <div className={`flex items-center gap-1.5 text-[9px] text-muted-foreground ${isMe ? 'flex-row-reverse' : ''}`}>
                       <span className="font-bold truncate max-w-[100px]">{msg.senderName}</span>

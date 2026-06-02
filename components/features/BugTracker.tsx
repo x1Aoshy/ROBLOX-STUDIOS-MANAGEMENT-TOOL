@@ -826,6 +826,14 @@ export function BugTracker({
                               {/* 3. ADMIN REVIEW QA ACTIONS */}
                               {isAdmin && (
                                 <>
+                                  {bug.status !== 'Fixed Pending to test' && bug.status !== 'Verified Fixed' && bug.status !== 'Fixed' && (
+                                    <Button
+                                      onClick={() => submitStatusUpdate(bug.id, 'Fixed Pending to test')}
+                                      className="bg-[#b8956a] hover:bg-[#b8956a]/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-zinc-950 font-extrabold tracking-tight h-8 px-4.5 text-xs rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)]"
+                                    >
+                                      Send to Review to Tester
+                                    </Button>
+                                  )}
                                   {bug.status !== 'Verified Fixed' && bug.status !== 'Fixed' && (
                                     <Button
                                       onClick={() => submitStatusUpdate(bug.id, 'Verified Fixed')}
