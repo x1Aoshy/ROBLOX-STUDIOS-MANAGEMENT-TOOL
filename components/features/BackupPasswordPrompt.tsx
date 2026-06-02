@@ -86,9 +86,9 @@ export function BackupPasswordPrompt({ currentUser, onPasswordSet }: BackupPassw
           {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
-            animate={{ opacity: 0.7 }}
+            animate={{ opacity: 0.75 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/75"
           />
 
           {/* Modal */}
@@ -97,7 +97,7 @@ export function BackupPasswordPrompt({ currentUser, onPasswordSet }: BackupPassw
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 15 }}
             transition={{ type: "spring", damping: 25, stiffness: 220 }}
-            className="relative w-full max-w-[400px] overflow-hidden bg-card/95 backdrop-blur-md border border-border/80 rounded-2xl shadow-2xl p-6"
+            className="relative w-full max-w-[400px] overflow-hidden bg-card border border-border rounded-xl shadow-xl p-6"
           >
             <div className="flex flex-col items-center text-center space-y-4">
               <div className="bg-[#b8956a]/15 text-[#b8956a] h-12 w-12 rounded-full flex items-center justify-center animate-pulse">

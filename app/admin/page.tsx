@@ -1053,7 +1053,8 @@ export default function AdminDashboard() {
                           }
                           
                           return filteredList.map(u => {
-                            const status = sync.userStatuses[u.id] || 'offline';
+                            const isMe = u.id === currentUser.id;
+                            const status = isMe ? sync.myStatus : (sync.userStatuses[u.id] || 'offline');
                             const statusColor = 
                               status === 'online' ? 'bg-[#7a9e7e]' : 
                               status === 'dnd' ? 'bg-[#a05a50]' : 
@@ -1065,7 +1066,7 @@ export default function AdminDashboard() {
                                 <div className="flex items-center gap-2 truncate">
                                   <div className="relative shrink-0">
                                     <div className="w-7 h-7 rounded-full bg-[#3a3530] flex items-center justify-center text-[10px] font-bold overflow-hidden border border-border/50">
-                                      {u.avatarUrl ? <img src={u.avatarUrl} alt="" className="w-full h-full object-cover" /> : getInitials(u.username)}
+                                      {(u.avatarUrl || u.avatarurl) ? <img src={u.avatarUrl || u.avatarurl} alt="" className="w-full h-full object-cover" /> : getInitials(u.username)}
                                     </div>
                                     <span className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-background ${statusColor}`} />
                                   </div>

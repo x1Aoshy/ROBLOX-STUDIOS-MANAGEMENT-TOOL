@@ -84,13 +84,13 @@ export function OnboardingTutorial({ role, onClose }: OnboardingTutorialProps) {
   }
 
   return (
-    <div className="fixed inset-0 bg-black/75 z-[9999] flex items-center justify-center p-4 backdrop-blur-md">
+    <div className="fixed inset-0 bg-black/80 z-[9999] flex items-center justify-center p-4">
       <motion.div
         initial={{ opacity: 0, scale: 0.9, y: 30 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.9, y: 30 }}
         transition={{ type: "spring", damping: 25, stiffness: 220 }}
-        className="bg-card/95 backdrop-blur-md border border-border/60 w-full max-w-md rounded-2xl overflow-hidden shadow-[0_15px_40px_rgba(0,0,0,0.4)] relative"
+        className="bg-card border border-border w-full max-w-md rounded-xl overflow-hidden shadow-2xl relative"
       >
         {/* Top Accent Gradient Bar */}
         <div className="h-2 w-full bg-gradient-to-r from-[#b8956a] via-[#7a8da0] to-[#7a9e7e]" />

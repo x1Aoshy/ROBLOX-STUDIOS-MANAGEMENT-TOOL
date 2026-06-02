@@ -49,7 +49,7 @@ export function ChatSystem({
 
   const getSenderAvatar = (senderId: string) => {
     const u = users.find(x => x.id === senderId);
-    return u ? u.avatarUrl : null;
+    return u ? (u.avatarUrl || u.avatarurl) : null;
   };
   const [reactionTargetId, setReactionTargetId] = useState<number | null>(null);
   const [mobileShowChannels, setMobileShowChannels] = useState(true);
@@ -173,7 +173,7 @@ export function ChatSystem({
             <div className="space-y-1">
               <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider px-2">Admins</p>
               {adminUsers.map(user => {
-                const status = userStatuses[user.id] || 'online';
+                const status = userStatuses[user.id] || 'offline';
                 return (
                   <button
                     key={user.id}
@@ -183,8 +183,8 @@ export function ChatSystem({
                     <div className="flex items-center gap-2 truncate">
                       <div className="relative shrink-0">
                         <div className="w-5 h-5 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold overflow-hidden">
-                          {user.avatarUrl ? (
-                            <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
+                          {(user.avatarUrl || user.avatarurl) ? (
+                            <img src={user.avatarUrl || user.avatarurl} alt="" className="w-full h-full object-cover" />
                           ) : (
                             getInitials(user.username)
                           )}
@@ -207,7 +207,7 @@ export function ChatSystem({
             <div className="space-y-1">
               <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider px-2">Developers</p>
               {devUsers.map(user => {
-                const status = userStatuses[user.id] || 'online';
+                const status = userStatuses[user.id] || 'offline';
                 return (
                   <button
                     key={user.id}
@@ -217,8 +217,8 @@ export function ChatSystem({
                     <div className="flex items-center gap-2 truncate">
                       <div className="relative shrink-0">
                         <div className="w-5 h-5 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold overflow-hidden">
-                          {user.avatarUrl ? (
-                            <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
+                          {(user.avatarUrl || user.avatarurl) ? (
+                            <img src={user.avatarUrl || user.avatarurl} alt="" className="w-full h-full object-cover" />
                           ) : (
                             getInitials(user.username)
                           )}
@@ -241,7 +241,7 @@ export function ChatSystem({
             <div className="space-y-1">
               <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider px-2">QA / Testers</p>
               {testerUsers.map(user => {
-                const status = userStatuses[user.id] || 'online';
+                const status = userStatuses[user.id] || 'offline';
                 return (
                   <button
                     key={user.id}
@@ -251,8 +251,8 @@ export function ChatSystem({
                     <div className="flex items-center gap-2 truncate">
                       <div className="relative shrink-0">
                         <div className="w-5 h-5 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold overflow-hidden">
-                          {user.avatarUrl ? (
-                            <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
+                          {(user.avatarUrl || user.avatarurl) ? (
+                            <img src={user.avatarUrl || user.avatarurl} alt="" className="w-full h-full object-cover" />
                           ) : (
                             getInitials(user.username)
                           )}
@@ -293,8 +293,8 @@ export function ChatSystem({
                 <>
                   <div className="relative shrink-0">
                     <div className="w-6 h-6 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold text-foreground overflow-hidden">
-                      {activeChatUser?.avatarUrl ? (
-                        <img src={activeChatUser.avatarUrl} alt="" className="w-full h-full object-cover" />
+                      {(activeChatUser?.avatarUrl || activeChatUser?.avatarurl) ? (
+                        <img src={activeChatUser.avatarUrl || activeChatUser.avatarurl} alt="" className="w-full h-full object-cover" />
                       ) : (
                         getInitials(activeChatUser?.username || 'User')
                       )}

@@ -150,7 +150,7 @@ export function TaskBoard({
     <div className="space-y-6 select-none">
       
       {/* Descriptive UX Header */}
-      <div className="bg-card/90 backdrop-blur-md border border-border/60 p-5 rounded-xl shadow-[0_4px_14px_0_rgba(184,149,106,0.08)]">
+      <div className="bg-card border border-border p-5 rounded-xl">
         <h2 className="text-base font-extrabold tracking-tight text-foreground">
           {!isAdmin 
             ? "Collaborate on your assigned tasks and submit evidence" 
@@ -164,7 +164,7 @@ export function TaskBoard({
       </div>
       
       {/* 1. Header Toolbar (Sub-Tabs & Filtering Controls) */}
-      <div className="bg-card/90 backdrop-blur-md border border-border/60 p-4 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-card border border-border p-4 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex bg-[#1c1917]/25 p-1 rounded-lg border border-border/80 self-start shrink-0">
           {isAdmin ? (
             <>
@@ -259,7 +259,7 @@ export function TaskBoard({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-card/95 backdrop-blur-lg border border-border/60 rounded-2xl max-w-md w-full overflow-hidden shadow-[0_10px_30px_rgba(0,0,0,0.3)]"
+              className="bg-card border border-border rounded-xl max-w-md w-full overflow-hidden shadow-[0_10px_30px_rgba(0,0,0,0.3)]"
             >
               <div className="p-5 border-b border-border bg-[#1c1917]/10 flex items-center justify-between">
                 <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
@@ -426,7 +426,7 @@ export function TaskBoard({
             return (
               <div 
                 key={task.id} 
-                className="bg-card/90 backdrop-blur-md border border-border/60 rounded-xl overflow-hidden hover:shadow-lg hover:-translate-y-0.5 hover:border-border/80 transition-all duration-200"
+                className="bg-card border border-border rounded-xl overflow-hidden hover:shadow-lg hover:-translate-y-0.5 hover:border-border/80 transition-all duration-200"
               >
                 {/* Main Row */}
                 <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -678,7 +678,7 @@ export function TaskBoard({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-card/95 backdrop-blur-lg border border-border/60 rounded-2xl max-w-md w-full overflow-hidden shadow-[0_10px_30px_rgba(0,0,0,0.3)]"
+              className="bg-card border border-border rounded-xl max-w-md w-full overflow-hidden shadow-[0_10px_30px_rgba(0,0,0,0.3)]"
             >
               <div className="p-5 border-b border-border bg-[#1c1917]/10 flex items-center justify-between">
                 <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
