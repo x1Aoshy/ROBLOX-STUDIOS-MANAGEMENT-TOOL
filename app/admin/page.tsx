@@ -90,7 +90,7 @@ export default function AdminDashboard() {
       let { data: profile } = await supabase
         .from('users')
         .select('*')
-        .eq('auth_id', user.id)
+        .or(`auth_id.eq.${user.id},id.eq.${user.id}`)
         .maybeSingle();
 
       if (!profile) {
@@ -98,6 +98,7 @@ export default function AdminDashboard() {
         const metadataId = user.user_metadata?.custom_id;
         const legacyRole = user.user_metadata?.role;
         if (legacyRole !== 'Admin') {
+          await supabase.auth.signOut();
           router.push('/');
           return;
         }
@@ -109,6 +110,7 @@ export default function AdminDashboard() {
           .maybeSingle();
           
         if (!fallbackProfile) {
+          await supabase.auth.signOut();
           router.push('/');
           return;
         }

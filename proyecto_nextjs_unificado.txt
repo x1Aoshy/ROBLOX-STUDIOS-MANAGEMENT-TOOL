@@ -612,368 +612,138 @@ ARCHIVO: .\app\page.tsx
 
 "use client"
 
-import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useState, useEffect, Suspense } from "react"
+import { useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Loader2, ShieldAlert, Lock, Check } from "lucide-react"
+import { Loader2, ShieldAlert } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
-import { motion, AnimatePresence } from "framer-motion"
+import { motion } from "framer-motion"
 
-export default function LoginScreen() {
-  const router = useRouter()
+function LoginContent() {
   const [isLoading, setIsLoading] = useState(false)
-  const [username, setUsername] = useState("")
-  const [password, setPassword] = useState("")
+  const searchParams = useSearchParams()
+  const errorParam = searchParams.get("error")
 
-  // Security Force-Update states
-  const [showPasswordChange, setShowPasswordChange] = useState(false)
-  const [newPassword, setNewPassword] = useState("")
-  const [confirmPassword, setConfirmPassword] = useState("")
-  const [pendingUser, setPendingUser] = useState<any>(null)
+  useEffect(() => {
+    if (errorParam === "not_in_server") {
+      toast.error("Access Denied: You must be a member of the Discord server.", {
+        duration: 5000,
+      })
+    } else if (errorParam) {
+      toast.error(`Authentication error: ${errorParam}`)
+    }
+  }, [errorParam])
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleDiscordLogin = async () => {
     setIsLoading(true)
-    const toastId = toast.loading("Authenticating...")
+    const toastId = toast.loading("Connecting to Discord...")
     
-    const supabase = createClient()
-    const syntheticEmail = `${username.trim().toLowerCase()}@gmail.com`
-    
-    const cleanPassword = password.trim()
-    // Helper to send correct length password to Supabase Auth (minimum 6 chars requirement)
-    const getAuthPassword = (p: string) => p === "1234" ? "123456" : p
-    const authPassword = getAuthPassword(cleanPassword)
-
-    const isDefault = cleanPassword === "1234" || cleanPassword === "123456" || cleanPassword === "ZeroDown2024!"
-
     try {
-      // 1. Fetch user from custom database first to check migration state and verify credentials
-      const { data: dbUser, error: dbError } = await supabase
-        .from('users')
-        .select('*')
-        .ilike('username', username.trim())
-        .eq('password', cleanPassword)
-        .maybeSingle()
-
-      if (dbError || !dbUser) {
-        // Fallback: Try direct login in case they are already in Supabase Auth but not matching custom table credentials
-        const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-          email: syntheticEmail,
-          password: authPassword
-        })
-        
-        if (authError || !authData.user) {
-          setIsLoading(false)
-          toast.error("Invalid username or password", { id: toastId })
-          return
-        }
-        
-        const role = authData.user.user_metadata?.role || 'Developer'
-        const customId = authData.user.user_metadata?.custom_id
-        const userObj = { id: customId, username: authData.user.user_metadata?.username || username, role }
-
-        const isDefaultPassword = isDefault || authData.user.user_metadata?.is_first_login === true
-
-        if (isDefaultPassword) {
-          toast.success("Credentials accepted. Password update required.", { id: toastId })
-          setIsLoading(false)
-          setPendingUser({ authUser: authData.user, dbUser: userObj })
-          setShowPasswordChange(true)
-          return
-        }
-
-        toast.success(`Welcome back, ${userObj.username}!`, { id: toastId })
-        setTimeout(() => {
-          if (role === 'Admin') router.push("/admin")
-          else if (role === 'Tester') router.push("/tester")
-          else router.push("/dashboard")
-        }, 600)
-        return
-      }
-
-      const isDefaultPassword = isDefault || dbUser.is_first_login === true
-      let userAuthData: any = null
-
-      // 2. We found the database profile! Check if they need to be registered in Supabase Auth
-      if (!dbUser.auth_id) {
-        console.log("Migrating user to Supabase Auth...");
-        
-        // Attempt to sign up the user
-        const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-          email: syntheticEmail,
-          password: authPassword,
-          options: {
-            data: {
-              role: dbUser.role,
-              username: dbUser.username,
-              custom_id: dbUser.id
-            }
-          }
-        })
-
-        if (signUpError) {
-          // If they already exist in Supabase Auth, perform standard sign in and link auth_id
-          if (signUpError.message.includes("already registered") || signUpError.code === 'email_exists') {
-            const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-              email: syntheticEmail,
-              password: authPassword
-            })
-
-            if (authError || !authData.user) {
-              setIsLoading(false)
-              toast.error("Authentication failed. Please verify credentials.", { id: toastId })
-              return
-            }
-
-            // Link the existing auth user's ID
-            await supabase.from('users').update({ auth_id: authData.user.id }).eq('id', dbUser.id)
-            dbUser.auth_id = authData.user.id
-            userAuthData = authData.user
-          } else {
-            setIsLoading(false)
-            toast.error(`Auth Error: ${signUpError.message}`, { id: toastId })
-            return
-          }
-        } else if (signUpData.user) {
-          // Update auth_id in custom table
-          await supabase.from('users').update({ auth_id: signUpData.user.id }).eq('id', dbUser.id)
-          dbUser.auth_id = signUpData.user.id
-          userAuthData = signUpData.user
-          
-          if (!signUpData.session) {
-            // Sign in manually if session is not active automatically
-            const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-              email: syntheticEmail,
-              password: authPassword
-            })
-            
-            if (authError) {
-              setIsLoading(false)
-              toast.error("Account created, but pending verification.", { id: toastId })
-              return
-            }
-            userAuthData = authData.user
-          }
-        }
-      } else {
-        // 3. User is already migrated! Perform standard Supabase Auth sign in
-        const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-          email: syntheticEmail,
-          password: authPassword
-        })
-
-        if (authError || !authData.user) {
-          setIsLoading(false)
-          toast.error("Invalid credentials or login failed", { id: toastId })
-          return
-        }
-        userAuthData = authData.user
-      }
-
-      if (isDefaultPassword) {
-        toast.success("Credentials accepted. Password update required.", { id: toastId })
-        setIsLoading(false)
-        setPendingUser({ authUser: userAuthData, dbUser: dbUser })
-        setShowPasswordChange(true)
-        return
-      }
-
-      toast.success(`Welcome back, ${dbUser.username}!`, { id: toastId })
+      const supabase = createClient()
+      const redirectTo = `${window.location.origin}/auth/callback`
       
-      setTimeout(() => {
-        if (dbUser.role === 'Admin') router.push("/admin")
-        else if (dbUser.role === 'Tester') router.push("/tester")
-        else router.push("/dashboard")
-      }, 600)
-      
-    } catch (err: any) {
-      setIsLoading(false)
-      toast.error(err.message || "Authentication failed", { id: toastId })
-    }
-  }
-
-  const handlePasswordUpdate = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const p = newPassword.trim()
-    if (p.length < 6) {
-      toast.error("Password must be at least 6 characters long")
-      return
-    }
-    if (p !== confirmPassword.trim()) {
-      toast.error("Passwords do not match")
-      return
-    }
-    const defaultPasswords = ["1234", "123456", "ZeroDown2024!"]
-    if (defaultPasswords.includes(p)) {
-      toast.error("Cannot reuse default temporary password. Choose a new one.")
-      return
-    }
-
-    setIsLoading(true)
-    const toastId = toast.loading("Updating password and security settings...")
-    const supabase = createClient()
-
-    try {
-      // 1. Update password in Supabase Auth
-      const { error: authError } = await supabase.auth.updateUser({
-        password: p
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "discord",
+        options: {
+          redirectTo,
+        },
       })
 
-      if (authError) {
+      if (error) {
         setIsLoading(false)
-        toast.error(`Auth Error: ${authError.message}`, { id: toastId })
-        return
+        toast.error(`OAuth configuration error: ${error.message}`, { id: toastId })
       }
-
-      // 2. Sync password back to custom database table
-      const { error: dbError } = await supabase
-        .from('users')
-        .update({ password: p, is_first_login: false })
-        .eq('id', pendingUser.dbUser.id)
-
-      if (dbError) {
-        console.warn("Syncing password without is_first_login column...", dbError.message)
-        await supabase
-          .from('users')
-          .update({ password: p })
-          .eq('id', pendingUser.dbUser.id)
-      }
-
-      toast.success("Security update successful! Welcoming you in...", { id: toastId })
-      
-      const role = pendingUser.dbUser.role
-      setTimeout(() => {
-        if (role === 'Admin') router.push("/admin")
-        else if (role === 'Tester') router.push("/tester")
-        else router.push("/dashboard")
-      }, 800)
     } catch (err: any) {
       setIsLoading(false)
-      toast.error(err.message || "Failed to update security credentials", { id: toastId })
+      toast.error(err.message || "An unexpected error occurred", { id: toastId })
     }
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
-      <AnimatePresence mode="wait">
-        {!showPasswordChange ? (
-          <motion.div 
-            key="login-form"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.3, ease: "easeOut" }}
-            className="w-full max-w-[340px]"
-          >
-            <div className="bg-card border border-border rounded-md overflow-hidden">
-              <div className="space-y-2 text-center pb-5 pt-8 px-8">
-                <div className="mx-auto bg-muted dark:bg-primary h-10 w-10 rounded-md flex items-center justify-center mb-4 text-zinc-800 dark:text-zinc-900 font-bold text-base tracking-tight">ZD</div>
-                <h1 className="text-xl font-semibold tracking-tight text-foreground">ZeroDown Hub</h1>
-              </div>
-              <form onSubmit={handleLogin}>
-                <div className="space-y-4 px-8 pb-6">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="username" className="text-[11px] text-muted-foreground font-medium uppercase tracking-wide">Username</Label>
-                    <Input id="username" type="text" required value={username} onChange={(e) => setUsername(e.target.value)} className="bg-background border-border text-foreground h-10 rounded-md" placeholder="Enter username" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="password" className="text-[11px] text-muted-foreground font-medium uppercase tracking-wide">Password</Label>
-                    <Input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className="bg-background border-border text-foreground h-10 rounded-md" placeholder="••••••••" />
-                  </div>
-                </div>
-                <div className="border-t border-border">
-                  <div className="px-8 py-5">
-                    <Button type="submit" disabled={isLoading} className="w-full bg-primary text-primary-foreground hover:opacity-90 h-10 font-semibold rounded-md">
-                      {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Authenticate"}
-                    </Button>
-                  </div>
-                </div>
-              </form>
-            </div>
-          </motion.div>
-        ) : (
-          <motion.div 
-            key="password-change-form"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.3, ease: "easeOut" }}
-            className="w-full max-w-[350px]"
-          >
-            <div className="bg-card border border-border rounded-md overflow-hidden shadow-2xl relative">
-              <div className="absolute top-4 right-4 bg-[#a05a50]/15 text-[#a05a50] px-2 py-0.5 rounded text-[9px] uppercase tracking-wider font-bold flex items-center gap-1">
-                <ShieldAlert className="w-3 h-3" />
-                <span>Security Update</span>
-              </div>
-              <div className="space-y-2 text-center pb-4 pt-8 px-8">
-                <div className="mx-auto bg-[#b8956a]/15 text-[#b8956a] h-11 w-11 rounded-full flex items-center justify-center mb-3">
-                  <Lock className="w-5 h-5 stroke-[1.75]" />
-                </div>
-                <h1 className="text-base font-bold tracking-tight text-foreground">Secure Your Account</h1>
-                <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  For your safety, you must update your temporary default credentials before entering ZeroDown Hub.
-                </p>
-              </div>
-              
-              <form onSubmit={handlePasswordUpdate}>
-                <div className="space-y-4 px-8 pb-5">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="new-password" className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">New Secure Password</Label>
-                    <Input 
-                      id="new-password" 
-                      type="password" 
-                      required 
-                      value={newPassword} 
-                      onChange={(e) => setNewPassword(e.target.value)} 
-                      className="bg-background border-border text-foreground h-10 rounded-md text-sm placeholder:text-muted-foreground/40" 
-                      placeholder="At least 6 characters" 
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="confirm-password" className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">Confirm New Password</Label>
-                    <Input 
-                      id="confirm-password" 
-                      type="password" 
-                      required 
-                      value={confirmPassword} 
-                      onChange={(e) => setConfirmPassword(e.target.value)} 
-                      className="bg-background border-border text-foreground h-10 rounded-md text-sm placeholder:text-muted-foreground/40" 
-                      placeholder="Repeat new password" 
-                    />
-                  </div>
+    <div className="w-full max-w-[400px]">
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+        className="relative overflow-hidden bg-card/45 backdrop-blur-xl border border-border/60 rounded-2xl shadow-[0_8px_32px_0_rgba(0,0,0,0.2)] dark:shadow-[0_8px_32px_0_rgba(0,0,0,0.5)] p-8"
+      >
+        {/* Decorative subtle background glows */}
+        <div className="absolute -top-10 -left-10 w-28 h-28 bg-primary/10 rounded-full blur-2xl pointer-events-none" />
+        <div className="absolute -bottom-10 -right-10 w-28 h-28 bg-[#5865F2]/10 rounded-full blur-2xl pointer-events-none" />
 
-                  <div className="bg-[#1c1917]/20 border border-border/80 rounded p-3 text-[10px] text-muted-foreground space-y-1.5 leading-relaxed">
-                    <strong className="text-foreground/90 font-bold block">Password Guidelines:</strong>
-                    <div className="flex items-center gap-1.5">
-                      <Check className={`w-3.5 h-3.5 ${newPassword.length >= 6 ? "text-[#7a9e7e]" : "text-muted-foreground/40"}`} />
-                      <span>At least 6 characters long</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Check className={`w-3.5 h-3.5 ${newPassword && !["1234", "123456", "ZeroDown2024!"].includes(newPassword) ? "text-[#7a9e7e]" : "text-muted-foreground/40"}`} />
-                      <span>Not a common default password</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="border-t border-border">
-                  <div className="px-8 py-5">
-                    <Button type="submit" disabled={isLoading} className="w-full bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 text-zinc-950 h-10 font-bold rounded-md transition-colors shadow shadow-[#7a9e7e]/10 flex items-center justify-center">
-                      {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Update Password & Login"}
-                    </Button>
-                  </div>
-                </div>
-              </form>
-            </div>
+        <div className="flex flex-col items-center text-center space-y-6">
+          {/* Logo Badge */}
+          <motion.div
+            initial={{ scale: 0.8, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ delay: 0.15, type: "spring", stiffness: 200, damping: 15 }}
+            className="w-12 h-12 bg-primary/10 rounded-xl flex items-center justify-center border border-primary/20 text-primary font-black tracking-tight text-lg shadow-[0_0_15px_rgba(255,255,255,0.02)]"
+          >
+            ZD
           </motion.div>
-        )}
-      </AnimatePresence>
+
+          {/* Heading */}
+          <div className="space-y-2">
+            <h1 className="text-2xl font-extrabold tracking-tight bg-gradient-to-b from-foreground to-foreground/75 bg-clip-text text-transparent">
+              ZeroDown Hub
+            </h1>
+            <p className="text-xs text-muted-foreground max-w-[280px]">
+              Access the developers and testers portal. Secure authorization via Discord.
+            </p>
+          </div>
+
+          {/* Error Alert Message */}
+          {errorParam === "not_in_server" && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="w-full flex items-start gap-2.5 bg-[#a05a50]/10 border border-[#a05a50]/30 rounded-xl p-3 text-left"
+            >
+              <ShieldAlert className="w-4 h-4 text-[#a05a50] shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <span className="text-[11px] font-bold text-[#a05a50] uppercase tracking-wider block">Access Unauthorized</span>
+                <span className="text-[11px] text-muted-foreground leading-snug block">
+                  You are not verified in the designated Discord server. Please contact an administrator.
+                </span>
+              </div>
+            </motion.div>
+          )}
+
+          {/* Action Button */}
+          <div className="w-full pt-2">
+            <Button
+              onClick={handleDiscordLogin}
+              disabled={isLoading}
+              className="w-full h-12 bg-[#5865F2] hover:bg-[#4752C4] text-white font-bold rounded-xl shadow-[0_4px_14px_rgba(88,101,242,0.3)] transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 flex items-center justify-center gap-3 cursor-pointer disabled:opacity-75 disabled:pointer-events-none"
+            >
+              {isLoading ? (
+                <Loader2 className="w-5 h-5 animate-spin text-white" />
+              ) : (
+                <>
+                  <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.094 13.094 0 0 1-1.873-.894.077.077 0 0 1-.008-.128c.126-.093.252-.19.372-.287a.075.075 0 0 1 .077-.011c3.92 1.793 8.18 1.793 12.061 0a.073.073 0 0 1 .078.009c.12.099.246.195.373.289a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.894.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.156-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.156 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.156-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.156 2.418z" />
+                  </svg>
+                  <span>Continue with Discord</span>
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+      </motion.div>
     </div>
   )
 }
 
+export default function LoginScreen() {
+  return (
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
+      <Suspense fallback={<Loader2 className="w-8 h-8 animate-spin text-primary" />}>
+        <LoginContent />
+      </Suspense>
+    </div>
+  )
+}
 
 
 ---------------------------------------- FIN DE ARCHIVO ----------------------------------------
@@ -1405,6 +1175,10 @@ export default function AdminDashboard() {
   const handleCreateUser = async () => {
     if (!newUser.username || !newUser.password || !newUser.role) return toast.warning("All fields required.");
     
+    if (newUser.password.trim().length < 6) {
+      return toast.error("Password must be at least 6 characters long for security.");
+    }
+    
     const isGekkoH = currentUser.username.toLowerCase() === 'gekkoh';
     const isTargetAdmin = newUser.role.toLowerCase() === 'admin' || newUser.role === 'Admin';
     
@@ -1429,6 +1203,10 @@ export default function AdminDashboard() {
       setIsAddingUser(false); 
       setNewUser({ username: '', password: '', role: '' }); 
       toast.success(`${userObj.username} added successfully!`);
+      // Fallback: manually update users state in case realtime sync/replication is delayed or off
+      sync.setUsers(prev => prev.some(u => u.id === savedUser.id) ? prev : [...prev, savedUser]);
+    } else {
+      toast.error("Failed to create user account. Username may already exist.");
     }
   };
 
@@ -1438,6 +1216,8 @@ export default function AdminDashboard() {
     await deleteUserDB(id);
     toast.dismiss();
     toast.success(`${name} has been removed.`);
+    // Fallback: manually update users state in case realtime sync/replication is delayed or off
+    sync.setUsers(prev => prev.filter(u => u.id !== id));
   };
 
   const saveUserEdits = async (id: string) => {
@@ -1462,6 +1242,8 @@ export default function AdminDashboard() {
     setEditingUserId(null);
     toast.dismiss();
     toast.success("User updated successfully.");
+    // Fallback: manually update users state in case realtime sync/replication is delayed or off
+    sync.setUsers(prev => prev.map(u => u.id === id ? { ...u, ...payload } : u));
   };
 
   const handleSaveProfile = async () => {
@@ -1556,7 +1338,7 @@ export default function AdminDashboard() {
                   { id: 'home', icon: Home, label: 'Overview' },
                   { id: 'tasks', icon: ListTodo, label: 'Task Management' },
                   { id: 'team', icon: Users, label: 'Manage Team' },
-                  { id: 'tester_center', icon: ShieldAlert, label: 'Tester QA Center', badge: bugReportsCount, badgeColor: 'bg-[#a05a50] text-foreground' },
+                  { id: 'tester_center', icon: ShieldAlert, label: 'Tester QA Center', badge: bugReportsCount, badgeColor: 'bg-[#a05a50] text-white font-bold' },
                   { id: 'roblox', icon: Gamepad2, label: 'Game Moderation' },
                   { id: 'chat', icon: MessageCircle, label: 'Team Chat' }
                 ].map(item => (
@@ -1574,8 +1356,8 @@ export default function AdminDashboard() {
                   >
                     <item.icon className="w-5 h-5 shrink-0 mr-3" />
                     <span className="text-sm font-medium flex-1 text-left">{item.label}</span>
-                    {item.badge && item.badge > 0 ? (
-                      <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${item.badgeColor}`}>
+                    {(item.badge ?? 0) > 0 ? (
+                      <span className={`min-w-[20px] h-5 px-1.5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 shadow-sm ${item.badgeColor}`}>
                         {item.badge}
                       </span>
                     ) : null}
@@ -1600,7 +1382,7 @@ export default function AdminDashboard() {
             { id: 'home', icon: Home, label: 'Overview' },
             { id: 'tasks', icon: ListTodo, label: 'Task Management' },
             { id: 'team', icon: Users, label: 'Manage Team' },
-            { id: 'tester_center', icon: ShieldAlert, label: 'Tester QA Center', badge: bugReportsCount, badgeColor: 'bg-[#a05a50] text-foreground' },
+            { id: 'tester_center', icon: ShieldAlert, label: 'Tester QA Center', badge: bugReportsCount, badgeColor: 'bg-[#a05a50] text-white font-bold' },
             { id: 'roblox', icon: Gamepad2, label: 'Game Moderation' },
             { id: 'chat', icon: MessageCircle, label: 'Team Chat' }
           ].map(item => (
@@ -1614,15 +1396,15 @@ export default function AdminDashboard() {
               {activeTab === item.id && <div className="absolute left-0 w-0.5 h-5 bg-foreground rounded-r-sm" />}
               <div className="relative flex items-center justify-center ml-1 shrink-0">
                 <item.icon className="w-5 h-5" />
-                {item.badge && item.badge > 0 && (
-                  <span className={`absolute -top-2 -right-2.5 flex items-center justify-center min-w-[15px] h-[15px] px-1 text-[9px] font-bold rounded-full border border-background z-10 transition-all duration-300 group-hover:opacity-0 group-hover:scale-50 ${item.badgeColor}`}>
+                {(item.badge ?? 0) > 0 && (
+                  <span className={`absolute -top-1.5 -right-2 flex items-center justify-center min-w-[16px] h-4 px-1 text-[9.5px] font-bold rounded-full z-10 transition-all duration-300 group-hover:opacity-0 group-hover:scale-50 shadow-sm ${item.badgeColor}`}>
                     {item.badge}
                   </span>
                 )}
               </div>
               <span className="ml-4 text-sm font-semibold whitespace-nowrap overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity duration-300">{item.label}</span>
-              {item.badge && item.badge > 0 && (
-                <span className={`absolute right-3 hidden group-hover:flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[9px] font-bold rounded border ${item.badgeColor}`}>
+              {(item.badge ?? 0) > 0 && (
+                <span className={`absolute right-3 hidden group-hover:flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[9.5px] font-bold rounded-full shadow-sm ${item.badgeColor}`}>
                   {item.badge}
                 </span>
               )}
@@ -2885,6 +2667,157 @@ export async function POST(req: Request) {
 ---------------------------------------- FIN DE ARCHIVO ----------------------------------------
 
 ============================================================
+ARCHIVO: .\app\auth\callback\route.ts
+============================================================
+
+import { NextResponse } from 'next/server'
+import { createClient } from '@/lib/supabase/server'
+
+export const dynamic = 'force-dynamic'
+
+export async function GET(request: Request) {
+  const { searchParams, origin } = new URL(request.url)
+  const code = searchParams.get('code')
+
+  if (!code) {
+    return NextResponse.redirect(`${origin}/?error=no_code`)
+  }
+
+  try {
+    const supabase = await createClient()
+    
+    // 1. Exchange authorization code for a session
+    const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code)
+    if (exchangeError) {
+      console.error('Error exchanging code for session:', exchangeError)
+      return NextResponse.redirect(`${origin}/?error=session_exchange_failed`)
+    }
+
+    // 2. Get current authenticated user
+    const { data: { user }, error: userError } = await supabase.auth.getUser()
+    if (userError || !user) {
+      console.error('Error fetching authenticated user:', userError)
+      return NextResponse.redirect(`${origin}/?error=user_fetch_failed`)
+    }
+
+    // 3. Extract user's Discord ID
+    const discordId = 
+      user.user_metadata?.provider_id || 
+      user.identities?.find((id: any) => id.provider === 'discord')?.id ||
+      user.user_metadata?.sub
+
+    if (!discordId) {
+      console.error('Discord provider ID not found in user metadata:', user.user_metadata)
+      return NextResponse.redirect(`${origin}/?error=no_discord_id`)
+    }
+
+    // 4. Validate Discord Environment variables
+    const guildId = process.env.DISCORD_GUILD_ID
+    const botToken = process.env.DISCORD_BOT_TOKEN
+    
+    if (!guildId || !botToken) {
+      console.error('Missing Discord environment variables (Guild ID or Bot Token)')
+      return NextResponse.redirect(`${origin}/?error=missing_server_config`)
+    }
+
+    // 5. Fetch guild membership info from Discord API
+    const discordUrl = `https://discord.com/api/v10/guilds/${guildId}/members/${discordId}`
+    console.log(`Fetching Discord member info from: ${discordUrl}`)
+    
+    const discordRes = await fetch(discordUrl, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bot ${botToken}`,
+        'Content-Type': 'application/json'
+      },
+      next: { revalidate: 0 } // Bypass Next.js fetch caching
+    })
+
+    // If user is not in the Discord server (status 404), sign out and redirect back with error
+    if (discordRes.status === 404) {
+      console.warn(`User ${discordId} is not in Discord Guild ${guildId}`)
+      await supabase.auth.signOut()
+      return NextResponse.redirect(`${origin}/?error=not_in_server`)
+    }
+
+    if (!discordRes.ok) {
+      const errorText = await discordRes.text()
+      console.error(`Discord API member fetch returned status ${discordRes.status}: ${errorText}`)
+      return NextResponse.redirect(`${origin}/?error=discord_api_error`)
+    }
+
+    const memberData = await discordRes.json()
+    const roles = memberData.roles || []
+
+    // 6. Priority checking for user roles
+    const adminRoleId = process.env.DISCORD_ROLE_ADMIN
+    const testerRoleId = process.env.DISCORD_ROLE_TESTER
+    const devRoleId = process.env.DISCORD_ROLE_DEV
+
+    let resolvedRole: 'Admin' | 'Tester' | 'Developer' | null = null
+
+    if (adminRoleId && roles.includes(adminRoleId)) {
+      resolvedRole = 'Admin'
+    } else if (testerRoleId && roles.includes(testerRoleId)) {
+      resolvedRole = 'Tester'
+    } else if (devRoleId && roles.includes(devRoleId)) {
+      resolvedRole = 'Developer'
+    }
+
+    // If user is in server but does not have any authorized roles, sign out and redirect back with error
+    if (!resolvedRole) {
+      console.warn(`User ${discordId} is in server but does not have any authorized roles. Roles list:`, roles)
+      await supabase.auth.signOut()
+      return NextResponse.redirect(`${origin}/?error=unauthorized_role`)
+    }
+
+    // Extract details
+    const username = memberData.user?.username || user.user_metadata?.custom_claims?.global_name || user.user_metadata?.full_name || user.user_metadata?.name || 'Discord User'
+    const avatarUrl = user.user_metadata?.avatar_url || (memberData.user?.avatar ? `https://cdn.discordapp.com/avatars/${discordId}/${memberData.user.avatar}.png` : '')
+
+    // 7. Upsert user into custom `users` database table
+    const { error: upsertError } = await supabase
+      .from('users')
+      .upsert({
+        id: user.id, // Supabase Auth user UUID as PK
+        username,
+        avatarUrl,
+        role: resolvedRole
+      }, { onConflict: 'id' })
+
+    if (upsertError) {
+      console.error('Error syncing user into custom table:', upsertError)
+      return NextResponse.redirect(`${origin}/?error=database_sync_failed`)
+    }
+
+    // 8. Update user metadata in Supabase Auth so middleware/client can retrieve the role synchronously
+    await supabase.auth.updateUser({
+      data: {
+        role: resolvedRole,
+        username,
+        avatar_url: avatarUrl
+      }
+    })
+
+    // 9. Redirect to the resolved role dashboard
+    let redirectPath = '/dashboard'
+    if (resolvedRole === 'Admin') {
+      redirectPath = '/admin'
+    } else if (resolvedRole === 'Tester') {
+      redirectPath = '/tester'
+    }
+
+    return NextResponse.redirect(`${origin}${redirectPath}`)
+  } catch (err: any) {
+    console.error('Unexpected error in auth callback route:', err)
+    return NextResponse.redirect(`${origin}/?error=unexpected_callback_error`)
+  }
+}
+
+
+---------------------------------------- FIN DE ARCHIVO ----------------------------------------
+
+============================================================
 ARCHIVO: .\app\dashboard\page.tsx
 ============================================================
 
@@ -3136,9 +3069,9 @@ export default function DeveloperDashboard() {
   const activeTasksList = myTasks.filter(t => ['Todo', 'In Progress', 'Needs Revision'].includes(t.status));
   const activeTasksCount = activeTasksList.length;
 
-  let workloadColor = "bg-[#7a9e7e] text-foreground border-[#7a9e7e]/20"; 
-  if (activeTasksCount > 3 && activeTasksCount <= 5) workloadColor = "bg-[#b8956a] text-black border-[#b8956a]/20"; 
-  else if (activeTasksCount >= 6) workloadColor = "bg-[#a05a50] text-foreground border-[#a05a50]/20"; 
+  let workloadColor = "bg-[#7a9e7e] text-zinc-950 font-bold"; 
+  if (activeTasksCount > 3 && activeTasksCount <= 5) workloadColor = "bg-[#b8956a] text-zinc-950 font-bold"; 
+  else if (activeTasksCount >= 6) workloadColor = "bg-[#a05a50] text-white font-bold"; 
 
   const bugReportsCount = sync.bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened', 'Fixed Pending to test'].includes(b.status)).length;
 
@@ -3176,7 +3109,7 @@ export default function DeveloperDashboard() {
                 {[
                   { id: 'home', icon: Home, label: 'Overview' },
                   { id: 'tasks', icon: ListTodo, label: 'Task Management', badge: activeTasksCount, badgeColor: workloadColor },
-                  { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount, badgeColor: 'bg-[#b8956a] text-black border-[#b8956a]/20' },
+                  { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount, badgeColor: 'bg-[#b8956a] text-zinc-950 font-bold' },
                   { id: 'chat', icon: MessageCircle, label: 'Team Chat' },
                 ].map(item => (
                   <button
@@ -3193,8 +3126,8 @@ export default function DeveloperDashboard() {
                   >
                     <item.icon className="w-5 h-5 shrink-0 mr-3" />
                     <span className="text-sm font-medium flex-1 text-left">{item.label}</span>
-                    {item.badge && item.badge > 0 ? (
-                      <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold border shrink-0 ${item.badgeColor}`}>
+                    {(item.badge ?? 0) > 0 ? (
+                      <span className={`min-w-[20px] h-5 px-1.5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 shadow-sm ${item.badgeColor}`}>
                         {item.badge}
                       </span>
                     ) : null}
@@ -3218,7 +3151,7 @@ export default function DeveloperDashboard() {
           {[
             { id: 'home', icon: Home, label: 'Overview' },
             { id: 'tasks', icon: ListTodo, label: 'Task Management', badge: activeTasksCount, badgeColor: workloadColor },
-            { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount, badgeColor: 'bg-[#b8956a] text-black border-[#b8956a]/20' },
+            { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount, badgeColor: 'bg-[#b8956a] text-zinc-950 font-bold' },
             { id: 'chat', icon: MessageCircle, label: 'Team Chat' },
           ].map(item => (
             <button 
@@ -3231,15 +3164,15 @@ export default function DeveloperDashboard() {
               {activeTab === item.id && <div className="absolute left-0 w-0.5 h-5 bg-foreground rounded-r-sm" />}
               <div className="relative flex items-center justify-center ml-1 shrink-0">
                 <item.icon className="w-5 h-5" />
-                {item.badge && item.badge > 0 && (
-                  <span className={`absolute -top-2 -right-2.5 flex items-center justify-center min-w-[15px] h-[15px] px-1 text-[9px] font-bold rounded-full border border-background z-10 transition-all duration-300 group-hover:opacity-0 group-hover:scale-50 ${item.badgeColor}`}>
+                {(item.badge ?? 0) > 0 && (
+                  <span className={`absolute -top-1.5 -right-2 flex items-center justify-center min-w-[16px] h-4 px-1 text-[9.5px] font-bold rounded-full z-10 transition-all duration-300 group-hover:opacity-0 group-hover:scale-50 shadow-sm ${item.badgeColor}`}>
                     {item.badge}
                   </span>
                 )}
               </div>
               <span className="ml-4 text-sm font-semibold whitespace-nowrap overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity duration-300">{item.label}</span>
-              {item.badge && item.badge > 0 && (
-                <span className={`absolute right-3 hidden group-hover:flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[9px] font-bold rounded border ${item.badgeColor}`}>
+              {(item.badge ?? 0) > 0 && (
+                <span className={`absolute right-3 hidden group-hover:flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[9.5px] font-bold rounded-full shadow-sm ${item.badgeColor}`}>
                   {item.badge}
                 </span>
               )}
@@ -3997,7 +3930,7 @@ export default function TesterDashboard() {
               <nav className="flex-1 flex flex-col gap-1">
                 {[
                   { id: 'home', icon: Home, label: 'Overview' },
-                  { id: 'tester_center', icon: ShieldAlert, label: 'Tester QA Center', badge: pendingConfirmCount, badgeColor: 'bg-[#b8956a] text-black border-[#b8956a]/20' },
+                  { id: 'tester_center', icon: ShieldAlert, label: 'Tester QA Center', badge: pendingConfirmCount, badgeColor: 'bg-[#b8956a] text-zinc-950 font-bold' },
                   { id: 'chat', icon: MessageSquare, label: 'Team Chat' },
                 ].map(item => (
                   <button
@@ -4014,8 +3947,8 @@ export default function TesterDashboard() {
                   >
                     <item.icon className="w-5 h-5 shrink-0 mr-3" />
                     <span className="text-sm font-medium flex-1 text-left">{item.label}</span>
-                    {item.badge && item.badge > 0 ? (
-                      <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold border shrink-0 ${item.badgeColor}`}>
+                    {(item.badge ?? 0) > 0 ? (
+                      <span className={`min-w-[20px] h-5 px-1.5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 shadow-sm ${item.badgeColor}`}>
                         {item.badge}
                       </span>
                     ) : null}
@@ -4038,7 +3971,7 @@ export default function TesterDashboard() {
         <nav className="flex-1 py-6 flex flex-col gap-1 px-3">
           {[
             { id: 'home', icon: Home, label: 'Overview' },
-            { id: 'tester_center', icon: ShieldAlert, label: 'Tester QA Center', badge: pendingConfirmCount, badgeColor: 'bg-[#b8956a] text-black border-[#b8956a]/20' },
+            { id: 'tester_center', icon: ShieldAlert, label: 'Tester QA Center', badge: pendingConfirmCount, badgeColor: 'bg-[#b8956a] text-zinc-950 font-bold' },
             { id: 'chat', icon: MessageSquare, label: 'Team Chat' },
           ].map(item => (
             <button 
@@ -4051,15 +3984,15 @@ export default function TesterDashboard() {
               {activeTab === item.id && <div className="absolute left-0 w-0.5 h-5 bg-foreground rounded-r-sm" />}
               <div className="relative flex items-center justify-center ml-1 shrink-0">
                 <item.icon className="w-5 h-5" />
-                {item.badge && item.badge > 0 && (
-                  <span className={`absolute -top-2 -right-2.5 flex items-center justify-center min-w-[15px] h-[15px] px-1 text-[9px] font-bold rounded-full border border-background z-10 transition-all duration-300 group-hover:opacity-0 group-hover:scale-50 ${item.badgeColor}`}>
+                {(item.badge ?? 0) > 0 && (
+                  <span className={`absolute -top-1.5 -right-2 flex items-center justify-center min-w-[16px] h-4 px-1 text-[9.5px] font-bold rounded-full z-10 transition-all duration-300 group-hover:opacity-0 group-hover:scale-50 shadow-sm ${item.badgeColor}`}>
                     {item.badge}
                   </span>
                 )}
               </div>
               <span className="ml-4 text-sm font-semibold whitespace-nowrap overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity duration-300">{item.label}</span>
-              {item.badge && item.badge > 0 && (
-                <span className={`absolute right-3 hidden group-hover:flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[9px] font-bold rounded border ${item.badgeColor}`}>
+              {(item.badge ?? 0) > 0 && (
+                <span className={`absolute right-3 hidden group-hover:flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[9.5px] font-bold rounded-full shadow-sm ${item.badgeColor}`}>
                   {item.badge}
                 </span>
               )}
@@ -4889,8 +4822,8 @@ export function BugTracker({
     <div className="space-y-6 select-none">
       
       {/* Descriptive UX Header */}
-      <div className="bg-card border border-border/80 p-5 rounded-md shadow-sm">
-        <h2 className="text-base font-bold text-foreground">
+      <div className="bg-card/90 backdrop-blur-md border border-border/60 p-5 rounded-xl shadow-[0_4px_14px_0_rgba(184,149,106,0.08)]">
+        <h2 className="text-base font-extrabold tracking-tight text-foreground">
           {isTester 
             ? "Verify and report scripting bugs on the Roblox server" 
             : isAdmin 
@@ -4907,7 +4840,7 @@ export function BugTracker({
       </div>
       
       {/* 1. Header Toolbar (Subtabs & QA Filters) */}
-      <div className="bg-card border border-border p-4 rounded-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-card/90 backdrop-blur-md border border-border/60 p-4 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex bg-[#1c1917]/25 p-1 rounded border border-border/80 self-start shrink-0">
           <button 
             onClick={() => setActiveSubTab('active')} 
@@ -5147,7 +5080,7 @@ export function BugTracker({
             </Button>
             <Button 
               onClick={submitReport} 
-              className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded shadow-md shadow-primary/15"
+              className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)]"
             >
               File Bug Report
             </Button>
@@ -5180,7 +5113,7 @@ export function BugTracker({
                 {isTester ? (
                   <Button 
                     onClick={() => setActiveSubTab('report')}
-                    className="bg-[#b8956a] hover:bg-[#b8956a]/85 active:scale-95 transition-all duration-200 text-black h-9 px-5 text-xs font-bold rounded shadow-md shadow-[#b8956a]/15 flex items-center gap-1.5"
+                    className="bg-[#b8956a] hover:bg-[#b8956a]/85 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-black h-9 px-5 text-xs font-bold rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.25)] flex items-center gap-1.5"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Report your First Bug</span>
@@ -5189,7 +5122,7 @@ export function BugTracker({
                   onNavigateToTab && (
                     <Button 
                       onClick={() => onNavigateToTab('chat')}
-                      className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded shadow-md shadow-primary/10 flex items-center gap-1.5"
+                      className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)] flex items-center gap-1.5"
                     >
                       <MessageSquare className="w-4 h-4" />
                       <span>Go to Team Chat</span>
@@ -5205,7 +5138,7 @@ export function BugTracker({
               const isBugActive = ['New', 'In Progress', 'Reopened', 'Fixed Pending to test'].includes(bug.status || 'New');
 
               return (
-                <div key={bug.id} className="bg-card border border-border rounded-md overflow-hidden">
+                <div key={bug.id} className="bg-card/90 backdrop-blur-md border border-border/60 rounded-xl overflow-hidden hover:shadow-lg hover:-translate-y-0.5 hover:border-border/80 transition-all duration-200">
                   
                   {/* Row content */}
                   <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -5338,14 +5271,14 @@ export function BugTracker({
                                   {bug.status !== 'In Progress' && (
                                     <Button
                                       onClick={() => submitStatusUpdate(bug.id, 'In Progress')}
-                                      className="bg-primary text-primary-foreground hover:opacity-95 h-8 px-4 text-xs font-semibold rounded"
+                                      className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-8 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)]"
                                     >
                                       Accept & Fix
                                     </Button>
                                   )}
                                   <Button
                                     onClick={() => submitStatusUpdate(bug.id, 'Fixed Pending to test')}
-                                    className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 text-black h-8 px-4 text-xs font-semibold rounded shadow-sm"
+                                    className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-zinc-950 h-8 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(122,158,126,0.2)]"
                                   >
                                     Mark Fixed (Pending QA)
                                   </Button>
@@ -5359,13 +5292,13 @@ export function BugTracker({
                                     <>
                                       <Button
                                         onClick={() => submitStatusUpdate(bug.id, 'Reopened')}
-                                        className="bg-card hover:bg-[#a05a50]/15 text-[#a05a50] border border-[#a05a50]/20 h-8 px-4 text-xs font-semibold rounded"
+                                        className="bg-card hover:bg-[#a05a50]/15 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-[#a05a50] border border-[#a05a50]/20 h-8 px-4.5 text-xs font-extrabold tracking-tight rounded-full"
                                       >
                                         Fail Test (Reopen)
                                       </Button>
                                       <Button
                                         onClick={() => submitStatusUpdate(bug.id, 'Verified Fixed')}
-                                        className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 text-black h-8 px-4 text-xs font-semibold rounded shadow-sm"
+                                        className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-zinc-950 h-8 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(122,158,126,0.2)]"
                                       >
                                         Pass Test (Close Bug)
                                       </Button>
@@ -5417,7 +5350,7 @@ export function BugTracker({
                                                   toast.success("Reaction updated!");
                                                 }
                                               }}
-                                              className={`w-full flex items-center justify-center gap-2 h-9 text-xs font-semibold rounded-md border transition-all ${
+                                              className={`w-full flex items-center justify-center gap-2 h-9 text-xs font-extrabold tracking-tight rounded-xl border transition-all hover:-translate-y-0.5 active:scale-95 ${
                                                 userVotedYes 
                                                   ? 'bg-[#7a9e7e]/15 text-[#7a9e7e] border-[#7a9e7e]/30 hover:bg-[#7a9e7e]/25' 
                                                   : 'bg-card border-border/80 hover:bg-muted/70 hover:text-foreground'
@@ -5437,7 +5370,7 @@ export function BugTracker({
                                                 setIsDenyModalOpen(true);
                                                 setDenyFeedback('');
                                               }}
-                                              className={`w-full flex items-center justify-center gap-2 h-9 text-xs font-semibold rounded-md border transition-all ${
+                                              className={`w-full flex items-center justify-center gap-2 h-9 text-xs font-extrabold tracking-tight rounded-xl border transition-all hover:-translate-y-0.5 active:scale-95 ${
                                                 userVotedDeny 
                                                   ? 'bg-[#a05a50]/15 text-[#a05a50] border-[#a05a50]/30 hover:bg-[#a05a50]/25' 
                                                   : 'bg-card border-border/80 hover:bg-muted/70 hover:text-foreground'
@@ -5460,7 +5393,7 @@ export function BugTracker({
                                   {bug.status !== 'Verified Fixed' && bug.status !== 'Fixed' && (
                                     <Button
                                       onClick={() => submitStatusUpdate(bug.id, 'Verified Fixed')}
-                                      className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/85 active:scale-95 transition-all duration-200 text-black font-bold h-8 px-4.5 text-xs rounded shadow-md shadow-[#7a9e7e]/15"
+                                      className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/85 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-black font-extrabold tracking-tight h-8 px-4.5 text-xs rounded-full shadow-[0_4px_14px_0_rgba(122,158,126,0.2)]"
                                     >
                                       Approve & Close
                                     </Button>
@@ -5468,7 +5401,7 @@ export function BugTracker({
                                   <Button
                                     onClick={() => submitStatusUpdate(bug.id, 'Not a Bug')}
                                     variant="outline"
-                                    className="border-border/80 text-foreground hover:bg-muted/70 active:scale-95 transition-all duration-200 h-8 px-3.5 text-xs font-semibold rounded"
+                                    className="border-border/80 text-foreground hover:bg-muted/70 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-8 px-4 text-xs font-semibold rounded-full"
                                   >
                                     Invalid (Not a Bug)
                                   </Button>
@@ -5478,7 +5411,7 @@ export function BugTracker({
                               {/* Universal log append */}
                               <Button
                                 onClick={() => submitStatusUpdate(bug.id, bug.status || 'New')}
-                                className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-8 px-4 text-xs font-bold rounded shadow-md shadow-primary/10 flex items-center gap-1.5"
+                                className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-8 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)] flex items-center gap-1.5"
                               >
                                 <Send className="w-3.5 h-3.5 shrink-0" />
                                 <span>Save Comment</span>
@@ -5505,7 +5438,7 @@ export function BugTracker({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-card border border-border rounded-md max-w-md w-full overflow-hidden shadow-2xl"
+              className="bg-card/95 backdrop-blur-lg border border-border/60 rounded-2xl max-w-md w-full overflow-hidden shadow-[0_10px_30px_rgba(0,0,0,0.3)]"
             >
               <div className="p-5 border-b border-border bg-[#1c1917]/10 flex items-center justify-between">
                 <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
@@ -5597,7 +5530,7 @@ export function BugTracker({
                     setDenyFeedback('');
                     setExpandedBugId(null);
                   }}
-                  className="bg-[#a05a50]/15 text-[#a05a50] border border-[#a05a50]/20 hover:bg-[#a05a50]/25 active:scale-95 transition-all duration-200 h-9 px-4 text-xs font-bold rounded shadow"
+                  className="bg-[#a05a50]/15 text-[#a05a50] border border-[#a05a50]/20 hover:bg-[#a05a50]/25 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-9 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow"
                 >
                   Deny Fix & Vote Reopen
                 </Button>
@@ -6099,19 +6032,19 @@ export function OnboardingTutorial({ role, onClose }: OnboardingTutorialProps) {
   const devSteps: Step[] = [
     {
       title: "Workspace Task Board",
-      description: "Manage your assigned workspace tasks, check requirements, and update task statuses dynamically.",
+      description: "Keep track of active workloads, start assigned items, and update your tasks' statuses on-the-fly. The workflow is color-coded to keep your eyes focused on what is important.",
       icon: ListTodo,
       color: "text-[#b8956a] bg-[#b8956a]/10 border-[#b8956a]/20"
     },
     {
       title: "Roblox Studio Evidence",
-      description: "Upload compiled studio evidence files (.rbxm) directly into task cards to notify QA evaluators.",
+      description: "Ensure your changes are accepted quickly by attaching Roblox Studio build/compiled models (.rbxm) and gameplay evidence directly to cards for immediate verification.",
       icon: UploadCloud,
       color: "text-[#7a8da0] bg-[#7a8da0]/10 border-[#7a8da0]/20"
     },
     {
-      title: "Team Communication",
-      description: "Coordinate in real-time with admins and testers via custom channels and direct messages.",
+      title: "Real-time Team Sync",
+      description: "Chat in dedicated channels or start private direct messaging loops. Share files and screenshots instantly to solve complex Roblox issues with the QA crew.",
       icon: MessageSquare,
       color: "text-[#7a9e7e] bg-[#7a9e7e]/10 border-[#7a9e7e]/20"
     }
@@ -6119,20 +6052,20 @@ export function OnboardingTutorial({ role, onClose }: OnboardingTutorialProps) {
 
   const testerSteps: Step[] = [
     {
-      title: "QA Center Hub",
-      description: "Audit bug reports, review active fixes, and inspect submissions with full version histories.",
+      title: "Tester QA Dashboard",
+      description: "Audit bug reports, review active fixes, and inspect submissions with full version histories. The dashboard gives you all the tools you need to maintain Roblox build quality.",
       icon: Gamepad,
       color: "text-[#b8956a] bg-[#b8956a]/10 border-[#b8956a]/20"
     },
     {
-      title: "Incident Reporting",
-      description: "File precise bug reports, classify severities, and attach evidence videos or screenshots.",
+      title: "Incident Reporting Form",
+      description: "Report bugs in seconds with severity classification, reproducible steps, and evidence uploads. Ensure developers get clear coordinates to replicate issues in Roblox Studio.",
       icon: Bug,
       color: "text-[#a05a50] bg-[#a05a50]/10 border-[#a05a50]/20"
     },
     {
-      title: "Fix Verifications",
-      description: "Verify patches from developers, approve fixes to close tickets, or request changes with revision logs.",
+      title: "Two-way Fix Verifications",
+      description: "Confirm and test patches submitted by devs. Verify fixes directly or deny them to reopen tickets, prompting developers with a clear and structured reason.",
       icon: ClipboardCheck,
       color: "text-[#7a9e7e] bg-[#7a9e7e]/10 border-[#7a9e7e]/20"
     }
@@ -6157,39 +6090,39 @@ export function OnboardingTutorial({ role, onClose }: OnboardingTutorialProps) {
   }
 
   return (
-    <div className="fixed inset-0 bg-black/70 z-[9999] flex items-center justify-center p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 bg-black/75 z-[9999] flex items-center justify-center p-4 backdrop-blur-md">
       <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 15 }}
+        initial={{ opacity: 0, scale: 0.9, y: 30 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 15 }}
-        transition={{ duration: 0.3, ease: "easeOut" }}
-        className="bg-card border border-border w-full max-w-md rounded-lg overflow-hidden shadow-2xl relative"
+        exit={{ opacity: 0, scale: 0.9, y: 30 }}
+        transition={{ type: "spring", damping: 25, stiffness: 220 }}
+        className="bg-card/95 backdrop-blur-md border border-border/60 w-full max-w-md rounded-2xl overflow-hidden shadow-[0_15px_40px_rgba(0,0,0,0.4)] relative"
       >
-        {/* Header decoration */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#b8956a] via-[#7a8da0] to-[#7a9e7e]" />
+        {/* Top Accent Gradient Bar */}
+        <div className="h-2 w-full bg-gradient-to-r from-[#b8956a] via-[#7a8da0] to-[#7a9e7e]" />
         
-        {/* Close Button */}
+        {/* Close Icon Button */}
         <button 
           onClick={handleSkip}
-          className="absolute top-4 right-4 text-muted-foreground hover:text-foreground transition-colors p-1 rounded-full hover:bg-muted"
+          className="absolute top-5 right-5 text-muted-foreground hover:text-foreground transition-all p-1.5 rounded-full hover:bg-muted active:scale-90"
         >
           <X className="w-4 h-4" />
         </button>
 
-        <div className="p-6 md:p-8 space-y-6">
+        <div className="p-8 space-y-7">
           {/* Badge */}
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-[#b8956a]/15 text-[#b8956a] border border-[#b8956a]/20">
-            <Sparkles className="w-3 h-3" />
-            <span>Welcome Tutorial</span>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider bg-[#b8956a]/15 text-[#b8956a] border border-[#b8956a]/25 shadow-sm">
+            <Sparkles className="w-3.5 h-3.5 animate-pulse" />
+            <span>Interactive Onboarding</span>
           </div>
 
           {/* Stepper progress dots */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             {steps.map((_, idx) => (
               <div 
                 key={idx} 
-                className={`h-1.5 rounded-full transition-all duration-300 ${
-                  idx === currentStep ? "w-6 bg-primary" : "w-1.5 bg-muted"
+                className={`h-2 rounded-full transition-all duration-300 ${
+                  idx === currentStep ? "w-8 bg-[#b8956a]" : "w-2 bg-muted/60"
                 }`}
               />
             ))}
@@ -6199,21 +6132,21 @@ export function OnboardingTutorial({ role, onClose }: OnboardingTutorialProps) {
           <AnimatePresence mode="wait">
             <motion.div
               key={currentStep}
-              initial={{ opacity: 0, x: 10 }}
+              initial={{ opacity: 0, x: 15 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -10 }}
-              transition={{ duration: 0.2 }}
+              exit={{ opacity: 0, x: -15 }}
+              transition={{ type: "spring", damping: 20, stiffness: 180 }}
               className="space-y-4 py-2"
             >
               {/* Icon Container */}
-              <div className={`w-14 h-14 rounded-md border flex items-center justify-center ${step.color} shadow-sm`}>
-                <IconComponent className="w-7 h-7 stroke-[1.5]" />
+              <div className={`w-16 h-16 rounded-xl border flex items-center justify-center ${step.color} shadow-sm transition-all duration-300`}>
+                <IconComponent className="w-8 h-8 stroke-[1.25]" />
               </div>
 
               {/* Title & Description */}
-              <div className="space-y-2">
-                <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-                  <span className="text-xs text-muted-foreground font-mono">0{currentStep + 1}.</span>
+              <div className="space-y-2.5">
+                <h3 className="text-lg font-extrabold tracking-tight text-foreground flex items-center gap-2">
+                  <span className="text-sm text-[#b8956a] font-mono font-bold">0{currentStep + 1}.</span>
                   {step.title}
                 </h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">
@@ -6224,17 +6157,17 @@ export function OnboardingTutorial({ role, onClose }: OnboardingTutorialProps) {
           </AnimatePresence>
 
           {/* Control Footer */}
-          <div className="flex items-center justify-between border-t border-border pt-5">
+          <div className="flex items-center justify-between border-t border-border pt-6">
             <button 
               onClick={handleSkip}
-              className="text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-colors"
+              className="text-[11px] font-extrabold text-muted-foreground hover:text-foreground transition-all hover:translate-x-0.5 active:scale-95"
             >
               Skip Introduction
             </button>
 
             <Button 
               onClick={handleNext}
-              className="bg-primary text-primary-foreground hover:bg-primary/90 h-9 px-4 text-xs font-bold rounded shadow-md shadow-primary/10 flex items-center gap-1.5"
+              className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-10 px-5 text-xs font-bold rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)] flex items-center gap-1.5"
             >
               <span>{currentStep === steps.length - 1 ? "Get Started" : "Continue"}</span>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -6405,8 +6338,8 @@ export function TaskBoard({
     <div className="space-y-6 select-none">
       
       {/* Descriptive UX Header */}
-      <div className="bg-card border border-border/80 p-5 rounded-md shadow-sm">
-        <h2 className="text-base font-bold text-foreground">
+      <div className="bg-card/90 backdrop-blur-md border border-border/60 p-5 rounded-xl shadow-[0_4px_14px_0_rgba(184,149,106,0.08)]">
+        <h2 className="text-base font-extrabold tracking-tight text-foreground">
           {!isAdmin 
             ? "Collaborate on your assigned tasks and submit evidence" 
             : "Oversee progress, assign tasks, and evaluate quality control"}
@@ -6419,8 +6352,8 @@ export function TaskBoard({
       </div>
       
       {/* 1. Header Toolbar (Sub-Tabs & Filtering Controls) */}
-      <div className="bg-card border border-border p-4 rounded-md flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex bg-[#1c1917]/25 p-1 rounded border border-border/80 self-start shrink-0">
+      <div className="bg-card/90 backdrop-blur-md border border-border/60 p-4 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex bg-[#1c1917]/25 p-1 rounded-lg border border-border/80 self-start shrink-0">
           {isAdmin ? (
             <>
               <button onClick={() => setTaskSubTab('assign')} className={`px-4 py-1.5 rounded text-xs font-semibold transition-colors ${taskSubTab === 'assign' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>Assign Board</button>
@@ -6497,7 +6430,7 @@ export function TaskBoard({
           {isAdmin && taskSubTab === 'assign' && (
             <Button 
               onClick={() => setIsAddingTask(true)} 
-              className="bg-[#b8956a] hover:bg-[#b8956a]/85 active:scale-95 transition-all duration-200 text-black h-9 px-4 text-xs font-bold rounded shrink-0 shadow-md shadow-[#b8956a]/15 flex items-center gap-1.5"
+              className="bg-[#b8956a] hover:bg-[#b8956a]/85 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-black h-9 px-4 text-xs font-extrabold tracking-tight rounded-full shrink-0 shadow-[0_4px_14px_0_rgba(184,149,106,0.25)] flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5 font-bold" />
               <span>Create Task</span>
@@ -6514,7 +6447,7 @@ export function TaskBoard({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-card border border-border rounded-md max-w-md w-full overflow-hidden shadow-2xl"
+              className="bg-card/95 backdrop-blur-lg border border-border/60 rounded-2xl max-w-md w-full overflow-hidden shadow-[0_10px_30px_rgba(0,0,0,0.3)]"
             >
               <div className="p-5 border-b border-border bg-[#1c1917]/10 flex items-center justify-between">
                 <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
@@ -6642,7 +6575,7 @@ export function TaskBoard({
                 onNavigateToTab && (
                   <Button 
                     onClick={() => onNavigateToTab('chat')}
-                    className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded shadow-md shadow-primary/10 flex items-center gap-1.5"
+                    className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)] flex items-center gap-1.5"
                   >
                     <MessageCircle className="w-4 h-4" />
                     <span>Go to Team Chat</span>
@@ -6652,7 +6585,7 @@ export function TaskBoard({
                 taskSubTab === 'assign' ? (
                   <Button 
                     onClick={() => setIsAddingTask(true)}
-                    className="bg-[#b8956a] hover:bg-[#b8956a]/85 active:scale-95 transition-all duration-200 text-black h-9 px-5 text-xs font-bold rounded shadow-md shadow-[#b8956a]/15 flex items-center gap-1.5"
+                    className="bg-[#b8956a] hover:bg-[#b8956a]/85 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-black h-9 px-5 text-xs font-bold rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.25)] flex items-center gap-1.5"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Create your First Task</span>
@@ -6661,7 +6594,7 @@ export function TaskBoard({
                   onNavigateToTab && (
                     <Button 
                       onClick={() => onNavigateToTab('team')}
-                      className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded shadow-md shadow-primary/10 flex items-center gap-1.5"
+                      className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-9 px-5 text-xs font-bold rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)] flex items-center gap-1.5"
                     >
                       <User className="w-4 h-4" />
                       <span>Manage Team Members</span>
@@ -6681,7 +6614,7 @@ export function TaskBoard({
             return (
               <div 
                 key={task.id} 
-                className="bg-card border border-border rounded-md overflow-hidden hover:shadow-md transition-shadow"
+                className="bg-card/90 backdrop-blur-md border border-border/60 rounded-xl overflow-hidden hover:shadow-lg hover:-translate-y-0.5 hover:border-border/80 transition-all duration-200"
               >
                 {/* Main Row */}
                 <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -6740,7 +6673,7 @@ export function TaskBoard({
                         {isTaskReview && (
                           <Button 
                             onClick={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
-                            className="bg-[#b8956a] hover:bg-[#b8956a]/85 active:scale-95 transition-all duration-200 text-black h-8 px-3 text-xs font-bold rounded shadow-md shadow-[#b8956a]/15 flex items-center gap-1.5"
+                            className="bg-[#b8956a] hover:bg-[#b8956a]/85 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-black h-8 px-3.5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.2)] flex items-center gap-1.5"
                           >
                             <ClipboardCheck className="w-3.5 h-3.5" />
                             <span>Evaluate Proof</span>
@@ -6750,7 +6683,7 @@ export function TaskBoard({
                           <Button
                             onClick={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
                             variant="outline"
-                            className="border-border/80 text-foreground hover:bg-muted/70 active:scale-95 transition-all duration-200 h-8 px-3.5 text-xs font-semibold rounded"
+                            className="border-border/80 text-foreground hover:bg-muted/70 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-8 px-4 text-xs font-semibold rounded-full"
                           >
                             <span>Ping Dev</span>
                           </Button>
@@ -6769,7 +6702,7 @@ export function TaskBoard({
                                 toast.success("Task moved to In Progress!");
                               }
                             }}
-                            className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-8 px-4 text-xs font-bold rounded shadow-md shadow-primary/10"
+                            className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-zinc-950 h-8 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(122,158,126,0.2)]"
                           >
                             Start Task
                           </Button>
@@ -6781,7 +6714,7 @@ export function TaskBoard({
                               updateSingleTask(task.id, { status: 'In Progress' });
                               toast.info("Resuming progress. Status set to In Progress!");
                             }}
-                            className="bg-[#b8956a] hover:bg-[#b8956a]/85 active:scale-95 transition-all duration-200 text-black h-8 px-4 text-xs font-bold rounded shadow-md shadow-[#b8956a]/15"
+                            className="bg-[#b8956a] hover:bg-[#b8956a]/85 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-black h-8 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.2)]"
                           >
                             Resolve Revision
                           </Button>
@@ -6790,7 +6723,7 @@ export function TaskBoard({
                         {isTaskProgress && handleUploadProgress && (
                           <Button
                             onClick={() => handleUploadProgress(task.id, task.devFiles)}
-                            className="bg-primary text-primary-foreground hover:bg-primary/95 active:scale-95 transition-all duration-200 h-8 px-4 text-xs font-bold rounded shadow-md shadow-primary/10 flex items-center gap-1.5"
+                            className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-8 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)] flex items-center gap-1.5"
                           >
                             <UploadCloud className="w-3.5 h-3.5" />
                             <span>Upload Proof</span>
@@ -6806,7 +6739,7 @@ export function TaskBoard({
                               }
                             }}
                             variant="outline"
-                            className="border-[#7a9e7e]/60 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 active:scale-97 transition-all duration-200 h-8 px-3 text-xs font-bold rounded"
+                            className="border-[#7a9e7e]/60 text-[#7a9e7e] hover:bg-[#7a9e7e]/10 hover:-translate-y-0.5 active:scale-97 transition-all duration-200 h-8 px-4 text-xs font-extrabold tracking-tight rounded-full"
                           >
                             Submit Review
                           </Button>
@@ -6933,7 +6866,7 @@ export function TaskBoard({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-card border border-border rounded-md max-w-md w-full overflow-hidden shadow-2xl"
+              className="bg-card/95 backdrop-blur-lg border border-border/60 rounded-2xl max-w-md w-full overflow-hidden shadow-[0_10px_30px_rgba(0,0,0,0.3)]"
             >
               <div className="p-5 border-b border-border bg-[#1c1917]/10 flex items-center justify-between">
                 <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
@@ -7929,6 +7862,7 @@ export function useRealtimeSync(currentUser: any) {
     unreadMessages,
     notifications,
     setNotifications,
+    setUsers,
     setTasks,
     setBugReports,
     setMessages,
@@ -8482,6 +8416,56 @@ run();
 ---------------------------------------- FIN DE ARCHIVO ----------------------------------------
 
 ============================================================
+ARCHIVO: .\scratch\check-rls.js
+============================================================
+
+const { createClient } = require('@supabase/supabase-js');
+const fs = require('fs');
+const path = require('path');
+
+const envPath = path.join(__dirname, '../.env.local');
+const envContent = fs.readFileSync(envPath, 'utf8');
+const envVars = {};
+envContent.split('\n').forEach(line => {
+  const match = line.match(/^\s*([^#=\s]+)\s*=\s*(.*)\s*$/);
+  if (match) {
+    envVars[match[1]] = match[2].trim();
+  }
+});
+
+const supabaseUrl = envVars.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = envVars.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+const supabase = createClient(supabaseUrl, supabaseAnonKey);
+
+async function checkRLS() {
+  console.log("Querying RLS policies for 'users' table...");
+  const { data, error } = await supabase.rpc('get_policies_for_table', { table_name: 'users' });
+  
+  if (error) {
+    // Fallback: query via direct SQL if RPC doesn't exist
+    console.log("RPC get_policies_for_table not found. Querying pg_policies info...");
+    const { data: data2, error: error2 } = await supabase
+      .from('users')
+      .select('*')
+      .limit(1);
+    
+    if (error2) {
+      console.error("Error reading from users table:", error2);
+    } else {
+      console.log("Successfully read from users table, RLS is likely permissive or disabled. Data count:", data2.length);
+    }
+  } else {
+    console.log("Policies:", data);
+  }
+}
+
+checkRLS();
+
+
+---------------------------------------- FIN DE ARCHIVO ----------------------------------------
+
+============================================================
 ARCHIVO: .\scratch\inspect-db.js
 ============================================================
 
@@ -8527,6 +8511,53 @@ async function run() {
 }
 
 run();
+
+
+---------------------------------------- FIN DE ARCHIVO ----------------------------------------
+
+============================================================
+ARCHIVO: .\scratch\test-db-insert.js
+============================================================
+
+const { createClient } = require('@supabase/supabase-js');
+const fs = require('fs');
+const path = require('path');
+
+const envPath = path.join(__dirname, '../.env.local');
+const envContent = fs.readFileSync(envPath, 'utf8');
+const envVars = {};
+envContent.split('\n').forEach(line => {
+  const match = line.match(/^\s*([^#=\s]+)\s*=\s*(.*)\s*$/);
+  if (match) {
+    envVars[match[1]] = match[2].trim();
+  }
+});
+
+const supabaseUrl = envVars.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = envVars.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+const supabase = createClient(supabaseUrl, supabaseAnonKey);
+
+async function testInsert() {
+  const testUser = {
+    id: `dev_${Date.now()}`,
+    username: `test_dev_${Math.floor(Math.random() * 1000)}`,
+    password: '1234_password_test',
+    role: 'Developer',
+    adminNotes: ''
+  };
+
+  console.log("Attempting database insert for user:", testUser);
+  const { data, error } = await supabase.from('users').insert([testUser]).select();
+
+  if (error) {
+    console.error("❌ Database Insert Error:", error);
+  } else {
+    console.log("✅ Database Insert Success! Saved user:", data);
+  }
+}
+
+testInsert();
 
 
 ---------------------------------------- FIN DE ARCHIVO ----------------------------------------

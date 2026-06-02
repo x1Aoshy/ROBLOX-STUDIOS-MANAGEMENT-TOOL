@@ -28,7 +28,7 @@ export async function GET(request: Request) {
       return NextResponse.redirect(`${origin}/?error=user_fetch_failed`)
     }
 
-    // 3. Extract user's Discord ID
+    // 3. Extract user's Discord ID and metadata
     const discordId = 
       user.user_metadata?.provider_id || 
       user.identities?.find((id: any) => id.provider === 'discord')?.id ||
@@ -38,6 +38,9 @@ export async function GET(request: Request) {
       console.error('Discord provider ID not found in user metadata:', user.user_metadata)
       return NextResponse.redirect(`${origin}/?error=no_discord_id`)
     }
+
+    const username = user.user_metadata?.full_name || user.user_metadata?.name || 'Discord User'
+    const avatarUrl = user.user_metadata?.avatar_url || ''
 
     // 4. Validate Discord Environment variables
     const guildId = process.env.DISCORD_GUILD_ID
@@ -99,23 +102,48 @@ export async function GET(request: Request) {
       return NextResponse.redirect(`${origin}/?error=unauthorized_role`)
     }
 
-    // Extract details
-    const username = memberData.user?.username || user.user_metadata?.custom_claims?.global_name || user.user_metadata?.full_name || user.user_metadata?.name || 'Discord User'
-    const avatarUrl = user.user_metadata?.avatar_url || (memberData.user?.avatar ? `https://cdn.discordapp.com/avatars/${discordId}/${memberData.user.avatar}.png` : '')
-
-    // 7. Upsert user into custom `users` database table
-    const { error: upsertError } = await supabase
+    // 7. Smart Upsert: Check if user profile already exists
+    const { data: existingUser, error: checkError } = await supabase
       .from('users')
-      .upsert({
-        id: user.id, // Supabase Auth user UUID as PK
-        username,
-        avatarUrl,
-        role: resolvedRole
-      }, { onConflict: 'id' })
+      .select('id, username, avatarUrl, role')
+      .or(`auth_id.eq.${user.id},id.eq.${user.id}`)
+      .maybeSingle()
 
-    if (upsertError) {
-      console.error('Error syncing user into custom table:', upsertError)
-      return NextResponse.redirect(`${origin}/?error=database_sync_failed`)
+    if (checkError) {
+      console.error('Error querying existing user:', checkError)
+      return NextResponse.redirect(`${origin}/?error=database_query_failed`)
+    }
+
+    if (existingUser) {
+      // User exists: Update ONLY role and auth_id (preserves customized name and avatar)
+      const { error: updateError } = await supabase
+        .from('users')
+        .update({
+          auth_id: user.id,
+          role: resolvedRole
+        })
+        .eq('id', existingUser.id)
+
+      if (updateError) {
+        console.error('Error updating existing user profile:', updateError)
+        return NextResponse.redirect(`${origin}/?error=database_sync_failed`)
+      }
+    } else {
+      // User does not exist: Insert new profile row
+      const { error: insertError } = await supabase
+        .from('users')
+        .insert({
+          id: user.id,
+          auth_id: user.id,
+          username,
+          avatarUrl,
+          role: resolvedRole
+        })
+
+      if (insertError) {
+        console.error('Error inserting new user profile:', insertError)
+        return NextResponse.redirect(`${origin}/?error=database_sync_failed`)
+      }
     }
 
     // 8. Update user metadata in Supabase Auth so middleware/client can retrieve the role synchronously
