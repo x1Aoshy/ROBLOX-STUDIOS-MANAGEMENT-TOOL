@@ -249,7 +249,7 @@ export function ChatSystem({
           {/* DMs Section (Testers) */}
           {testerUsers.length > 0 && (
             <div className="space-y-1">
-              <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider px-2">QA / Testers</p>
+              <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider px-2">Testers</p>
               {testerUsers.map(user => {
                 const status = userStatuses[user.id] || (user.auth_id ? userStatuses[user.auth_id] : undefined) || 'offline';
                 const statusColor = 

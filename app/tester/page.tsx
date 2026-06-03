@@ -217,7 +217,7 @@ export default function TesterDashboard() {
   // Nav items
   const navItems = [
     { id: 'home', icon: Home, label: 'Overview' },
-    { id: 'tester_center', icon: ShieldAlert, label: 'QA Center', badge: activeBugCount },
+    { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: activeBugCount },
     { id: 'chat', icon: MessageSquare, label: 'Chat' },
   ];
 
@@ -320,7 +320,7 @@ export default function TesterDashboard() {
             <h1 className="text-sm font-semibold text-foreground">
               {activeTab === 'home' ? 'Overview' : 
                activeTab === 'chat' ? 'Chat' : 
-               activeTab === 'tester_center' ? 'QA Center' : 
+               activeTab === 'tester_center' ? 'Tester Center' : 
                activeTab === 'settings' ? 'Settings' : ''}
             </h1>
           </div>
@@ -461,7 +461,7 @@ export default function TesterDashboard() {
                   </p>
                 </div>
                 <div className="bg-card border border-border rounded p-4">
-                  <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Pending QA</p>
+                  <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Pending Test</p>
                   <p className="text-2xl font-semibold text-yellow-500 mt-1">{pendingConfirmCount}</p>
                 </div>
                 <div className="bg-card border border-border rounded p-4">
@@ -545,7 +545,7 @@ export default function TesterDashboard() {
             </div>
           )}
 
-          {/* TAB 2: QA Center */}
+          {/* TAB 2: Tester Center */}
           {activeTab === 'tester_center' && (
             <BugTicketQueue 
               currentUser={currentUser}

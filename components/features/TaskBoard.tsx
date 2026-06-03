@@ -159,7 +159,7 @@ export function TaskBoard({
         <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
           {!isAdmin 
             ? "Use this dynamic board to start your assigned tasks, upload Roblox Studio files (.rbxm), and submit them for quality control."
-            : "Create tasks for developers, send real-time progress update pings, and approve or reject QA evidence."}
+            : "Create tasks for developers, send real-time progress update pings, and approve or reject Tester evidence."}
         </p>
       </div>
       
@@ -189,7 +189,7 @@ export function TaskBoard({
                   </span>
                 )}
               </button>
-              <button onClick={() => setTaskSubTab('review')} className={`px-4 py-1.5 rounded text-xs font-semibold transition-colors ${taskSubTab === 'review' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>Submitted QA</button>
+              <button onClick={() => setTaskSubTab('review')} className={`px-4 py-1.5 rounded text-xs font-semibold transition-colors ${taskSubTab === 'review' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>Submitted Test</button>
               <button onClick={() => setTaskSubTab('completed')} className={`px-4 py-1.5 rounded text-xs font-semibold transition-colors ${taskSubTab === 'completed' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}>Completed</button>
             </>
           )}
@@ -544,7 +544,7 @@ export function TaskBoard({
                         {isTaskProgress && task.devFiles && task.devFiles.length > 0 && (
                           <Button
                             onClick={() => {
-                              if(confirm("Submit task to Admin for QA review?")) {
+                              if(confirm("Submit task to Admin for Test review?")) {
                                 updateSingleTask(task.id, { status: 'In Review' });
                                 toast.success("Task submitted for review successfully!");
                               }
@@ -691,7 +691,7 @@ export function TaskBoard({
                   Provide detailed instructions or feedback describing what needs to be changed. The developer will be notified and the task status will return to <strong className="text-[#a05a50]">Needs Revision</strong>.
                 </p>
                 <div className="space-y-1.5">
-                  <Label htmlFor="modal-feedback" className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide">QA Evaluator Feedback</Label>
+                  <Label htmlFor="modal-feedback" className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Tester Evaluator Feedback</Label>
                   <textarea
                     id="modal-feedback"
                     value={revisionFeedback}

@@ -74,7 +74,7 @@ export function BugTracker({
 
   const getReporterName = (reporterId: string) => {
     const u = users.find(x => x.id === reporterId);
-    return u ? u.username : 'Unknown QA';
+    return u ? u.username : 'Unknown Tester';
   };
 
   const getSeverityBadge = (sev: string) => {
@@ -216,7 +216,7 @@ export function BugTracker({
 
   // 3. Comments & Status Update Logic
   const submitStatusUpdate = async (bugId: number, nextStatus: string) => {
-    toast.loading(`Updating QA status to ${nextStatus}...`);
+    toast.loading(`Updating Tester status to ${nextStatus}...`);
     try {
       const bug = bugReports.find(b => b.id === bugId);
       const existingComments = bug ? bug.adminComment || '' : '';
@@ -247,7 +247,7 @@ export function BugTracker({
       setBugCommentInput('');
       setExpandedBugId(null);
       toast.dismiss();
-      toast.success(`QA status successfully set to ${nextStatus}.`);
+      toast.success(`Tester status successfully set to ${nextStatus}.`);
     } catch (err) {
       toast.dismiss();
       toast.error("Failed to update report status.");
@@ -263,7 +263,7 @@ export function BugTracker({
           {isTester 
             ? "Verify and report scripting bugs on the Roblox server" 
             : isAdmin 
-              ? "Oversee bug logs, audit QA comments, and approve fixes"
+              ? "Oversee bug logs, audit Tester comments, and approve fixes"
               : "Investigate assigned bug reports and submit corrections"}
         </h2>
         <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
@@ -275,14 +275,14 @@ export function BugTracker({
         </p>
       </div>
       
-      {/* 1. Header Toolbar (Subtabs & QA Filters) */}
+      {/* 1. Header Toolbar (Subtabs & Tester Filters) */}
       <div className="bg-card border border-border p-4 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex bg-[#1c1917]/25 p-1 rounded border border-border/80 self-start shrink-0">
           <button 
             onClick={() => setActiveSubTab('active')} 
             className={`px-4 py-1.5 rounded text-xs font-semibold relative transition-colors ${activeSubTab === 'active' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}
           >
-            QA Bug Reports
+            Tester Bug Reports
             {bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened', 'Fixed Pending to test'].includes(b.status)).length > 0 && (
               <span className="absolute -top-1 -right-1 w-4 h-4 bg-[#b8956a] text-black text-[9px] font-bold rounded-full flex items-center justify-center ring-1 ring-background">
                 {bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened', 'Fixed Pending to test'].includes(b.status)).length}
@@ -295,7 +295,7 @@ export function BugTracker({
               onClick={() => setActiveSubTab('report')} 
               className={`px-4 py-1.5 rounded text-xs font-semibold transition-colors ${activeSubTab === 'report' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}
             >
-              Submit Bug/QA
+              Submit Bug/Tester
             </button>
           )}
 
@@ -312,7 +312,7 @@ export function BugTracker({
           </button>
         </div>
 
-        {/* Global vs My Scope for QA Testers */}
+        {/* Global vs My Scope for Tester Testers */}
         {isTester && activeSubTab !== 'report' && (
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground border-r border-border pr-4">
             <button 
@@ -339,7 +339,7 @@ export function BugTracker({
                 type="text" 
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search QA logs..." 
+                placeholder="Search Tester logs..." 
                 className="bg-background border-border text-foreground h-9 pl-8 rounded text-xs placeholder:text-muted-foreground/60 w-full"
               />
             </div>
@@ -356,7 +356,7 @@ export function BugTracker({
                     <>
                       <SelectItem value="New">New</SelectItem>
                       <SelectItem value="In Progress">In Progress</SelectItem>
-                      <SelectItem value="Fixed Pending to test">QA Pending</SelectItem>
+                      <SelectItem value="Fixed Pending to test">Tester Pending</SelectItem>
                       <SelectItem value="Verified Fixed">Verified Fixed</SelectItem>
                       <SelectItem value="Not a Bug">Not a Bug</SelectItem>
                     </>
@@ -413,7 +413,7 @@ export function BugTracker({
         <div className="bg-card border border-border p-6 rounded-md space-y-4 max-w-xl">
           <h3 className="font-bold text-sm text-foreground flex items-center gap-2 border-b border-border pb-3">
             <Bug className="w-4 h-4 text-[#b8956a]" />
-            <span>Submit QA Bug Report</span>
+            <span>Submit Tester Bug Report</span>
           </h3>
 
           <div className="space-y-4">
@@ -524,7 +524,7 @@ export function BugTracker({
         </div>
       )}
 
-      {/* 3. Reports List (QA Bug reports or Feedback list) */}
+      {/* 3. Reports List (Tester Bug reports or Feedback list) */}
       {activeSubTab !== 'report' && (
         <div className="space-y-3">
           {filteredBugs.length === 0 ? (
@@ -611,7 +611,7 @@ export function BugTracker({
                     <div className="flex items-center gap-2 shrink-0 self-start md:self-center">
                       {isAdmin && deleteBugReport && (
                         <Button 
-                          onClick={() => { if(confirm("Permanently delete this QA log?")) deleteBugReport(bug.id); }}
+                          onClick={() => { if(confirm("Permanently delete this Tester log?")) deleteBugReport(bug.id); }}
                           variant="ghost" 
                           className="h-8 w-8 p-0 text-muted-foreground/70 hover:text-[#a05a50] hover:bg-[#a05a50]/10 active:scale-90 transition-all duration-200 rounded-md"
                           title="Delete report log"
@@ -624,13 +624,13 @@ export function BugTracker({
                         onClick={() => setExpandedBugId(expandedBugId === bug.id ? null : bug.id)}
                         className="bg-muted/80 text-foreground border border-border hover:bg-card active:scale-97 transition-all duration-200 h-8 px-3.5 text-xs font-semibold rounded-md flex items-center gap-1.5"
                       >
-                        <span>View QA Log</span>
+                        <span>View Tester Log</span>
                         {expandedBugId === bug.id ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                       </Button>
                     </div>
                   </div>
 
-                  {/* Expanded Comments & QA Actions */}
+                  {/* Expanded Comments & Tester Actions */}
                   <AnimatePresence>
                     {expandedBugId === bug.id && (
                       <motion.div
@@ -644,7 +644,7 @@ export function BugTracker({
                           {/* Attached files */}
                           {bug.files && bug.files.length > 0 && (
                             <div className="space-y-1.5">
-                              <h5 className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide">QA Evidences & Media</h5>
+                              <h5 className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Tester Evidences & Media</h5>
                               <div className="flex flex-wrap gap-2">
                                 {bug.files.map((file: any, index: number) => (
                                   <button
@@ -760,7 +760,7 @@ export function BugTracker({
 
                           {/* Comments log */}
                           <div className="space-y-2">
-                            <h5 className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Activity Logs & QA Discussion</h5>
+                            <h5 className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Activity Logs & Tester Discussion</h5>
                             
                             <div className="bg-card border border-border p-4 rounded-md space-y-3 max-h-60 overflow-y-auto">
                               {parsedComments.length === 0 ? (
@@ -784,11 +784,11 @@ export function BugTracker({
                             </div>
                           </div>
 
-                          {/* Dynamic QA state transitions based on roles */}
+                          {/* Dynamic Tester state transitions based on roles */}
                           <div className="space-y-3 pt-2">
-                            <Label htmlFor="qa-note" className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Append QA Log Notes</Label>
+                            <Label htmlFor="tester-note" className="text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Append Tester Log Notes</Label>
                             <Input 
-                              id="qa-note"
+                              id="tester-note"
                               type="text"
                               value={bugCommentInput}
                               onChange={(e) => setBugCommentInput(e.target.value)}
@@ -798,7 +798,7 @@ export function BugTracker({
 
                             <div className="flex flex-wrap gap-2 justify-end pt-1">
                               
-                              {/* 1. DEVELOPER QA ACTIONS */}
+                              {/* 1. DEVELOPER Tester ACTIONS */}
                               {isDev && isBugActive && (
                                 <>
                                   {bug.status !== 'In Progress' && (
@@ -813,12 +813,12 @@ export function BugTracker({
                                     onClick={() => submitStatusUpdate(bug.id, 'Fixed Pending to test')}
                                     className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-zinc-950 h-8 px-4.5 text-xs font-extrabold tracking-tight rounded-full shadow-[0_4px_14px_0_rgba(122,158,126,0.2)]"
                                   >
-                                    Mark Fixed (Pending QA)
+                                    Mark Fixed (Pending Tester)
                                   </Button>
                                 </>
                               )}
 
-                              {/* 2. QA TESTER ACTIONS */}
+                              {/* 2. Tester TESTER ACTIONS */}
                               {isTester && (
                                 <>
                                   {bug.status === 'Fixed Pending to test' && (
@@ -841,7 +841,7 @@ export function BugTracker({
                                 </>
                               )}
 
-                              {/* 3. ADMIN REVIEW QA ACTIONS */}
+                              {/* 3. ADMIN REVIEW Tester ACTIONS */}
                               {isAdmin && (
                                 <>
                                   {bug.status !== 'Fixed Pending to test' && bug.status !== 'Verified Fixed' && bug.status !== 'Fixed' && (
@@ -892,7 +892,7 @@ export function BugTracker({
         </div>
       )}
 
-      {/* Deny QA Fix Modal Overlay */}
+      {/* Deny Tester Fix Modal Overlay */}
       <AnimatePresence>
         {isDenyModalOpen && denyBugId !== null && (
           <div className="fixed inset-0 bg-black/60 z-[999] flex items-center justify-center p-4">
@@ -905,7 +905,7 @@ export function BugTracker({
               <div className="p-5 border-b border-border bg-[#1c1917]/10 flex items-center justify-between">
                 <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
                   <ThumbsDown className="w-4 h-4 text-[#a05a50]" />
-                  <span>Deny QA Verification Fix</span>
+                  <span>Deny Tester Verification Fix</span>
                 </h3>
               </div>
 

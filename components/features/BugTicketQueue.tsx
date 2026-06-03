@@ -16,6 +16,7 @@ import {
   deleteFilesFromStorage,
   sendMessageDB
 } from '@/lib/db';
+import { FeedbackPanel } from './FeedbackPanel';
 
 // --- Helpers ---
 
@@ -81,7 +82,7 @@ const getInitials = (name: string) => {
   return name.substring(0, 2).toUpperCase();
 };
 
-type BugQueueType = 'new' | 'my_reports' | 'in_progress' | 'pending_qa' | 'closed' | 'feedback';
+type BugQueueType = 'new' | 'my_reports' | 'in_progress' | 'pending_test' | 'closed';
 
 // --- Component Props ---
 
@@ -122,13 +123,14 @@ export function BugTicketQueue({
   const [searchQuery, setSearchQuery] = useState('');
   const [commentInput, setCommentInput] = useState('');
   const [isCreating, setIsCreating] = useState(false);
+  const [showFeedbackPanel, setShowFeedbackPanel] = useState(false);
   const [mobileView, setMobileView] = useState<'queues' | 'list' | 'detail'>('queues');
   const commentsEndRef = useRef<HTMLDivElement>(null);
 
   // Create report form
   const [newReport, setNewReport] = useState({
     title: '', description: '', severity: 'Moderate', platform: 'Desktop',
-    type: 'Bug' as 'Bug' | 'Feedback', files: [] as any[],
+    type: 'Bug' as 'Bug', files: [] as any[],
   });
 
   // Deny modal
@@ -149,14 +151,12 @@ export function BugTicketQueue({
   // Queue counts
   const counts = useMemo(() => {
     const bugs = bugReports.filter(b => b.type !== 'Feedback');
-    const feedback = bugReports.filter(b => b.type === 'Feedback');
     return {
       new: bugs.filter(b => b.status === 'New' || b.status === 'Reopened').length,
-      my_reports: bugReports.filter(b => b.reporterId === currentUser.id && !['Verified Fixed', 'Not a Bug', 'Rejected'].includes(b.status)).length,
+      my_reports: bugs.filter(b => b.reporterId === currentUser.id && !['Verified Fixed', 'Not a Bug', 'Rejected'].includes(b.status)).length,
       in_progress: bugs.filter(b => b.status === 'In Progress').length,
-      pending_qa: bugs.filter(b => b.status === 'Fixed Pending to test').length,
-      closed: bugReports.filter(b => ['Verified Fixed', 'Fixed', 'Not a Bug', 'Rejected'].includes(b.status)).length,
-      feedback: feedback.filter(b => b.status === 'New' || !b.status).length,
+      pending_test: bugs.filter(b => b.status === 'Fixed Pending to test').length,
+      closed: bugs.filter(b => ['Verified Fixed', 'Fixed', 'Not a Bug', 'Rejected'].includes(b.status)).length,
     };
   }, [bugReports, currentUser.id]);
 
@@ -174,14 +174,11 @@ export function BugTicketQueue({
       case 'in_progress':
         list = list.filter(b => b.type !== 'Feedback' && b.status === 'In Progress');
         break;
-      case 'pending_qa':
+      case 'pending_test':
         list = list.filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test');
         break;
       case 'closed':
-        list = list.filter(b => ['Verified Fixed', 'Fixed', 'Not a Bug', 'Rejected'].includes(b.status));
-        break;
-      case 'feedback':
-        list = list.filter(b => b.type === 'Feedback');
+        list = list.filter(b => b.type !== 'Feedback' && ['Verified Fixed', 'Fixed', 'Not a Bug', 'Rejected'].includes(b.status));
         break;
     }
 
@@ -312,14 +309,12 @@ export function BugTicketQueue({
   };
 
   // --- Queue definitions ---
-
   const queues: { id: BugQueueType; label: string; icon: React.ReactNode; count: number }[] = [
-    { id: 'new', label: 'New / Reopened', icon: <AlertCircle className="w-4 h-4" />, count: counts.new },
-    { id: 'my_reports', label: 'My Reports', icon: <User className="w-4 h-4" />, count: counts.my_reports },
+    { id: 'new', label: 'New Reports', icon: <AlertCircle className="w-4 h-4" />, count: counts.new },
+    ...(isTester ? [{ id: 'my_reports' as BugQueueType, label: 'My Submissions', icon: <Inbox className="w-4 h-4" />, count: counts.my_reports }] : []),
     { id: 'in_progress', label: 'In Progress', icon: <Clock className="w-4 h-4" />, count: counts.in_progress },
-    { id: 'pending_qa', label: 'Pending Test', icon: <Bug className="w-4 h-4" />, count: counts.pending_qa },
-    { id: 'feedback', label: 'Feedback', icon: <Lightbulb className="w-4 h-4" />, count: counts.feedback },
-    { id: 'closed', label: 'Closed', icon: <CheckCircle className="w-4 h-4" />, count: counts.closed },
+    { id: 'pending_test', label: 'Pending Test', icon: <Bug className="w-4 h-4" />, count: counts.pending_test },
+    { id: 'closed', label: 'Closed / Fixed', icon: <CheckCircle className="w-4 h-4" />, count: counts.closed },
   ];
 
   // ====== QUEUE SIDEBAR ======
@@ -327,15 +322,24 @@ export function BugTicketQueue({
     <div className="w-full md:w-[200px] shrink-0 border-r border-border bg-background flex flex-col h-full overflow-y-auto">
       <div className="h-11 flex items-center justify-between px-3 border-b border-border shrink-0">
         <span className="text-xs font-semibold text-foreground">Bug Queues</span>
-        {isTester && createBugReport && (
+        <div className="flex gap-1">
           <button
-            onClick={() => setIsCreating(true)}
-            className="w-6 h-6 flex items-center justify-center rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
-            title="Report bug"
+            onClick={() => setShowFeedbackPanel(!showFeedbackPanel)}
+            className={`w-6 h-6 flex items-center justify-center rounded transition-colors ${showFeedbackPanel ? 'bg-primary text-primary-foreground' : 'hover:bg-accent text-muted-foreground hover:text-foreground'}`}
+            title="Feedback Panel"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Lightbulb className="w-3.5 h-3.5" />
           </button>
-        )}
+          {isTester && createBugReport && (
+            <button
+              onClick={() => setIsCreating(true)}
+              className="w-6 h-6 flex items-center justify-center rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+              title="Report bug"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="flex-1 py-1">
@@ -356,12 +360,12 @@ export function BugTicketQueue({
             <span className={activeQueue === q.id ? 'text-foreground' : 'text-muted-foreground'}>{q.icon}</span>
             <span className="flex-1 text-left truncate">{q.label}</span>
             {q.count > 0 && (
-              <span className={`min-w-[18px] h-[18px] px-1 flex items-center justify-center text-[10px] font-semibold rounded ${
-                q.id === 'new' ? 'bg-red-500/15 text-red-400' :
-                q.id === 'pending_qa' ? 'bg-yellow-500/15 text-yellow-500' :
-                q.id === 'closed' ? 'bg-muted text-muted-foreground' :
-                'bg-foreground/10 text-foreground'
-              }`}>
+              <span className={`px-2 py-0.5 rounded text-xs font-semibold
+                ${q.id === activeQueue ? 'bg-background text-foreground shadow-sm' :
+                q.id === 'new' && q.count > 0 ? 'bg-red-500/15 text-red-500' :
+                q.id === 'pending_test' ? 'bg-yellow-500/15 text-yellow-500' :
+                'bg-foreground/10 text-foreground'}
+              `}>
                 {q.count}
               </span>
             )}
@@ -625,7 +629,7 @@ export function BugTicketQueue({
           )}
         </div>
 
-        {/* Vote bar (for Pending QA bugs) */}
+        {/* Vote bar (for Pending Test bugs) */}
         {isBugActive && bugStatus !== 'Not a Bug' && (
           <div className="shrink-0 border-b border-border px-4 py-2 flex items-center justify-between gap-3">
             <span className="text-[10px] text-muted-foreground font-medium">
@@ -681,7 +685,7 @@ export function BugTicketQueue({
                     <div className="flex-1 h-px bg-border/50" />
                     <span className="text-[10px] text-muted-foreground shrink-0 flex items-center gap-1.5">
                       <ArrowRight className="w-3 h-3" />
-                      <span>{c.text}</span>
+                      <span>Deny Tester Verification Fix</span>
                       <span className="text-muted-foreground/50">{c.timestamp}</span>
                     </span>
                     <div className="flex-1 h-px bg-border/50" />
@@ -794,7 +798,7 @@ export function BugTicketQueue({
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <Label className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Severity</Label>
-                  <Select value={newReport.severity} onValueChange={v => setNewReport({ ...newReport, severity: v })}>
+                  <Select value={newReport.severity} onValueChange={(v) => setNewReport({ ...newReport, severity: v })}>
                     <SelectTrigger className="h-8 text-xs bg-background border-border rounded">
                       <SelectValue />
                     </SelectTrigger>
@@ -905,23 +909,50 @@ export function BugTicketQueue({
 
   // ====== MAIN LAYOUT ======
   return (
-    <>
+    <div className="flex w-full overflow-hidden h-[calc(100vh-140px)] md:h-[calc(100vh-160px)] relative">
       {renderCreateModal()}
       {renderDenyModal()}
 
-      {/* Desktop */}
-      <div className="hidden md:flex h-[calc(100vh-10rem)] border border-border rounded overflow-hidden bg-background">
-        {renderQueueSidebar()}
-        {renderBugList()}
-        {renderBugDetail()}
+      <div className="flex-1 flex bg-card border border-border rounded-md overflow-hidden relative transition-all">
+        {/* Layout */}
+        <div className={`h-full ${mobileView === 'queues' ? 'block' : 'hidden'} md:block shrink-0 border-r border-border`}>
+          {renderQueueSidebar()}
+        </div>
+        <div className={`h-full flex-1 min-w-0 ${mobileView === 'list' ? 'block' : 'hidden'} md:block border-r border-border`}>
+          {renderBugList()}
+        </div>
+        <div className={`h-full w-full md:w-[350px] lg:w-[450px] xl:w-[600px] shrink-0 ${mobileView === 'detail' ? 'block absolute inset-0 z-10' : 'hidden'} md:block`}>
+          {renderBugDetail()}
+        </div>
       </div>
-
-      {/* Mobile */}
-      <div className="md:hidden h-[calc(100vh-8rem)] border border-border rounded overflow-hidden bg-background">
-        {mobileView === 'queues' && renderQueueSidebar()}
-        {mobileView === 'list' && renderBugList()}
-        {mobileView === 'detail' && renderBugDetail()}
-      </div>
-    </>
+      
+      {/* Feedback Panel */}
+      {showFeedbackPanel && (
+        <div className="h-full ml-4 rounded-md overflow-hidden shadow-sm hidden md:block">
+          <FeedbackPanel 
+            currentUser={currentUser}
+            bugReports={bugReports}
+            createBugReport={createBugReport}
+            updateBugReport={updateBugReport}
+            onClose={() => setShowFeedbackPanel(false)}
+          />
+        </div>
+      )}
+      
+      {/* Mobile Feedback Overlay */}
+      {showFeedbackPanel && (
+        <div className="md:hidden fixed inset-0 z-[100] bg-background/80 backdrop-blur-sm">
+          <div className="absolute right-0 top-0 bottom-0 w-full max-w-sm h-full flex shadow-2xl">
+            <FeedbackPanel 
+              currentUser={currentUser}
+              bugReports={bugReports}
+              createBugReport={createBugReport}
+              updateBugReport={updateBugReport}
+              onClose={() => setShowFeedbackPanel(false)}
+            />
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

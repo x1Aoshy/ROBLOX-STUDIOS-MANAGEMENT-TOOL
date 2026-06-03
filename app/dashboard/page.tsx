@@ -524,7 +524,7 @@ export default function DeveloperDashboard() {
                     <div className="bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 flex flex-col justify-between hover:bg-accent/50">
                       <div className="flex justify-between items-start mb-4">
                         <div>
-                          <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">My QA Contributions</h3>
+                          <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">My Tester Contributions</h3>
                           <p className="text-[11px] text-muted-foreground">{showRecentActivity ? 'This Month' : 'Today'}</p>
                         </div>
                         <div className="flex bg-accent/50 border border-border rounded p-0.5 gap-0.5 shrink-0 self-center">
@@ -681,8 +681,8 @@ export default function DeveloperDashboard() {
                     <div className="flex flex-col gap-2 max-h-[360px] overflow-y-auto pr-1">
                       {(() => {
                         const filteredList = sync.users.filter(u => {
-                          const isQA = u.role.toLowerCase().includes('tester') || u.role.toLowerCase().includes('qa');
-                          return presenceFilter === 'devs' ? !isQA : isQA;
+                          const isRoleTester = u.role.toLowerCase().includes('tester') || u.role.toLowerCase().includes('test');
+                          return presenceFilter === 'devs' ? !isRoleTester : isRoleTester;
                         });
                         
                         if (filteredList.length === 0) {

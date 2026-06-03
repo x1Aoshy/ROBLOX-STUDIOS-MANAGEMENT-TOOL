@@ -587,7 +587,7 @@ export default function AdminDashboard() {
                   { id: 'home', icon: Home, label: 'Overview' },
                   { id: 'tasks', icon: ListTodo, label: 'Task Management' },
                   { id: 'team', icon: Users, label: 'Manage Team' },
-                  { id: 'tester_center', icon: ShieldAlert, label: 'Tester QA Center', badge: bugReportsCount, badgeColor: 'bg-red-400 text-white font-bold' },
+                  { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount, badgeColor: 'bg-red-400 text-white font-bold' },
                   { id: 'roblox', icon: Gamepad2, label: 'Game Moderation' },
                   { id: 'chat', icon: MessageCircle, label: 'Team Chat' }
                 ].map(item => (
@@ -631,7 +631,7 @@ export default function AdminDashboard() {
             { id: 'home', icon: Home, label: 'Overview' },
             { id: 'tasks', icon: ListTodo, label: 'Task Management' },
             { id: 'team', icon: Users, label: 'Manage Team' },
-            { id: 'tester_center', icon: ShieldAlert, label: 'Tester QA Center', badge: bugReportsCount, badgeColor: 'bg-red-400 text-white font-bold' },
+            { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount, badgeColor: 'bg-red-400 text-white font-bold' },
             { id: 'roblox', icon: Gamepad2, label: 'Game Moderation' },
             { id: 'chat', icon: MessageCircle, label: 'Team Chat' }
           ].map(item => (
@@ -838,7 +838,7 @@ export default function AdminDashboard() {
                         <div className="flex justify-between items-start mb-4">
                           <div>
                             <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">System Activity</h3>
-                            <p className="text-[11px] text-muted-foreground">{showRecentActivity ? 'QA Open Reports' : 'Staff Active Tasks'}</p>
+                            <p className="text-[11px] text-muted-foreground">{showRecentActivity ? 'Tester Open Reports' : 'Staff Active Tasks'}</p>
                           </div>
                           <div className="flex bg-accent/50 border border-border rounded p-0.5 gap-0.5 shrink-0 self-center">
                             {[
@@ -900,12 +900,12 @@ export default function AdminDashboard() {
                         <div className="flex justify-between items-start mb-4">
                           <div>
                             <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">Workflow Metrics</h3>
-                            <p className="text-[11px] text-muted-foreground">{showWorkflowMetric ? 'In QA Evaluation' : 'Total System Tasks'}</p>
+                            <p className="text-[11px] text-muted-foreground">{showWorkflowMetric ? 'In Tester Evaluation' : 'Total System Tasks'}</p>
                           </div>
                           <div className="flex bg-accent/50 border border-border rounded p-0.5 gap-0.5 shrink-0 self-center">
                             {[
                               { val: false, label: "Total" },
-                              { val: true, label: "QA Review" }
+                              { val: true, label: "Tester Review" }
                             ].map(tab => (
                               <button
                                 key={String(tab.val)}
@@ -974,10 +974,10 @@ export default function AdminDashboard() {
                         </div>
                       </div>
 
-                      {/* Pending QA Reviews */}
+                      {/* Pending Tester Reviews */}
                       <div className="bg-card border border-border rounded-md p-6 shadow-sm">
                         <h3 className="text-xs font-bold uppercase tracking-wider text-foreground mb-5 flex items-center gap-2">
-                          <ShieldAlert className="w-4 h-4 text-red-400" /> Pending QA Reviews
+                          <ShieldAlert className="w-4 h-4 text-red-400" /> Pending Tester Reviews
                         </h3>
                         <div className="space-y-3.5">
                           {sync.tasks.filter(t => t.status === 'In Review').slice(0, 3).map((task, i) => (
@@ -1033,8 +1033,8 @@ export default function AdminDashboard() {
                       <div className="flex flex-col gap-2 max-h-[360px] overflow-y-auto pr-1">
                         {(() => {
                           const filteredList = sync.users.filter(u => {
-                            const isQA = u.role.toLowerCase().includes('tester') || u.role.toLowerCase().includes('qa');
-                            return presenceFilter === 'devs' ? !isQA : isQA;
+                            const isRoleTester = u.role.toLowerCase().includes('tester') || u.role.toLowerCase().includes('test');
+                            return presenceFilter === 'devs' ? !isRoleTester : isRoleTester;
                           });
                           
                           if (filteredList.length === 0) {
@@ -1271,7 +1271,7 @@ export default function AdminDashboard() {
                 </div>
               )}
 
-              {/* TAB 4: QA Bug Reports */}
+              {/* TAB 4: Tester Bug Reports */}
               {activeTab === 'tester_center' && (
                 <BugTicketQueue 
                   currentUser={currentUser}

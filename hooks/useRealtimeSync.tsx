@@ -93,7 +93,7 @@ export function useRealtimeSync(currentUser: any) {
               payload.new.text.startsWith("System Alert:") || 
               payload.new.text.startsWith("Feedback Review:") || 
               payload.new.text.startsWith("Feedback Accepted:") ||
-              payload.new.text.startsWith("QA Request:") ||
+              payload.new.text.startsWith("Test Request:") ||
               payload.new.text.startsWith("Devoler:") ||
               payload.new.text.startsWith("Reopen:")
             );

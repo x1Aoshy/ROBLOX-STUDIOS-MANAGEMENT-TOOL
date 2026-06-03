@@ -38,7 +38,7 @@ export function OnboardingTutorial({ role, onClose }: OnboardingTutorialProps) {
     },
     {
       title: "Real-time Team Sync",
-      description: "Chat in dedicated channels or start private direct messaging loops. Share files and screenshots instantly to solve complex Roblox issues with the QA crew.",
+      description: "Chat in dedicated channels or start private direct messaging loops. Share files and screenshots instantly to solve complex Roblox issues with the Tester crew.",
       icon: MessageSquare,
       color: "text-[#7a9e7e] bg-[#7a9e7e]/10 border-[#7a9e7e]/20"
     }
@@ -46,7 +46,7 @@ export function OnboardingTutorial({ role, onClose }: OnboardingTutorialProps) {
 
   const testerSteps: Step[] = [
     {
-      title: "Tester QA Dashboard",
+      title: "Tester Dashboard",
       description: "Audit bug reports, review active fixes, and inspect submissions with full version histories. The dashboard gives you all the tools you need to maintain Roblox build quality.",
       icon: Gamepad,
       color: "text-foreground bg-foreground/10 border-foreground/20"
