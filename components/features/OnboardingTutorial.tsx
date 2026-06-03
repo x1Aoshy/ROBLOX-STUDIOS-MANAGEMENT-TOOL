@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useState } from "react"
-import { motion, AnimatePresence } from "framer-motion"
+
 import { 
   ListTodo, UploadCloud, MessageSquare, Bug, 
   Gamepad, ClipboardCheck, ChevronRight, X, Sparkles
@@ -28,7 +28,7 @@ export function OnboardingTutorial({ role, onClose }: OnboardingTutorialProps) {
       title: "Workspace Task Board",
       description: "Keep track of active workloads, start assigned items, and update your tasks' statuses on-the-fly. The workflow is color-coded to keep your eyes focused on what is important.",
       icon: ListTodo,
-      color: "text-[#b8956a] bg-[#b8956a]/10 border-[#b8956a]/20"
+      color: "text-foreground bg-foreground/10 border-foreground/20"
     },
     {
       title: "Roblox Studio Evidence",
@@ -49,7 +49,7 @@ export function OnboardingTutorial({ role, onClose }: OnboardingTutorialProps) {
       title: "Tester QA Dashboard",
       description: "Audit bug reports, review active fixes, and inspect submissions with full version histories. The dashboard gives you all the tools you need to maintain Roblox build quality.",
       icon: Gamepad,
-      color: "text-[#b8956a] bg-[#b8956a]/10 border-[#b8956a]/20"
+      color: "text-foreground bg-foreground/10 border-foreground/20"
     },
     {
       title: "Incident Reporting Form",
@@ -85,15 +85,11 @@ export function OnboardingTutorial({ role, onClose }: OnboardingTutorialProps) {
 
   return (
     <div className="fixed inset-0 bg-black/80 z-[9999] flex items-center justify-center p-4">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.9, y: 30 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.9, y: 30 }}
-        transition={{ type: "spring", damping: 25, stiffness: 220 }}
-        className="bg-card border border-border w-full max-w-md rounded-xl overflow-hidden shadow-2xl relative"
+      <div
+        className="bg-card border border-border w-full max-w-md rounded overflow-hidden shadow-2xl relative"
       >
         {/* Top Accent Gradient Bar */}
-        <div className="h-2 w-full bg-gradient-to-r from-[#b8956a] via-[#7a8da0] to-[#7a9e7e]" />
+        <div className="h-1 w-full bg-border" />
         
         {/* Close Icon Button */}
         <button 
@@ -105,7 +101,7 @@ export function OnboardingTutorial({ role, onClose }: OnboardingTutorialProps) {
 
         <div className="p-8 space-y-7">
           {/* Badge */}
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider bg-[#b8956a]/15 text-[#b8956a] border border-[#b8956a]/25 shadow-sm">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider bg-foreground/10 text-foreground border border-foreground/25">
             <Sparkles className="w-3.5 h-3.5" />
             <span>Interactive Onboarding</span>
           </div>
@@ -116,39 +112,35 @@ export function OnboardingTutorial({ role, onClose }: OnboardingTutorialProps) {
               <div 
                 key={idx} 
                 className={`h-2 rounded-full transition-all duration-300 ${
-                  idx === currentStep ? "w-8 bg-[#b8956a]" : "w-2 bg-muted/60"
+                  idx === currentStep ? "w-8 bg-foreground" : "w-2 bg-muted/60"
                 }`}
               />
             ))}
           </div>
 
           {/* Animating content card */}
-          <AnimatePresence mode="wait">
-            <motion.div
+          
+            <div
               key={currentStep}
-              initial={{ opacity: 0, x: 15 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -15 }}
-              transition={{ type: "spring", damping: 20, stiffness: 180 }}
               className="space-y-4 py-2"
             >
               {/* Icon Container */}
-              <div className={`w-16 h-16 rounded-xl border flex items-center justify-center ${step.color} shadow-sm transition-all duration-300`}>
+              <div className={`w-16 h-16 rounded border flex items-center justify-center ${step.color} transition-all duration-300`}>
                 <IconComponent className="w-8 h-8 stroke-[1.25]" />
               </div>
 
               {/* Title & Description */}
               <div className="space-y-2.5">
-                <h3 className="text-lg font-extrabold tracking-tight text-foreground flex items-center gap-2">
-                  <span className="text-sm text-[#b8956a] font-mono font-bold">0{currentStep + 1}.</span>
+                <h3 className="text-lg font-semibold tracking-tight text-foreground flex items-center gap-2">
+                  <span className="text-sm text-foreground font-mono font-bold">0{currentStep + 1}.</span>
                   {step.title}
                 </h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   {step.description}
                 </p>
               </div>
-            </motion.div>
-          </AnimatePresence>
+            </div>
+          
 
           {/* Control Footer */}
           <div className="flex items-center justify-between border-t border-border pt-6">
@@ -161,14 +153,14 @@ export function OnboardingTutorial({ role, onClose }: OnboardingTutorialProps) {
 
             <Button 
               onClick={handleNext}
-              className="bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 h-10 px-5 text-xs font-bold rounded-full shadow-[0_4px_14px_0_rgba(184,149,106,0.15)] flex items-center gap-1.5"
+              className="bg-primary text-primary-foreground hover:bg-primary/90 active:scale-95 transition-all duration-200 h-10 px-5 text-xs font-bold rounded-full flex items-center gap-1.5"
             >
               <span>{currentStep === steps.length - 1 ? "Get Started" : "Continue"}</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </Button>
           </div>
         </div>
-      </motion.div>
+      </div>
     </div>
   )
 }

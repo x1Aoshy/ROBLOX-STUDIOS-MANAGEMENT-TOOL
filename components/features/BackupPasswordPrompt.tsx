@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { motion, AnimatePresence } from "framer-motion"
+
 import { toast } from "sonner"
 import { createClient } from "@/lib/supabase/client"
 import { Input } from "@/components/ui/input"
@@ -79,28 +79,19 @@ export function BackupPasswordPrompt({ currentUser, onPasswordSet }: BackupPassw
     }
   }
 
-  return (
-    <AnimatePresence>
-      {isOpen && (
+  return isOpen ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           {/* Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 0.75 }}
-            exit={{ opacity: 0 }}
+          <div
             className="absolute inset-0 bg-black/75"
           />
 
           {/* Modal */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 15 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 15 }}
-            transition={{ type: "spring", damping: 25, stiffness: 220 }}
-            className="relative w-full max-w-[400px] overflow-hidden bg-card border border-border rounded-xl shadow-xl p-6"
+          <div
+            className="relative w-full max-w-[400px] overflow-hidden bg-card border border-border rounded shadow-xl p-6"
           >
             <div className="flex flex-col items-center text-center space-y-4">
-              <div className="bg-[#b8956a]/15 text-[#b8956a] h-12 w-12 rounded-full flex items-center justify-center">
+              <div className="bg-foreground/10 text-foreground h-12 w-12 rounded-full flex items-center justify-center">
                 <KeyRound className="w-5 h-5" />
               </div>
 
@@ -121,7 +112,7 @@ export function BackupPasswordPrompt({ currentUser, onPasswordSet }: BackupPassw
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="bg-background border-border text-foreground h-10 rounded-xl pr-10 text-sm placeholder:text-muted-foreground/30"
+                      className="bg-background border-border text-foreground h-10 rounded pr-10 text-sm placeholder:text-muted-foreground/30"
                       placeholder="Enter a secure password"
                     />
                     <button
@@ -142,7 +133,7 @@ export function BackupPasswordPrompt({ currentUser, onPasswordSet }: BackupPassw
                     required
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="bg-background border-border text-foreground h-10 rounded-xl text-sm placeholder:text-muted-foreground/30"
+                    className="bg-background border-border text-foreground h-10 rounded text-sm placeholder:text-muted-foreground/30"
                     placeholder="Repeat password"
                   />
                 </div>
@@ -151,7 +142,7 @@ export function BackupPasswordPrompt({ currentUser, onPasswordSet }: BackupPassw
                   <Button
                     type="submit"
                     disabled={isLoading}
-                    className="w-full h-11 bg-[#b8956a] hover:bg-[#b8956a]/90 text-zinc-950 font-bold rounded-xl flex items-center justify-center gap-2 cursor-pointer shadow shadow-[#b8956a]/15 transition-all duration-200 hover:-translate-y-0.5"
+                    className="w-full h-11 bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded flex items-center justify-center gap-2 cursor-pointer transition-all duration-200"
                   >
                     {isLoading ? (
                       <Loader2 className="w-4 h-4 animate-spin text-zinc-950" />
@@ -160,14 +151,10 @@ export function BackupPasswordPrompt({ currentUser, onPasswordSet }: BackupPassw
                         <ShieldCheck className="w-4.5 h-4.5" />
                         <span>Save Backup Password</span>
                       </>
-                    )}
-                  </Button>
+                   ) } </Button>
                 </div>
               </form>
             </div>
-          </motion.div>
+          </div>
         </div>
-      )}
-    </AnimatePresence>
-  )
-}
+     ) : null }

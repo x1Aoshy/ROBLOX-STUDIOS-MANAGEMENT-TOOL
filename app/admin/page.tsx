@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic';
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+// framer-motion removed
 import { toast } from "sonner";
 import { 
   Users, CheckCircle, LogOut, Settings, Bell, Camera, ShieldAlert,
@@ -559,31 +559,24 @@ export default function AdminDashboard() {
   const bugReportsCount = sync.bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened', 'Fixed Pending to test'].includes(b.status)).length;
 
   return (
-    <div className="min-h-screen flex bg-background text-foreground font-sans selection:bg-[#3a3530] relative w-full">
+    <div className="min-h-screen flex bg-background text-foreground font-sans selection:bg-accent relative w-full">
       <BackupPasswordPrompt currentUser={currentUser} onPasswordSet={(p) => setCurrentUser({ ...currentUser, password: p })} />
       {isProfileOpen && <div className="fixed inset-0 z-40" onClick={() => setIsProfileOpen(false)}></div>}
       
       {/* Mobile Drawer */}
-      <AnimatePresence>
+      
         {isMobileMenuOpen && (
           <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.5 }}
-              exit={{ opacity: 0 }}
+            <div
               onClick={() => setIsMobileMenuOpen(false)}
               className="fixed inset-0 bg-black/60 z-50 md:hidden"
             />
-            <motion.div
-              initial={{ x: "-100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "-100%" }}
-              transition={{ type: "spring", damping: 25, stiffness: 200 }}
+            <div
               className="fixed inset-y-0 left-0 w-64 bg-background border-r border-border z-50 md:hidden flex flex-col p-4"
             >
               <div className="h-16 flex items-center justify-between px-2 border-b border-border shrink-0 mb-4">
                 <div className="flex items-center">
-                  <div className="bg-foreground h-8 w-8 rounded-md flex items-center justify-center shrink-0">
+                  <div className="bg-foreground h-7 w-7 rounded flex items-center justify-center shrink-0">
                     <span className="text-background font-bold text-sm">ZD</span>
                   </div>
                   <span className="ml-3 font-bold text-foreground">ZeroDown Hub</span>
@@ -594,7 +587,7 @@ export default function AdminDashboard() {
                   { id: 'home', icon: Home, label: 'Overview' },
                   { id: 'tasks', icon: ListTodo, label: 'Task Management' },
                   { id: 'team', icon: Users, label: 'Manage Team' },
-                  { id: 'tester_center', icon: ShieldAlert, label: 'Tester QA Center', badge: bugReportsCount, badgeColor: 'bg-[#a05a50] text-white font-bold' },
+                  { id: 'tester_center', icon: ShieldAlert, label: 'Tester QA Center', badge: bugReportsCount, badgeColor: 'bg-red-400 text-white font-bold' },
                   { id: 'roblox', icon: Gamepad2, label: 'Game Moderation' },
                   { id: 'chat', icon: MessageCircle, label: 'Team Chat' }
                 ].map(item => (
@@ -620,15 +613,15 @@ export default function AdminDashboard() {
                   </button>
                 ))}
               </nav>
-            </motion.div>
+            </div>
           </>
         )}
-      </AnimatePresence>
+      
 
       {/* Desktop Sidebar (Hover Expandable) */}
-      <aside className="fixed inset-y-0 left-0 z-50 bg-background border-r border-border w-16 hover:w-64 group overflow-hidden hidden md:flex flex-col transition-all duration-300">
+      <aside className="fixed inset-y-0 left-0 z-50 bg-background border-r border-border w-14 hover:w-52 group overflow-hidden hidden md:flex flex-col transition-all duration-300">
         <div className="h-20 flex items-center px-4 border-b border-border shrink-0">
-          <div className="bg-foreground h-8 w-8 rounded-md flex items-center justify-center shrink-0">
+          <div className="bg-foreground h-7 w-7 rounded flex items-center justify-center shrink-0">
             <span className="text-background font-bold text-sm">ZD</span>
           </div>
           <span className="ml-3 font-bold text-foreground whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300">ZeroDown Hub</span>
@@ -638,7 +631,7 @@ export default function AdminDashboard() {
             { id: 'home', icon: Home, label: 'Overview' },
             { id: 'tasks', icon: ListTodo, label: 'Task Management' },
             { id: 'team', icon: Users, label: 'Manage Team' },
-            { id: 'tester_center', icon: ShieldAlert, label: 'Tester QA Center', badge: bugReportsCount, badgeColor: 'bg-[#a05a50] text-white font-bold' },
+            { id: 'tester_center', icon: ShieldAlert, label: 'Tester QA Center', badge: bugReportsCount, badgeColor: 'bg-red-400 text-white font-bold' },
             { id: 'roblox', icon: Gamepad2, label: 'Game Moderation' },
             { id: 'chat', icon: MessageCircle, label: 'Team Chat' }
           ].map(item => (
@@ -670,20 +663,20 @@ export default function AdminDashboard() {
       </aside>
 
       {/* Main Container */}
-      <div className="flex-1 ml-0 md:ml-16 flex flex-col min-w-0">
-        <header className="h-16 md:h-20 flex items-center justify-between px-4 md:px-10 border-b border-border bg-background sticky top-0 z-40">
+      <div className="flex-1 ml-0 md:ml-14 flex flex-col min-w-0">
+        <header className="h-12 flex items-center justify-between px-4 md:px-6 border-b border-border bg-background sticky top-0 z-40">
           <div className="flex items-center gap-3">
             <button onClick={() => setIsMobileMenuOpen(true)} className="md:hidden p-2 -ml-2 text-muted-foreground hover:text-foreground">
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="text-lg md:text-xl font-bold tracking-tight text-foreground">
-              {activeTab === 'home' ? 'System Overview' : 
-               activeTab === 'chat' ? 'Communications Hub' : 
+            <h1 className="text-sm font-semibold text-foreground">
+              {activeTab === 'home' ? 'Overview' : 
+               activeTab === 'chat' ? 'Chat' : 
                activeTab === 'tester_center' ? 'Tester Center' : 
-               activeTab === 'team' ? 'Staff Members' : 
+               activeTab === 'team' ? 'Team' : 
                activeTab === 'roblox' ? 'Game Moderation' : 
-               activeTab === 'tasks' ? 'Task Allocations' : 
-               activeTab === 'settings' ? 'System Settings' : 'Workspace'}
+               activeTab === 'tasks' ? 'Tasks' : 
+               activeTab === 'settings' ? 'Settings' : 'Workspace'}
             </h1>
           </div>
           
@@ -692,23 +685,19 @@ export default function AdminDashboard() {
             <div className="relative">
               <button 
                 onClick={() => { setIsNotificationsOpen(!isNotificationsOpen); setIsProfileOpen(false); }}
-                className="w-9 h-9 rounded-full bg-[#3a3530]/50 hover:bg-[#3a3530] border border-border flex items-center justify-center text-foreground/80 hover:text-foreground focus:outline-none transition-colors relative"
+                className="w-9 h-9 rounded-full bg-accent/50 hover:bg-accent border border-border flex items-center justify-center text-foreground/80 hover:text-foreground focus:outline-none transition-colors relative"
               >
                 <Bell className="w-4 h-4" />
                 {sync.notifications.filter(n => !n.read).length > 0 && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 bg-[#b8956a] text-black font-bold text-[9px] rounded-full flex items-center justify-center ring-1 ring-background">
+                  <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white font-bold text-[9px] rounded-full flex items-center justify-center ring-1 ring-background">
                     {sync.notifications.filter(n => !n.read).length}
                   </span>
                 )}
               </button>
               
-              <AnimatePresence>
+              
                 {isNotificationsOpen && (
-                  <motion.div 
-                    initial={{ opacity: 0, y: 4 }} 
-                    animate={{ opacity: 1, y: 0 }} 
-                    exit={{ opacity: 0, y: 4 }} 
-                    transition={{ duration: 0.15 }} 
+                  <div 
                     className="absolute right-0 top-full mt-2 w-80 bg-card border border-border rounded-md shadow-lg py-1 z-50"
                   >
                     <div className="px-4 py-3 border-b border-border flex justify-between items-center">
@@ -721,7 +710,7 @@ export default function AdminDashboard() {
                             localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(updated));
                             toast.success("All notifications read");
                           }}
-                          className="text-[10px] text-[#b8956a] hover:underline font-semibold bg-transparent cursor-pointer border-none p-0"
+                          className="text-[10px] text-muted-foreground hover:underline font-semibold bg-transparent cursor-pointer border-none p-0"
                         >
                           Mark all read
                         </button>
@@ -743,11 +732,11 @@ export default function AdminDashboard() {
                               localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(updated));
                               setIsNotificationsOpen(false);
                             }}
-                            className={`px-4 py-3 cursor-pointer transition-colors text-left ${n.read ? 'bg-transparent hover:bg-[#3a3530]/30' : 'bg-[#b8956a]/5 hover:bg-[#b8956a]/10'}`}
+                            className={`px-4 py-3 cursor-pointer transition-colors text-left ${n.read ? 'bg-transparent hover:bg-accent/30' : 'bg-accent/30 hover:bg-accent/50'}`}
                           >
                             <div className="flex justify-between items-start gap-1">
                               <p className={`text-xs font-bold ${n.read ? 'text-foreground/80' : 'text-foreground'}`}>{n.title}</p>
-                              {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-[#b8956a] shrink-0 mt-1" />}
+                              {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-foreground/10 shrink-0 mt-1" />}
                             </div>
                             <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2">{n.description}</p>
                             <span className="text-[9px] text-muted-foreground/60 block mt-1">{new Date(n.createdAt).toLocaleTimeString()}</span>
@@ -755,39 +744,35 @@ export default function AdminDashboard() {
                         ))
                       )}
                     </div>
-                  </motion.div>
+                  </div>
                 )}
-              </AnimatePresence>
+              
             </div>
 
             {/* Profile Dropdown */}
             <button 
               onClick={() => { setIsProfileOpen(!isProfileOpen); setIsNotificationsOpen(false); }} 
-              className="w-9 h-9 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-xs font-semibold text-foreground/90 focus:outline-none overflow-hidden shrink-0"
+              className="w-9 h-9 rounded-full bg-accent border border-border flex items-center justify-center text-xs font-semibold text-foreground/90 focus:outline-none overflow-hidden shrink-0"
             >
               {currentUser.avatarUrl ? <img src={currentUser.avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : getInitials(currentUser.username)}
             </button>
-            <AnimatePresence>
+            
               {isProfileOpen && (
-                <motion.div 
-                  initial={{ opacity: 0, y: 4 }} 
-                  animate={{ opacity: 1, y: 0 }} 
-                  exit={{ opacity: 0, y: 4 }} 
-                  transition={{ duration: 0.15 }} 
+                <div 
                   className="absolute right-0 top-full mt-2 w-56 bg-card border border-border rounded-md py-1 z-50"
                 >
                   <div className="px-4 py-3 border-b border-border mb-1">
                     <p className="font-bold text-foreground text-sm truncate">{currentUser.username}</p>
-                    <p className="text-xs text-[#b8956a] font-bold truncate">System Administrator</p>
+                    <p className="text-xs text-muted-foreground font-bold truncate">System Administrator</p>
                   </div>
 
                   {/* Status switcher */}
                   <div className="px-4 py-2 border-b border-border mb-1">
                     <p className="text-[9px] font-bold uppercase text-muted-foreground/70 mb-1.5">Presence Status</p>
-                    <div className="flex bg-[#3a3530]/50 border border-border rounded p-0.5 gap-0.5 w-full">
+                    <div className="flex bg-accent/50 border border-border rounded p-0.5 gap-0.5 w-full">
                       {(['online', 'dnd', 'snooze'] as const).map(s => {
                         const title = s === 'online' ? 'Online' : s === 'dnd' ? 'Do Not Disturb' : 'Snooze';
-                        const dotColor = s === 'online' ? 'bg-[#7a9e7e]' : s === 'dnd' ? 'bg-[#a05a50]' : 'bg-[#b8956a]';
+                        const dotColor = s === 'online' ? 'bg-green-500' : s === 'dnd' ? 'bg-red-400' : 'bg-foreground/10';
                         return (
                           <button
                             key={s}
@@ -808,30 +793,30 @@ export default function AdminDashboard() {
                   </div>
 
                   <div className="px-1.5">
-                    <button onClick={() => { setActiveTab('settings'); setIsProfileOpen(false); }} className="w-full flex items-center gap-2 px-2.5 py-2 text-sm text-foreground/80 hover:bg-[#3a3530] hover:text-foreground rounded-md transition-colors">
+                    <button onClick={() => { setActiveTab('settings'); setIsProfileOpen(false); }} className="w-full flex items-center gap-2 px-2.5 py-2 text-sm text-foreground/80 hover:bg-accent hover:text-foreground rounded-md transition-colors">
                       <Settings className="w-4 h-4" /> Settings
                     </button>
                   </div>
                   <div className="h-px bg-border my-1" />
                   <div className="px-1.5">
-                    <button onClick={handleLogout} className="w-full flex items-center gap-2 px-2.5 py-2 text-sm text-[#a05a50] hover:bg-[#a05a50]/10 hover:text-[#a05a50] rounded-md transition-colors">
+                    <button onClick={handleLogout} className="w-full flex items-center gap-2 px-2.5 py-2 text-sm text-red-400 hover:bg-red-400/10 hover:text-red-400 rounded-md transition-colors">
                       <LogOut className="w-4 h-4" /> Log Out
                     </button>
                   </div>
-                </motion.div>
+                </div>
               )}
-            </AnimatePresence>
+            
           </div>
         </header>
 
-        <main className="p-4 sm:p-6 md:p-10 max-w-[1600px] mx-auto w-full min-w-0">
-          <AnimatePresence mode="wait">
-            <motion.div
+        <main className="p-4 md:p-6 max-w-[1600px] mx-auto w-full min-w-0">
+          
+            <div
               key={activeTab}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.22, ease: "easeInOut" }}
+             
+             
+             
+             
               className="w-full"
             >
               {/* TAB 1: Overview (Home) */}
@@ -849,13 +834,13 @@ export default function AdminDashboard() {
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                       {/* Card 1: System Activity */}
-                      <div className="bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 h-56 flex flex-col justify-between hover:border-[#8c8279]/30 shadow-sm">
+                      <div className="bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 h-56 flex flex-col justify-between  shadow-sm">
                         <div className="flex justify-between items-start mb-4">
                           <div>
                             <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">System Activity</h3>
                             <p className="text-[11px] text-muted-foreground">{showRecentActivity ? 'QA Open Reports' : 'Staff Active Tasks'}</p>
                           </div>
-                          <div className="flex bg-[#3a3530]/50 border border-border rounded p-0.5 gap-0.5 shrink-0 self-center">
+                          <div className="flex bg-accent/50 border border-border rounded p-0.5 gap-0.5 shrink-0 self-center">
                             {[
                               { val: false, label: "Tasks" },
                               { val: true, label: "Bugs" }
@@ -876,13 +861,13 @@ export default function AdminDashboard() {
                         </div>
                         
                         <div className="flex-1 flex flex-col justify-end relative overflow-hidden">
-                          <AnimatePresence mode="wait">
-                            <motion.div
+                          
+                            <div
                               key={showRecentActivity ? "bugs" : "tasks"}
-                              initial={{ opacity: 0, y: 8 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              exit={{ opacity: 0, y: -8 }}
-                              transition={{ duration: 0.2 }}
+                             
+                             
+                             
+                             
                               className="w-full"
                             >
                               <p className="text-[10px] font-bold text-muted-foreground mb-1 uppercase tracking-wide">
@@ -893,13 +878,13 @@ export default function AdminDashboard() {
                                   ? sync.bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened', 'Fixed Pending to test'].includes(b.status)).length 
                                   : sync.tasks.filter(t => ['Todo', 'In Progress', 'Needs Revision'].includes(t.status)).length}
                               </p>
-                            </motion.div>
-                          </AnimatePresence>
+                            </div>
+                          
                         </div>
                       </div>
 
                       {/* Card 2: Registered Members */}
-                      <div className="bg-card border border-border rounded-md p-6 flex flex-col justify-between h-56 hover:border-[#8c8279]/30 transition-colors shadow-sm">
+                      <div className="bg-card border border-border rounded-md p-6 flex flex-col justify-between h-56  transition-colors shadow-sm">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Staff Accounts</span>
                           <Users className="w-5 h-5 text-muted-foreground" />
@@ -911,13 +896,13 @@ export default function AdminDashboard() {
                       </div>
 
                       {/* Card 3: Workflow Metrics */}
-                      <div className="bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 h-56 flex flex-col justify-between hover:border-[#8c8279]/30 shadow-sm">
+                      <div className="bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 h-56 flex flex-col justify-between  shadow-sm">
                         <div className="flex justify-between items-start mb-4">
                           <div>
                             <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">Workflow Metrics</h3>
                             <p className="text-[11px] text-muted-foreground">{showWorkflowMetric ? 'In QA Evaluation' : 'Total System Tasks'}</p>
                           </div>
-                          <div className="flex bg-[#3a3530]/50 border border-border rounded p-0.5 gap-0.5 shrink-0 self-center">
+                          <div className="flex bg-accent/50 border border-border rounded p-0.5 gap-0.5 shrink-0 self-center">
                             {[
                               { val: false, label: "Total" },
                               { val: true, label: "QA Review" }
@@ -938,13 +923,13 @@ export default function AdminDashboard() {
                         </div>
                         
                         <div className="flex-1 flex flex-col justify-end relative overflow-hidden">
-                          <AnimatePresence mode="wait">
-                            <motion.div
+                          
+                            <div
                               key={showWorkflowMetric ? "review" : "total"}
-                              initial={{ opacity: 0, y: 8 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              exit={{ opacity: 0, y: -8 }}
-                              transition={{ duration: 0.2 }}
+                             
+                             
+                             
+                             
                               className="w-full"
                             >
                               <p className="text-[10px] font-bold text-muted-foreground mb-1 uppercase tracking-wide">
@@ -955,8 +940,8 @@ export default function AdminDashboard() {
                                   ? sync.tasks.filter(t => t.status === 'In Review').length 
                                   : sync.tasks.length}
                               </p>
-                            </motion.div>
-                          </AnimatePresence>
+                            </div>
+                          
                         </div>
                       </div>
                     </div>
@@ -966,14 +951,14 @@ export default function AdminDashboard() {
                       {/* Project Distribution Chart */}
                       <div className="bg-card border border-border rounded-md p-6 shadow-sm">
                         <h3 className="text-xs font-bold uppercase tracking-wider text-foreground mb-5 flex items-center gap-2">
-                          <Activity className="w-4 h-4 text-[#b8956a]" /> Project Status Distribution
+                          <Activity className="w-4 h-4 text-muted-foreground" /> Project Status Distribution
                         </h3>
                         <div className="space-y-4">
                           {['Completed', 'In Review', 'In Progress', 'Todo'].map((status, idx) => {
                             const count = sync.tasks.filter(t => t.status === status).length;
                             const max = sync.tasks.length || 1;
                             const percentage = Math.round((count / max) * 100);
-                            const colors = ['bg-[#7a9e7e]', 'bg-[#7a8da0]', 'bg-[#b8956a]', 'bg-zinc-500/40'];
+                            const colors = ['bg-green-500', 'bg-blue-400', 'bg-foreground/10', 'bg-zinc-500/40'];
                             return (
                               <div key={status} className="space-y-1.5">
                                 <div className="flex justify-between text-xs font-semibold">
@@ -981,7 +966,7 @@ export default function AdminDashboard() {
                                   <span className="text-muted-foreground">{count} tasks</span>
                                 </div>
                                 <div className="h-2 w-full bg-background rounded-full overflow-hidden border border-border/40">
-                                  <motion.div initial={{ width: 0 }} animate={{ width: `${percentage}%` }} transition={{ duration: 0.8, delay: idx * 0.1 }} className={`h-full ${colors[idx]} rounded-full`} />
+                                  <div style={{ width: `${percentage}%` }} className={`h-full ${colors[idx]} rounded-full`} />
                                 </div>
                               </div>
                             );
@@ -992,12 +977,12 @@ export default function AdminDashboard() {
                       {/* Pending QA Reviews */}
                       <div className="bg-card border border-border rounded-md p-6 shadow-sm">
                         <h3 className="text-xs font-bold uppercase tracking-wider text-foreground mb-5 flex items-center gap-2">
-                          <ShieldAlert className="w-4 h-4 text-[#a05a50]" /> Pending QA Reviews
+                          <ShieldAlert className="w-4 h-4 text-red-400" /> Pending QA Reviews
                         </h3>
                         <div className="space-y-3.5">
                           {sync.tasks.filter(t => t.status === 'In Review').slice(0, 3).map((task, i) => (
-                            <div key={i} className="flex items-start gap-3 p-3 rounded-md bg-background/50 border border-border/50 hover:border-[#b8956a]/30 transition-colors cursor-pointer" onClick={() => { setActiveTab('tasks'); }}>
-                              <div className="w-8 h-8 rounded-md flex items-center justify-center shrink-0 bg-[#b8956a]/15 text-[#b8956a]">
+                            <div key={i} className="flex items-start gap-3 p-3 rounded-md bg-background/50 border border-border/50 hover:border-border transition-colors cursor-pointer" onClick={() => { setActiveTab('tasks'); }}>
+                              <div className="w-8 h-8 rounded-md flex items-center justify-center shrink-0 bg-foreground/10 text-muted-foreground">
                                 <CheckCircle className="w-4 h-4" />
                               </div>
                               <div className="flex-1 min-w-0">
@@ -1014,12 +999,12 @@ export default function AdminDashboard() {
 
                   {/* Right Column Studio Presence */}
                   <div className="lg:col-span-1">
-                    <div className="bg-card border border-border rounded-md p-5 flex flex-col gap-4 w-full transition-all duration-300 hover:border-[#8c8279]/30 lg:sticky lg:top-24 shadow-sm">
+                    <div className="bg-card border border-border rounded-md p-5 flex flex-col gap-4 w-full transition-all duration-300  lg:sticky lg:top-24 shadow-sm">
                       <div className="flex items-center justify-between border-b border-border/50 pb-2.5">
                         <span className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider flex items-center gap-1.5">
-                          <Activity className="w-3.5 h-3.5 text-[#7a9e7e]" /> Studio Presence
+                          <Activity className="w-3.5 h-3.5 text-green-500" /> Studio Presence
                         </span>
-                        <span className="text-[9px] font-bold bg-[#7a9e7e]/10 text-[#7a9e7e] px-2 py-0.5 rounded-full">
+                        <span className="text-[9px] font-bold bg-green-500/10 text-green-500 px-2 py-0.5 rounded-full">
                           {Object.values(sync.userStatuses).filter(s => ['online', 'dnd', 'snooze'].includes(s)).length} Online
                         </span>
                       </div>
@@ -1029,7 +1014,7 @@ export default function AdminDashboard() {
                           type="button"
                           onClick={() => setPresenceFilter('devs')}
                           className={`flex-1 py-1 rounded text-[9px] font-bold uppercase tracking-wider transition-all ${
-                            presenceFilter === 'devs' ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/85'
+                            presenceFilter === 'devs' ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground/85'
                           }`}
                         >
                           Devs / Admins
@@ -1038,7 +1023,7 @@ export default function AdminDashboard() {
                           type="button"
                           onClick={() => setPresenceFilter('testers')}
                           className={`flex-1 py-1 rounded text-[9px] font-bold uppercase tracking-wider transition-all ${
-                            presenceFilter === 'testers' ? 'bg-[#3a3530] text-foreground' : 'text-muted-foreground hover:text-foreground/85'
+                            presenceFilter === 'testers' ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground/85'
                           }`}
                         >
                           Testers
@@ -1060,16 +1045,16 @@ export default function AdminDashboard() {
                             const isMe = u.id === currentUser.id;
                             const status = isMe ? sync.myStatus : (sync.userStatuses[u.id] || (u.auth_id ? sync.userStatuses[u.auth_id] : undefined) || 'offline');
                             const statusColor = 
-                              status === 'online' ? 'bg-[#7a9e7e]' : 
-                              status === 'dnd' ? 'bg-[#a05a50]' : 
-                              status === 'snooze' ? 'bg-[#b8956a]' : 
+                              status === 'online' ? 'bg-green-500' : 
+                              status === 'dnd' ? 'bg-red-400' : 
+                              status === 'snooze' ? 'bg-foreground/10' : 
                               'bg-zinc-500/40';
                               
                             return (
-                              <div key={u.id} className="flex items-center justify-between bg-background border border-border/50 rounded p-2 hover:border-[#8c8279]/20 transition-all select-none">
+                              <div key={u.id} className="flex items-center justify-between bg-background border border-border/50 rounded p-2  transition-all select-none">
                                 <div className="flex items-center gap-2 truncate">
                                   <div className="relative shrink-0">
-                                    <div className="w-7 h-7 rounded-full bg-[#3a3530] flex items-center justify-center text-[10px] font-bold overflow-hidden border border-border/50">
+                                    <div className="w-7 h-7 rounded-full bg-accent flex items-center justify-center text-[10px] font-bold overflow-hidden border border-border/50">
                                       {(u.avatarUrl || u.avatarurl) ? <img src={u.avatarUrl || u.avatarurl} alt="" className="w-full h-full object-cover" /> : getInitials(u.username)}
                                     </div>
                                     <span className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-background ${statusColor}`} />
@@ -1080,9 +1065,9 @@ export default function AdminDashboard() {
                                   </div>
                                 </div>
                                 <span className={`text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
-                                  status === 'online' ? 'bg-[#7a9e7e]/10 text-[#7a9e7e]' :
-                                  status === 'dnd' ? 'bg-[#a05a50]/10 text-[#a05a50]' :
-                                  status === 'snooze' ? 'bg-[#b8956a]/10 text-[#b8956a]' :
+                                  status === 'online' ? 'bg-green-500/10 text-green-500' :
+                                  status === 'dnd' ? 'bg-red-400/10 text-red-400' :
+                                  status === 'snooze' ? 'bg-accent/50 text-muted-foreground' :
                                   'bg-zinc-500/10 text-zinc-500'
                                 }`}>
                                   {status}
@@ -1112,7 +1097,7 @@ export default function AdminDashboard() {
                 />
               )}
 
-              {/* TAB 3: Staff Members Manage Team */}
+              {/* TAB 3: Team Manage Team */}
               {activeTab === 'team' && (
                 <div className="space-y-6 select-none">
                   <div className="flex justify-between items-center border-b border-border pb-4">
@@ -1122,15 +1107,15 @@ export default function AdminDashboard() {
                     </div>
                     <button 
                       onClick={() => setIsAddingUser(!isAddingUser)} 
-                      className="bg-[#b8956a] hover:bg-[#b8956a]/85 active:scale-95 text-black rounded-md px-4 py-2 font-bold text-xs transition-all duration-200 flex items-center gap-1 shadow-md shadow-[#b8956a]/15"
+                      className="bg-foreground hover:bg-foreground/90 text-black rounded-md px-4 py-2 font-bold text-xs transition-all duration-200 flex items-center gap-1 shadow-md "
                     >
                       {isAddingUser ? 'Cancel' : <><Plus className="w-3.5 h-3.5" /> Add Account</>}
                     </button>
                   </div>
 
-                  <AnimatePresence>
+                  
                     {isAddingUser && (
-                      <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.15 }} className="overflow-hidden">
+                      <div className="overflow-hidden">
                         <div className="p-5 bg-card border border-border rounded-md space-y-4 mb-6">
                           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <div className="space-y-1.5">
@@ -1139,7 +1124,7 @@ export default function AdminDashboard() {
                                 value={newUser.username} 
                                 onChange={e => setNewUser({...newUser, username: e.target.value})} 
                                 placeholder="Username" 
-                                className="w-full bg-background border border-border text-foreground rounded text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-[#b8956a]" 
+                                className="w-full bg-background border border-border text-foreground rounded text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-ring" 
                               />
                             </div>
                             <div className="space-y-1.5">
@@ -1149,7 +1134,7 @@ export default function AdminDashboard() {
                                 onChange={e => setNewUser({...newUser, password: e.target.value})} 
                                 placeholder="Secure password" 
                                 type="password" 
-                                className="w-full bg-background border border-border text-foreground rounded text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-[#b8956a]" 
+                                className="w-full bg-background border border-border text-foreground rounded text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-ring" 
                               />
                             </div>
                             <div className="space-y-1.5">
@@ -1158,21 +1143,21 @@ export default function AdminDashboard() {
                                 value={newUser.role} 
                                 onChange={e => setNewUser({...newUser, role: e.target.value})} 
                                 placeholder="Scripter, Builder, Tester" 
-                                className="w-full bg-background border border-border text-foreground rounded text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-[#b8956a]" 
+                                className="w-full bg-background border border-border text-foreground rounded text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-ring" 
                               />
                             </div>
                           </div>
                           <div className="pt-3 border-t border-border/50 flex justify-end">
-                            <button onClick={handleCreateUser} className="bg-[#7a9e7e] hover:bg-[#7a9e7e]/85 active:scale-95 text-black font-bold rounded px-5 py-2 text-xs transition-all duration-200 shadow-md shadow-[#7a9e7e]/15">Create Account</button>
+                            <button onClick={handleCreateUser} className="bg-green-500 hover:bg-green-500/85 text-black font-bold rounded px-5 py-2 text-xs transition-all duration-200 shadow-[#7a9e7e]/15">Create Account</button>
                           </div>
                         </div>
-                      </motion.div>
+                      </div>
                     )}
-                  </AnimatePresence>
+                  
 
                   {/* Search and Role Selectors */}
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-card/30 p-3.5 border border-border rounded-md">
-                    <div className="flex bg-[#1c1917]/25 p-1 border border-border rounded-md w-full sm:w-auto">
+                    <div className="flex bg-accent/30 p-1 border border-border rounded-md w-full sm:w-auto">
                       {['All', 'Developer', 'Tester'].map(role => (
                         <button
                           key={role}
@@ -1194,7 +1179,7 @@ export default function AdminDashboard() {
                         value={teamSearch}
                         onChange={e => setTeamSearch(e.target.value)}
                         placeholder="Search accounts..."
-                        className="w-full bg-card border border-border text-foreground rounded text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-[#b8956a]"
+                        className="w-full bg-card border border-border text-foreground rounded text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-ring"
                       />
                     </div>
                   </div>
@@ -1237,14 +1222,14 @@ export default function AdminDashboard() {
                                   />
                                 </div>
                                 <div className="flex gap-1.5 justify-end pt-1">
-                                  <button onClick={() => setEditingUserId(null)} className="text-[10px] font-bold text-muted-foreground px-2.5 py-1.5 hover:bg-muted rounded-md active:scale-95 transition-all duration-200">Cancel</button>
-                                  <button onClick={() => saveUserEdits(user.id)} className="text-[10px] font-bold bg-[#b8956a] hover:bg-[#b8956a]/85 text-black px-2.5 py-1.5 rounded-md active:scale-95 transition-all duration-200 shadow-sm">Save</button>
+                                  <button onClick={() => setEditingUserId(null)} className="text-[10px] font-bold text-muted-foreground px-2.5 py-1.5 hover:bg-muted rounded-md transition-all duration-200">Cancel</button>
+                                  <button onClick={() => saveUserEdits(user.id)} className="text-[10px] font-bold bg-foreground hover:bg-foreground/90 text-black px-2.5 py-1.5 rounded-md transition-all duration-200 shadow-sm">Save</button>
                                 </div>
                               </div>
                             ) : (
                               <>
                                 <div className="flex items-center gap-3">
-                                  <div className="w-10 h-10 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-xs font-bold overflow-hidden shrink-0">
+                                  <div className="w-10 h-10 rounded-full bg-accent border border-border flex items-center justify-center text-xs font-bold overflow-hidden shrink-0">
                                     {user.avatarUrl ? <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" /> : getInitials(user.username)}
                                   </div>
                                   <div className="min-w-0">
@@ -1270,7 +1255,7 @@ export default function AdminDashboard() {
                                   </button>
                                   <button 
                                     onClick={() => handleDeleteUser(user.id, user.username)} 
-                                    className="p-2 text-muted-foreground hover:text-[#a05a50] rounded hover:bg-[#a05a50]/10"
+                                    className="p-2 text-muted-foreground hover:text-red-400 rounded hover:bg-red-400/10"
                                     title="Delete user"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -1308,7 +1293,7 @@ export default function AdminDashboard() {
                   {/* Sync Status Header */}
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-card border border-border p-6 rounded-md shadow-sm">
                     <div className="flex items-start gap-4">
-                      <div className="w-12 h-12 rounded-md bg-[#3a3530]/50 flex items-center justify-center border border-border shrink-0">
+                      <div className="w-12 h-12 rounded-md bg-accent/50 flex items-center justify-center border border-border shrink-0">
                         <Gamepad2 className="w-6 h-6 text-foreground" />
                       </div>
                       <div>
@@ -1317,8 +1302,8 @@ export default function AdminDashboard() {
                       </div>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full bg-[#7a9e7e]/10 text-[#7a9e7e] border border-[#7a9e7e]/20">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#7a9e7e]" />
+                      <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full bg-green-500/10 text-green-500 border border-[#7a9e7e]/20">
+                        <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
                         Open Cloud Synced
                       </span>
                       <button 
@@ -1338,7 +1323,7 @@ export default function AdminDashboard() {
                     <div className="bg-card border border-border rounded-md p-6 flex flex-col justify-between space-y-6">
                       <div>
                         <h3 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-2">
-                          <Send className="w-4 h-4 text-[#b8956a]" />
+                          <Send className="w-4 h-4 text-muted-foreground" />
                           Global Announcement
                         </h3>
                         <p className="text-xs text-muted-foreground mt-1">Broadcast an emergency message to all active server nodes inside the game.</p>
@@ -1352,7 +1337,7 @@ export default function AdminDashboard() {
                             onChange={(e) => setRobloxBroadcastMessage(e.target.value)}
                             placeholder="Announcement message..."
                             disabled={isSubmittingRoblox}
-                            className="w-full bg-background border border-border text-foreground rounded text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-[#b8956a]"
+                            className="w-full bg-background border border-border text-foreground rounded text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-ring"
                           />
                         </div>
 
@@ -1381,7 +1366,7 @@ export default function AdminDashboard() {
                       <button
                         onClick={() => handleRobloxAction('global_message')}
                         disabled={isSubmittingRoblox || !robloxBroadcastMessage.trim()}
-                        className="w-full bg-[#b8956a] hover:bg-[#b8956a]/85 active:scale-[0.98] text-black font-bold h-11 rounded-md transition-all duration-200 disabled:opacity-50 shadow-md shadow-[#b8956a]/15"
+                        className="w-full bg-foreground hover:bg-foreground/90 text-black font-bold h-11 rounded-md transition-all duration-200 disabled:opacity-50 shadow-md "
                       >
                         Send Universe Announcement
                       </button>
@@ -1406,7 +1391,7 @@ export default function AdminDashboard() {
                             value={robloxGlobalWeather}
                             onChange={(e) => setRobloxGlobalWeather(e.target.value)}
                             disabled={isSubmittingRoblox}
-                            className="w-full h-[38px] bg-background border border-border rounded px-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[#b8956a]"
+                            className="w-full h-[38px] bg-background border border-border rounded px-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                           >
                             <option value="Clear">☀️ Clear (Sunny)</option>
                             <option value="Rain">🌧️ Rain</option>
@@ -1420,7 +1405,7 @@ export default function AdminDashboard() {
                       <button
                         onClick={() => handleRobloxAction('global_weather')}
                         disabled={isSubmittingRoblox || !robloxGlobalWeather}
-                        className="w-full bg-[#3b82f6] hover:bg-[#3b82f6]/85 active:scale-[0.98] text-white font-bold h-11 rounded-md transition-all duration-200 disabled:opacity-50 shadow-md shadow-[#3b82f6]/15"
+                        className="w-full bg-[#3b82f6] hover:bg-[#3b82f6]/85 text-white font-bold h-11 rounded-md transition-all duration-200 disabled:opacity-50 shadow-[#3b82f6]/15"
                       >
                         Apply Weather Override
                       </button>
@@ -1430,7 +1415,7 @@ export default function AdminDashboard() {
                     <div className="bg-card border border-border rounded-md p-6 flex flex-col justify-between space-y-6">
                       <div>
                         <h3 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-2">
-                          <ShieldAlert className="w-4 h-4 text-[#a05a50]" />
+                          <ShieldAlert className="w-4 h-4 text-red-400" />
                           Player Moderation Desk
                         </h3>
                         <p className="text-xs text-muted-foreground mt-1">Kick active players or apply permanent/temporary bans to restrict game access.</p>
@@ -1445,7 +1430,7 @@ export default function AdminDashboard() {
                               onChange={(e) => setRobloxTargetUser(e.target.value)}
                               placeholder="Username or User ID"
                               disabled={isSubmittingRoblox}
-                              className="w-full bg-background border border-border text-foreground rounded text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-[#b8956a]"
+                              className="w-full bg-background border border-border text-foreground rounded text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-ring"
                             />
                           </div>
                           <div className="space-y-1.5">
@@ -1473,7 +1458,7 @@ export default function AdminDashboard() {
                             onChange={(e) => setRobloxModerationReason(e.target.value)}
                             placeholder="Reason for ban/kick..."
                             disabled={isSubmittingRoblox}
-                            className="w-full bg-background border border-border text-foreground rounded text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-[#b8956a]"
+                            className="w-full bg-background border border-border text-foreground rounded text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-ring"
                           />
                         </div>
                       </div>
@@ -1481,14 +1466,14 @@ export default function AdminDashboard() {
                         <button
                           onClick={() => handleRobloxAction('kick')}
                           disabled={isSubmittingRoblox || !robloxTargetUser.trim()}
-                          className="flex-1 bg-card border border-[#b8956a]/40 text-[#b8956a] hover:bg-[#b8956a]/10 active:scale-[0.98] h-11 font-bold rounded-md text-xs transition-all duration-200 disabled:opacity-50"
+                          className="flex-1 bg-card border border-border text-muted-foreground hover:bg-accent/50 h-11 font-bold rounded-md text-xs transition-all duration-200 disabled:opacity-50"
                         >
                           Kick Active Player
                         </button>
                         <button
                           onClick={() => handleRobloxAction('ban')}
                           disabled={isSubmittingRoblox || !robloxTargetUser.trim()}
-                          className="flex-1 bg-[#a05a50]/15 text-[#a05a50] border border-[#a05a50]/20 hover:bg-[#a05a50]/25 active:scale-[0.98] h-11 font-bold rounded-md text-xs transition-all duration-200 disabled:opacity-50"
+                          className="flex-1 bg-red-400/15 text-red-400 border border-red-400/20 hover:bg-red-400/25 h-11 font-bold rounded-md text-xs transition-all duration-200 disabled:opacity-50"
                         >
                           Apply Universe Ban
                         </button>
@@ -1501,7 +1486,7 @@ export default function AdminDashboard() {
                   <div className="bg-card border border-border rounded-md p-6 shadow-sm">
                     <div className="mb-6">
                       <h3 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-2">
-                        <Users className="w-4 h-4 text-[#7a8da0]" />
+                        <Users className="w-4 h-4 text-blue-400" />
                         Active Bans Registry
                       </h3>
                       <p className="text-xs text-muted-foreground mt-0.5">Restrictions configured in Roblox universe on Creator Hub.</p>
@@ -1509,7 +1494,7 @@ export default function AdminDashboard() {
 
                     {isLoadingRobloxBans ? (
                       <div className="py-12 flex flex-col items-center justify-center space-y-3">
-                        <div className="w-6 h-6 border-2 border-[#b8956a] border-t-transparent rounded-full animate-spin" />
+                        <div className="w-6 h-6 border-2 border-foreground border-t-transparent rounded-full animate-spin" />
                         <span className="text-xs text-muted-foreground">Syncing restrictions with Roblox server...</span>
                       </div>
                     ) : robloxActiveBans.length > 0 ? (
@@ -1531,14 +1516,14 @@ export default function AdminDashboard() {
                               const restriction = ban.gameJoinRestriction || {};
                               
                               return (
-                                <tr key={idx} className="hover:bg-[#3a3530]/10 transition-colors">
+                                <tr key={idx} className="hover:bg-accent/10 transition-colors">
                                   <td className="p-4 font-mono font-bold text-foreground">{userId}</td>
                                   <td className="p-4 text-muted-foreground max-w-xs truncate" title={restriction.displayReason}>{restriction.displayReason || <span className="italic opacity-50">None</span>}</td>
                                   <td className="p-4 text-muted-foreground max-w-xs truncate" title={restriction.privateReason}>{restriction.privateReason || <span className="italic opacity-50">None</span>}</td>
                                   <td className="p-4 text-center">
                                     <span className={`inline-block px-2.5 py-0.5 rounded text-[10px] font-bold ${
                                       !restriction.excludeAltAccounts
-                                        ? 'bg-[#7a9e7e]/10 text-[#7a9e7e] border border-[#7a9e7e]/20'
+                                        ? 'bg-green-500/10 text-green-500 border border-[#7a9e7e]/20'
                                         : 'bg-zinc-500/10 text-zinc-500 border border-zinc-500/20'
                                     }`}>
                                       {!restriction.excludeAltAccounts ? "Active" : "Disabled"}
@@ -1548,7 +1533,7 @@ export default function AdminDashboard() {
                                     <button
                                       onClick={() => handleRobloxAction('unban', userId)}
                                       disabled={isSubmittingRoblox}
-                                      className="text-xs px-3 py-1.5 text-[#a05a50] hover:bg-[#a05a50]/10 rounded-md font-bold transition-colors disabled:opacity-50"
+                                      className="text-xs px-3 py-1.5 text-red-400 hover:bg-red-400/10 rounded-md font-bold transition-colors disabled:opacity-50"
                                     >
                                       Lift Restriction
                                     </button>
@@ -1590,12 +1575,12 @@ export default function AdminDashboard() {
               {activeTab === 'settings' && (
                 <div className="bg-card border border-border p-6 rounded-md max-w-xl space-y-6 shadow-sm select-none mx-auto">
                   <h3 className="font-bold text-sm text-foreground flex items-center gap-2 border-b border-border pb-3">
-                    <Settings className="w-4 h-4 text-[#b8956a]" />
+                    <Settings className="w-4 h-4 text-muted-foreground" />
                     <span>My Studio Account Profile</span>
                   </h3>
                   
                   <div className="flex flex-col sm:flex-row items-center gap-6 pb-6 border-b border-border">
-                    <div className="w-20 h-20 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-xl font-bold text-foreground/80 overflow-hidden shrink-0 relative group">
+                    <div className="w-20 h-20 rounded-full bg-accent border border-border flex items-center justify-center text-xl font-bold text-foreground/80 overflow-hidden shrink-0 relative group">
                       {(avatarFile ? URL.createObjectURL(avatarFile) : currentUser.avatarUrl) ? (
                         <img src={avatarFile ? URL.createObjectURL(avatarFile) : currentUser.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
                       ) : getInitials(currentUser.username)}
@@ -1622,7 +1607,7 @@ export default function AdminDashboard() {
                         type="text" 
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
-                        className="w-full bg-background border border-border rounded p-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[#b8956a]"
+                        className="w-full bg-background border border-border rounded p-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                       />
                     </div>
 
@@ -1633,7 +1618,7 @@ export default function AdminDashboard() {
                         value={editPassword}
                         onChange={(e) => setEditPassword(e.target.value)}
                         placeholder="••••••••"
-                        className="w-full bg-background border border-border rounded p-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[#b8956a] placeholder:text-muted-foreground/35"
+                        className="w-full bg-background border border-border rounded p-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/35"
                       />
                     </div>
                   </div>
@@ -1641,13 +1626,13 @@ export default function AdminDashboard() {
                   <div className="flex justify-end gap-2 pt-2">
                     <button 
                       onClick={handleSaveProfile}
-                      className="bg-[#b8956a] hover:bg-[#b8956a]/85 active:scale-95 transition-all duration-200 text-black font-bold text-xs px-5 py-2 rounded shadow-md shadow-[#b8956a]/15"
+                      className="bg-foreground hover:bg-foreground/90 transition-all duration-200 text-black font-bold text-xs px-5 py-2 rounded shadow-md "
                     >
                       Save Account Changes
                     </button>
                   </div>
 
-                  <div className="bg-[#1c1917]/10 p-5 rounded border border-border flex items-center justify-between mt-4">
+                  <div className="bg-accent/10 p-5 rounded border border-border flex items-center justify-between mt-4">
                     <div>
                       <h4 className="font-bold text-xs text-foreground">Aesthetics Selection</h4>
                       <p className="text-[10px] text-muted-foreground mt-0.5">Toggle the desktop interface color theme style mode.</p>
@@ -1656,8 +1641,8 @@ export default function AdminDashboard() {
                   </div>
                 </div>
               )}
-            </motion.div>
-          </AnimatePresence>
+            </div>
+          
         </main>
       </div>
     </div>

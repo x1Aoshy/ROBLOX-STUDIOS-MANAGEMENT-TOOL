@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+
 import { toast } from 'sonner';
 import { 
   Send, Smile, ImagePlus, Trash2, ShieldAlert, Users, Hash, 
@@ -337,10 +337,7 @@ export function ChatSystem({
         {/* Messages feed */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0 bg-[#1c1917]/5 relative">
           {currentChatMessages.length === 0 ? (
-            <motion.div 
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4 }}
+            <div 
               className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 select-none"
             >
               <div className="relative mb-4 flex items-center justify-center">
@@ -352,7 +349,7 @@ export function ChatSystem({
               <p className="text-[10px] text-muted-foreground max-w-[240px] mt-1.5 leading-relaxed">
                 Send a message or attach an image to kick off the conversation in this space!
               </p>
-            </motion.div>
+            </div>
           ) : (
             currentChatMessages.map(msg => {
               const isMe = msg.senderId === currentUser.id;
@@ -427,12 +424,9 @@ export function ChatSystem({
                       )}
 
                       {/* Emoji reaction picker popup */}
-                      <AnimatePresence>
+                      
                         {reactionTargetId === msg.id && (
-                          <motion.div 
-                            initial={{ opacity: 0, scale: 0.95 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.95 }}
+                          <div 
                             className={`absolute bg-[#24211e] border border-border p-2 rounded shadow-lg z-20 flex flex-wrap gap-1 max-w-[160px] top-6 ${isMe ? 'right-0' : 'left-0'}`}
                           >
                             {EMOJIS.map(emoji => (
@@ -444,9 +438,9 @@ export function ChatSystem({
                                 {emoji}
                               </button>
                             ))}
-                          </motion.div>
+                          </div>
                         )}
-                      </AnimatePresence>
+                      
                     </div>
                   </div>
                 </div>
@@ -483,7 +477,7 @@ export function ChatSystem({
               value={newMessageText}
               onChange={(e) => { setNewMessageText(e.target.value); handleTyping(e.target.value); }}
               onPaste={onPasteHandler}
-              className="flex-1 bg-background border-border text-foreground h-10 rounded-md text-xs placeholder:text-muted-foreground/60 focus-visible:ring-1 focus-visible:ring-[#b8956a]"
+              className="flex-1 bg-background border-border text-foreground h-10 rounded-md text-xs placeholder:text-muted-foreground/60 focus-visible:ring-1 focus-visible:ring-primary"
               placeholder={`Send message to ${activeChat === 'global' ? 'global-chat' : 'user'} (Ctrl+V paste image allowed)`}
             />
             <Button

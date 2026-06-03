@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Loader2, ShieldAlert, Lock, Check } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
-import { motion, AnimatePresence } from "framer-motion"
+
 
 function LoginContent() {
   const router = useRouter()
@@ -289,33 +289,26 @@ function LoginContent() {
 
   return (
     <div className="w-full max-w-[380px]">
-      <AnimatePresence mode="wait">
+      
         {!showPasswordChange ? (
-          <motion.div 
-            key="login-form"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-            className="relative bg-card border border-border rounded-xl shadow-lg p-8"
+          <div 
+            className="relative bg-card border border-border rounded p-8"
           >
             <div className="space-y-2 text-center pb-5 pt-2">
-              <div className="mx-auto bg-primary/10 border border-primary/20 h-10 w-10 rounded-xl flex items-center justify-center mb-4 text-primary font-black text-sm tracking-tight shadow-[0_0_15px_rgba(255,255,255,0.02)]">
+              <div className="mx-auto bg-primary/10 border border-primary/20 h-10 w-10 rounded flex items-center justify-center mb-4 text-primary font-black text-sm tracking-tight">
                 ZD
               </div>
-              <h1 className="text-2xl font-extrabold tracking-tight bg-gradient-to-b from-foreground to-foreground/80 bg-clip-text text-transparent">ZeroDown Hub</h1>
+              <h1 className="text-2xl font-semibold tracking-tight text-foreground">ZeroDown Hub</h1>
               <p className="text-[11px] text-muted-foreground">Access the developer & tester administration portal</p>
             </div>
 
             {errorParam && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="mb-4 flex items-start gap-2.5 bg-[#a05a50]/10 border border-[#a05a50]/30 rounded-xl p-3 text-left"
+              <div
+                className="mb-4 flex items-start gap-2.5 bg-red-500/10 border border-red-500/30 rounded p-3 text-left"
               >
-                <ShieldAlert className="w-4 h-4 text-[#a05a50] shrink-0 mt-0.5" />
+                <ShieldAlert className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
-                  <span className="text-[10px] font-bold text-[#a05a50] uppercase tracking-wider block">Access Unauthorized</span>
+                  <span className="text-[10px] font-bold text-red-400 uppercase tracking-wider block">Access Unauthorized</span>
                   <span className="text-[10px] text-muted-foreground leading-snug block">
                     {errorParam === "not_in_server" 
                       ? "You are not verified in the designated Discord server. Please contact an administrator."
@@ -326,7 +319,7 @@ function LoginContent() {
                       : `Authentication failed: ${errorParam}`}
                   </span>
                 </div>
-              </motion.div>
+              </div>
             )}
 
             <form onSubmit={handleLogin} className="space-y-4">
@@ -338,7 +331,7 @@ function LoginContent() {
                   required 
                   value={username} 
                   onChange={(e) => setUsername(e.target.value)} 
-                  className="bg-background border-border text-foreground h-10 rounded-xl placeholder:text-muted-foreground/30 text-sm" 
+                  className="bg-background border-border text-foreground h-10 rounded placeholder:text-muted-foreground/30 text-sm" 
                   placeholder="Enter username" 
                 />
               </div>
@@ -350,13 +343,13 @@ function LoginContent() {
                   required 
                   value={password} 
                   onChange={(e) => setPassword(e.target.value)} 
-                  className="bg-background border-border text-foreground h-10 rounded-xl placeholder:text-muted-foreground/30 text-sm" 
+                  className="bg-background border-border text-foreground h-10 rounded placeholder:text-muted-foreground/30 text-sm" 
                   placeholder="••••••••" 
                 />
               </div>
               
               <div className="pt-2">
-                <Button type="submit" disabled={isLoading || isDiscordLoading} className="w-full bg-primary hover:opacity-90 text-primary-foreground h-10 font-bold rounded-xl flex items-center justify-center transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer">
+                <Button type="submit" disabled={isLoading || isDiscordLoading} className="w-full bg-primary hover:opacity-90 text-primary-foreground h-10 font-bold rounded flex items-center justify-center transition-all duration-200 cursor-pointer">
                   {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Authenticate"}
                 </Button>
               </div>
@@ -367,7 +360,7 @@ function LoginContent() {
               <div className="absolute inset-0 flex items-center">
                 <div className="w-full border-t border-border/80"></div>
               </div>
-              <span className="relative bg-[#1a1716] dark:bg-[#131110] px-3 text-[10px] text-muted-foreground uppercase tracking-wider font-bold">Or continue with</span>
+              <span className="relative bg-card px-3 text-[10px] text-muted-foreground uppercase tracking-wider font-bold">Or continue with</span>
             </div>
 
             {/* Discord OAuth button */}
@@ -375,7 +368,7 @@ function LoginContent() {
               type="button"
               onClick={handleDiscordLogin}
               disabled={isLoading || isDiscordLoading}
-              className="w-full h-10 bg-[#5865F2] hover:bg-[#4752C4] text-white font-bold rounded-xl transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-70 disabled:pointer-events-none"
+              className="w-full h-10 bg-[#5865F2] hover:bg-[#4752C4] text-white font-bold rounded transition-all duration-200 flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-70 disabled:pointer-events-none"
             >
               {isDiscordLoading ? (
                 <Loader2 className="w-4 h-4 animate-spin text-white" />
@@ -386,23 +379,18 @@ function LoginContent() {
               )}
               <span>Login with Discord</span>
             </Button>
-          </motion.div>
+          </div>
         ) : (
-          <motion.div 
-            key="password-change-form"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+          <div 
             className="w-full"
           >
-            <div className="bg-card border border-border rounded-xl overflow-hidden shadow-lg relative p-8">
-              <div className="absolute top-4 right-4 bg-[#a05a50]/15 text-[#a05a50] px-2 py-0.5 rounded-full text-[9px] uppercase tracking-wider font-bold flex items-center gap-1">
+            <div className="bg-card border border-border rounded overflow-hidden relative p-8">
+              <div className="absolute top-4 right-4 bg-red-500/15 text-red-400 px-2 py-0.5 rounded-full text-[9px] uppercase tracking-wider font-bold flex items-center gap-1">
                 <ShieldAlert className="w-3 h-3" />
                 <span>Security Update</span>
               </div>
               <div className="space-y-2 text-center pb-4 pt-2">
-                <div className="mx-auto bg-[#b8956a]/15 text-[#b8956a] h-11 w-11 rounded-full flex items-center justify-center mb-3">
+                <div className="mx-auto bg-foreground/10 text-foreground h-11 w-11 rounded-full flex items-center justify-center mb-3">
                   <Lock className="w-5 h-5 stroke-[1.75]" />
                 </div>
                 <h1 className="text-base font-bold tracking-tight text-foreground">Secure Your Account</h1>
@@ -420,7 +408,7 @@ function LoginContent() {
                     required 
                     value={newPassword} 
                     onChange={(e) => setNewPassword(e.target.value)} 
-                    className="bg-background border-border text-foreground h-10 rounded-xl text-sm placeholder:text-muted-foreground/30" 
+                    className="bg-background border-border text-foreground h-10 rounded text-sm placeholder:text-muted-foreground/30" 
                     placeholder="At least 6 characters" 
                   />
                 </div>
@@ -432,33 +420,33 @@ function LoginContent() {
                     required 
                     value={confirmPassword} 
                     onChange={(e) => setConfirmPassword(e.target.value)} 
-                    className="bg-background border-border text-foreground h-10 rounded-xl text-sm placeholder:text-muted-foreground/30" 
+                    className="bg-background border-border text-foreground h-10 rounded text-sm placeholder:text-muted-foreground/30" 
                     placeholder="Repeat new password" 
                   />
                 </div>
 
-                <div className="bg-[#1c1917]/25 border border-border/80 rounded-xl p-4 text-[10px] text-muted-foreground space-y-1.5 leading-relaxed">
+                <div className="bg-[#1c1917]/25 border border-border/80 rounded p-4 text-[10px] text-muted-foreground space-y-1.5 leading-relaxed">
                   <strong className="text-foreground/90 font-bold block">Password Guidelines:</strong>
                   <div className="flex items-center gap-1.5">
-                    <Check className={`w-3.5 h-3.5 ${newPassword.length >= 6 ? "text-[#7a9e7e]" : "text-muted-foreground/40"}`} />
+                    <Check className={`w-3.5 h-3.5 ${newPassword.length >= 6 ? "text-green-500" : "text-muted-foreground/40"}`} />
                     <span>At least 6 characters long</span>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <Check className={`w-3.5 h-3.5 ${newPassword && !["1234", "123456", "ZeroDown2024!"].includes(newPassword) ? "text-[#7a9e7e]" : "text-muted-foreground/40"}`} />
+                    <Check className={`w-3.5 h-3.5 ${newPassword && !["1234", "123456", "ZeroDown2024!"].includes(newPassword) ? "text-green-500" : "text-muted-foreground/40"}`} />
                     <span>Not a common default password</span>
                   </div>
                 </div>
 
                 <div className="pt-2">
-                  <Button type="submit" disabled={isLoading} className="w-full bg-[#7a9e7e] hover:bg-[#7a9e7e]/90 text-zinc-950 h-10 font-bold rounded-xl transition-colors shadow shadow-[#7a9e7e]/10 flex items-center justify-center cursor-pointer">
+                  <Button type="submit" disabled={isLoading} className="w-full bg-green-600 hover:bg-green-600/90 text-zinc-950 h-10 font-bold rounded transition-colors flex items-center justify-center cursor-pointer">
                     {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Update Password & Login"}
                   </Button>
                 </div>
               </form>
             </div>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
+      
     </div>
   )
 }
