@@ -141,12 +141,12 @@ export function ChatSystem({
     .map(([_, name]) => name);
 
   return (
-    <div className="h-[calc(100vh-140px)] md:h-[calc(100vh-160px)] flex bg-card border border-border rounded-md overflow-hidden relative">
+    <div className={`h-[calc(100vh-140px)] md:h-[calc(100vh-160px)] flex bg-card border border-border rounded-md overflow-hidden relative`}>
       
       {/* 1. Sidebar Channels/Direct DMs */}
-      <div className={`w-full md:w-64 border-r border-border flex flex-col bg-[#1c1917]/20 select-none ${mobileShowChannels ? 'block' : 'hidden md:flex'}`}>
-        <div className="p-4 border-b border-border font-semibold flex items-center gap-2 text-foreground/90">
-          <MessageSquare className="w-4 h-4 text-[#b8956a]" />
+      <div className={`w-full md:w-64 border-r border-border flex flex-col bg-background select-none ${mobileShowChannels ? 'block' : 'hidden md:flex'}`}>
+        <div className="p-4 border-b border-border font-semibold flex items-center gap-2 text-foreground">
+          <MessageSquare className="w-4 h-4 text-primary" />
           <span>Comms Channels</span>
         </div>
         
@@ -156,14 +156,14 @@ export function ChatSystem({
             <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider px-2">Main Space</p>
             <button 
               onClick={() => { switchChat('global'); setMobileShowChannels(false); }}
-              className={`w-full flex items-center justify-between h-9 px-3 rounded text-sm transition-colors ${activeChat === 'global' ? 'bg-[#3a3530]/50 text-foreground font-medium' : 'text-muted-foreground hover:text-foreground/80 hover:bg-card/40'}`}
+              className={`w-full flex items-center justify-between h-9 px-3 rounded text-sm transition-colors ${activeChat === 'global' ? 'bg-accent text-foreground font-medium' : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'}`}
             >
               <div className="flex items-center gap-2 truncate">
                 <Hash className="w-4 h-4 text-muted-foreground shrink-0" />
                 <span className="truncate">global-chat</span>
               </div>
               {unreadMessages['global'] && (
-                <span className="w-2 h-2 bg-[#b8956a] rounded-full shrink-0" />
+                <span className="w-2 h-2 bg-primary rounded-full shrink-0" />
               )}
             </button>
           </div>
@@ -175,19 +175,19 @@ export function ChatSystem({
               {adminUsers.map(user => {
                 const status = userStatuses[user.id] || (user.auth_id ? userStatuses[user.auth_id] : undefined) || 'offline';
                 const statusColor = 
-                  status === 'online' ? 'bg-[#7a9e7e]' : 
-                  status === 'dnd' ? 'bg-[#a05a50]' : 
-                  status === 'snooze' ? 'bg-[#b8956a]' : 
-                  'bg-zinc-500/40';
+                  status === 'online' ? 'bg-green-500' : 
+                  status === 'dnd' ? 'bg-red-500' : 
+                  status === 'snooze' ? 'bg-yellow-500' : 
+                  'bg-muted-foreground';
                 return (
                   <button
                     key={user.id}
                     onClick={() => { switchChat(user.id); setMobileShowChannels(false); }}
-                    className={`w-full flex items-center justify-between h-9 px-3 rounded text-sm transition-colors ${activeChat === user.id ? 'bg-[#3a3530]/50 text-foreground font-medium' : 'text-muted-foreground hover:text-foreground/80 hover:bg-card/40'}`}
+                    className={`w-full flex items-center justify-between h-9 px-3 rounded text-sm transition-colors ${activeChat === user.id ? 'bg-accent text-foreground font-medium' : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'}`}
                   >
                     <div className="flex items-center gap-2 truncate">
                       <div className="relative shrink-0">
-                        <div className="w-5 h-5 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold overflow-hidden">
+                        <div className="w-5 h-5 rounded-full bg-muted border border-border flex items-center justify-center text-[10px] font-bold overflow-hidden">
                           {(user.avatarUrl || user.avatarurl) ? (
                             <img src={user.avatarUrl || user.avatarurl} alt="" className="w-full h-full object-cover" />
                           ) : (
@@ -199,7 +199,7 @@ export function ChatSystem({
                       <span className="truncate">{user.username}</span>
                     </div>
                     {unreadMessages[user.id] && (
-                      <span className="w-2 h-2 bg-[#b8956a] rounded-full shrink-0" />
+                      <span className="w-2 h-2 bg-primary rounded-full shrink-0" />
                     )}
                   </button>
                 );
@@ -214,19 +214,19 @@ export function ChatSystem({
               {devUsers.map(user => {
                 const status = userStatuses[user.id] || (user.auth_id ? userStatuses[user.auth_id] : undefined) || 'offline';
                 const statusColor = 
-                  status === 'online' ? 'bg-[#7a9e7e]' : 
-                  status === 'dnd' ? 'bg-[#a05a50]' : 
-                  status === 'snooze' ? 'bg-[#b8956a]' : 
-                  'bg-zinc-500/40';
+                  status === 'online' ? 'bg-green-500' : 
+                  status === 'dnd' ? 'bg-red-500' : 
+                  status === 'snooze' ? 'bg-yellow-500' : 
+                  'bg-muted-foreground';
                 return (
                   <button
                     key={user.id}
                     onClick={() => { switchChat(user.id); setMobileShowChannels(false); }}
-                    className={`w-full flex items-center justify-between h-9 px-3 rounded text-sm transition-colors ${activeChat === user.id ? 'bg-[#3a3530]/50 text-foreground font-medium' : 'text-muted-foreground hover:text-foreground/80 hover:bg-card/40'}`}
+                    className={`w-full flex items-center justify-between h-9 px-3 rounded text-sm transition-colors ${activeChat === user.id ? 'bg-accent text-foreground font-medium' : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'}`}
                   >
                     <div className="flex items-center gap-2 truncate">
                       <div className="relative shrink-0">
-                        <div className="w-5 h-5 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold overflow-hidden">
+                        <div className="w-5 h-5 rounded-full bg-muted border border-border flex items-center justify-center text-[10px] font-bold overflow-hidden">
                           {(user.avatarUrl || user.avatarurl) ? (
                             <img src={user.avatarUrl || user.avatarurl} alt="" className="w-full h-full object-cover" />
                           ) : (
@@ -238,7 +238,7 @@ export function ChatSystem({
                       <span className="truncate">{user.username} <span className="text-[9px] opacity-60">({user.role})</span></span>
                     </div>
                     {unreadMessages[user.id] && (
-                      <span className="w-2 h-2 bg-[#b8956a] rounded-full shrink-0" />
+                      <span className="w-2 h-2 bg-primary rounded-full shrink-0" />
                     )}
                   </button>
                 );
@@ -253,19 +253,19 @@ export function ChatSystem({
               {testerUsers.map(user => {
                 const status = userStatuses[user.id] || (user.auth_id ? userStatuses[user.auth_id] : undefined) || 'offline';
                 const statusColor = 
-                  status === 'online' ? 'bg-[#7a9e7e]' : 
-                  status === 'dnd' ? 'bg-[#a05a50]' : 
-                  status === 'snooze' ? 'bg-[#b8956a]' : 
-                  'bg-zinc-500/40';
+                  status === 'online' ? 'bg-green-500' : 
+                  status === 'dnd' ? 'bg-red-500' : 
+                  status === 'snooze' ? 'bg-yellow-500' : 
+                  'bg-muted-foreground';
                 return (
                   <button
                     key={user.id}
                     onClick={() => { switchChat(user.id); setMobileShowChannels(false); }}
-                    className={`w-full flex items-center justify-between h-9 px-3 rounded text-sm transition-colors ${activeChat === user.id ? 'bg-[#3a3530]/50 text-foreground font-medium' : 'text-muted-foreground hover:text-foreground/80 hover:bg-card/40'}`}
+                    className={`w-full flex items-center justify-between h-9 px-3 rounded text-sm transition-colors ${activeChat === user.id ? 'bg-accent text-foreground font-medium' : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'}`}
                   >
                     <div className="flex items-center gap-2 truncate">
                       <div className="relative shrink-0">
-                        <div className="w-5 h-5 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold overflow-hidden">
+                        <div className="w-5 h-5 rounded-full bg-muted border border-border flex items-center justify-center text-[10px] font-bold overflow-hidden">
                           {(user.avatarUrl || user.avatarurl) ? (
                             <img src={user.avatarUrl || user.avatarurl} alt="" className="w-full h-full object-cover" />
                           ) : (
@@ -277,7 +277,7 @@ export function ChatSystem({
                       <span className="truncate">{user.username}</span>
                     </div>
                     {unreadMessages[user.id] && (
-                      <span className="w-2 h-2 bg-[#b8956a] rounded-full shrink-0" />
+                      <span className="w-2 h-2 bg-primary rounded-full shrink-0" />
                     )}
                   </button>
                 );
@@ -290,24 +290,24 @@ export function ChatSystem({
       {/* 2. Chat Main Area */}
       <div className={`flex-1 flex flex-col h-full bg-card ${!mobileShowChannels ? 'flex' : 'hidden md:flex'}`}>
         {/* Header */}
-        <div className="h-14 border-b border-border flex items-center justify-between px-4 shrink-0 bg-[#1c1917]/10">
+        <div className="h-14 border-b border-border flex items-center justify-between px-4 shrink-0 bg-background">
           <div className="flex items-center gap-3 truncate">
             <button 
               onClick={() => setMobileShowChannels(true)}
-              className="md:hidden p-1.5 text-muted-foreground hover:text-foreground hover:bg-card/65 rounded"
+              className="md:hidden p-1.5 text-muted-foreground hover:text-foreground hover:bg-accent rounded"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
             <div className="flex items-center gap-2 truncate">
               {activeChat === 'global' ? (
                 <>
-                  <Hash className="w-4 h-4 text-[#b8956a]" />
+                  <Hash className="w-4 h-4 text-primary" />
                   <span className="font-bold text-sm tracking-tight text-foreground truncate">global-chat</span>
                 </>
               ) : (
                 <>
                   <div className="relative shrink-0">
-                    <div className="w-6 h-6 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold text-foreground overflow-hidden">
+                    <div className="w-6 h-6 rounded-full bg-muted border border-border flex items-center justify-center text-[10px] font-bold text-foreground overflow-hidden">
                       {(activeChatUser?.avatarUrl || activeChatUser?.avatarurl) ? (
                         <img src={activeChatUser.avatarUrl || activeChatUser.avatarurl} alt="" className="w-full h-full object-cover" />
                       ) : (
@@ -317,10 +317,10 @@ export function ChatSystem({
                     {(() => {
                       const activeStatus = userStatuses[activeChat] || (activeChatUser?.auth_id ? userStatuses[activeChatUser.auth_id] : undefined) || 'offline';
                       const statusColor = 
-                        activeStatus === 'online' ? 'bg-[#7a9e7e]' : 
-                        activeStatus === 'dnd' ? 'bg-[#a05a50]' : 
-                        activeStatus === 'snooze' ? 'bg-[#b8956a]' : 
-                        'bg-zinc-500/40';
+                        activeStatus === 'online' ? 'bg-green-500' : 
+                        activeStatus === 'dnd' ? 'bg-red-500' : 
+                        activeStatus === 'snooze' ? 'bg-yellow-500' : 
+                        'bg-muted-foreground';
                       return (
                         <span className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-1 ring-background ${statusColor}`} />
                       );
@@ -335,14 +335,14 @@ export function ChatSystem({
         </div>
 
         {/* Messages feed */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0 bg-[#1c1917]/5 relative">
+        <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0 bg-muted/10 relative">
           {currentChatMessages.length === 0 ? (
             <div 
               className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 select-none"
             >
               <div className="relative mb-4 flex items-center justify-center">
                 <div className="w-16 h-16 rounded-full bg-card border border-border flex items-center justify-center relative z-10">
-                  <MessageSquareDashed className="w-7 h-7 text-[#b8956a] stroke-[1.2]" />
+                  <MessageSquareDashed className="w-7 h-7 text-muted-foreground stroke-[1.2]" />
                 </div>
               </div>
               <h4 className="text-xs font-bold text-foreground">No messages here yet</h4>
@@ -359,7 +359,7 @@ export function ChatSystem({
                   {(() => {
                     const senderAvatar = getSenderAvatar(msg.senderId);
                     return (
-                      <div className="w-7 h-7 rounded-full bg-[#3a3530] border border-border flex items-center justify-center text-[10px] font-bold shrink-0 text-foreground overflow-hidden">
+                      <div className="w-7 h-7 rounded-full bg-muted border border-border flex items-center justify-center text-[10px] font-bold shrink-0 text-foreground overflow-hidden">
                         {senderAvatar ? (
                           <img src={senderAvatar} alt="" className="w-full h-full object-cover" />
                         ) : (
@@ -374,9 +374,9 @@ export function ChatSystem({
                       <span className="opacity-80">({msg.senderRole})</span>
                     </div>
 
-                    <div className={`p-3 rounded-md text-xs relative border leading-relaxed ${
-                      isDeleted ? 'bg-card text-muted-foreground italic border-border/40' :
-                      isMe ? 'bg-primary/95 text-primary-foreground border-primary' : 'bg-card text-foreground border-border'
+                    <div className={`p-3 text-xs relative leading-relaxed ${
+                      isDeleted ? 'bg-card text-muted-foreground italic border border-border/40 rounded-md' :
+                      isMe ? 'bg-primary text-primary-foreground rounded-2xl rounded-tr-sm' : 'bg-card text-foreground border border-border rounded-2xl rounded-tl-sm'
                     }`}>
                       {msg.imageUrl && (
                         <div className="mb-2 max-w-full overflow-hidden rounded">
@@ -398,7 +398,7 @@ export function ChatSystem({
                           {isMe && (
                             <button 
                               onClick={() => { if(confirm("Redact this message?")) handleDeleteMessage(msg.id); }}
-                              className="text-muted-foreground hover:text-[#a05a50] text-[10px] p-0.5 focus:outline-none"
+                              className="text-muted-foreground hover:text-destructive text-[10px] p-0.5 focus:outline-none"
                               title="Delete message"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -414,10 +414,10 @@ export function ChatSystem({
                             <button
                               key={emoji}
                               onClick={() => handleAddReaction(msg.id, emoji, msg.reactions)}
-                              className="bg-[#3a3530]/40 border border-border/60 hover:bg-[#3a3530]/80 rounded-full px-1.5 py-0.5 text-[10px] flex items-center gap-1 select-none"
+                              className={`border hover:bg-accent rounded-full px-1.5 py-0.5 text-[10px] flex items-center gap-1 select-none ${isMe ? 'bg-primary-foreground/10 border-primary-foreground/20 text-primary-foreground' : 'bg-accent/50 border-border text-foreground'}`}
                             >
                               <span>{emoji}</span>
-                              <span className="text-[9px] text-muted-foreground font-semibold">{count}</span>
+                              <span className="text-[9px] font-semibold">{count}</span>
                             </button>
                           ))}
                         </div>
@@ -427,13 +427,13 @@ export function ChatSystem({
                       
                         {reactionTargetId === msg.id && (
                           <div 
-                            className={`absolute bg-[#24211e] border border-border p-2 rounded shadow-lg z-20 flex flex-wrap gap-1 max-w-[160px] top-6 ${isMe ? 'right-0' : 'left-0'}`}
+                            className={`absolute bg-popover border border-border p-2 rounded shadow-lg z-20 flex flex-wrap gap-1 max-w-[160px] top-6 ${isMe ? 'right-0' : 'left-0'}`}
                           >
                             {EMOJIS.map(emoji => (
                               <button
                                 key={emoji}
                                 onClick={() => handleAddReaction(msg.id, emoji, msg.reactions)}
-                                className="w-6 h-6 hover:bg-[#3a3530] flex items-center justify-center text-sm rounded transition-colors"
+                                className="w-6 h-6 hover:bg-accent flex items-center justify-center text-sm rounded transition-colors text-popover-foreground"
                               >
                                 {emoji}
                               </button>
@@ -451,7 +451,7 @@ export function ChatSystem({
         </div>
 
         {/* Footer typing indicators & input */}
-        <div className="p-4 border-t border-border shrink-0 bg-[#1c1917]/10 flex flex-col gap-2">
+        <div className="p-4 border-t border-border shrink-0 bg-background flex flex-col gap-2">
           {/* Typing Indicator */}
           <div className="h-4 flex items-center px-1">
             {othersTypingList.length > 0 && (

@@ -1291,9 +1291,9 @@ export default function AdminDashboard() {
                 <div className="max-w-[1600px] mx-auto space-y-8 select-none">
                   
                   {/* Sync Status Header */}
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-card border border-border p-6 rounded-md shadow-sm">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-card border border-border p-6 rounded-md">
                     <div className="flex items-start gap-4">
-                      <div className="w-12 h-12 rounded-md bg-accent/50 flex items-center justify-center border border-border shrink-0">
+                      <div className="w-12 h-12 rounded-md bg-accent flex items-center justify-center border border-border shrink-0">
                         <Gamepad2 className="w-6 h-6 text-foreground" />
                       </div>
                       <div>
@@ -1301,15 +1301,15 @@ export default function AdminDashboard() {
                         <p className="text-xs text-muted-foreground mt-0.5">Universe Live Cloud Synced and Broadcast Console.</p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full bg-green-500/10 text-green-500 border border-[#7a9e7e]/20">
-                        <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
+                    <div className="flex items-center gap-4">
+                      <span className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded bg-green-500/10 text-green-500 border border-green-500/20">
+                        <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
                         Open Cloud Synced
                       </span>
                       <button 
                         onClick={fetchActiveBans} 
                         disabled={isLoadingRobloxBans} 
-                        className="bg-card border border-border/80 hover:bg-muted/70 active:scale-97 text-foreground text-xs font-bold px-4 py-2 rounded transition-all duration-200 disabled:opacity-50 shadow-sm"
+                        className="bg-background hover:bg-accent border border-border text-foreground text-xs font-bold px-4 py-2 rounded transition-colors disabled:opacity-50"
                       >
                         Refresh Bans Registry
                       </button>
@@ -1366,7 +1366,7 @@ export default function AdminDashboard() {
                       <button
                         onClick={() => handleRobloxAction('global_message')}
                         disabled={isSubmittingRoblox || !robloxBroadcastMessage.trim()}
-                        className="w-full bg-foreground hover:bg-foreground/90 text-black font-bold h-11 rounded-md transition-all duration-200 disabled:opacity-50 shadow-md "
+                        className="w-full bg-foreground hover:bg-foreground/90 text-background font-bold h-10 rounded transition-colors disabled:opacity-50"
                       >
                         Send Universe Announcement
                       </button>
@@ -1384,28 +1384,39 @@ export default function AdminDashboard() {
                         <p className="text-xs text-muted-foreground mt-1">Change the weather dynamically across the entire active game universe.</p>
                       </div>
 
-                      <div className="space-y-4">
-                        <div className="space-y-1.5">
+                      <div className="space-y-4 flex-1">
+                        <div className="space-y-2">
                           <label className="text-[10px] font-bold uppercase text-muted-foreground/75 tracking-wider">Select Weather Condition</label>
-                          <select
-                            value={robloxGlobalWeather}
-                            onChange={(e) => setRobloxGlobalWeather(e.target.value)}
-                            disabled={isSubmittingRoblox}
-                            className="w-full h-[38px] bg-background border border-border rounded px-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                          >
-                            <option value="Clear">☀️ Clear (Sunny)</option>
-                            <option value="Rain">🌧️ Rain</option>
-                            <option value="Wind">💨 Wind</option>
-                            <option value="Storm">⛈️ Storm</option>
-                            <option value="Blizzard">❄️ Blizzard</option>
-                          </select>
+                          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
+                            {[
+                              { id: 'Clear', label: 'Clear', icon: '☀️' },
+                              { id: 'Rain', label: 'Rain', icon: '🌧️' },
+                              { id: 'Wind', label: 'Wind', icon: '💨' },
+                              { id: 'Storm', label: 'Storm', icon: '⛈️' },
+                              { id: 'Blizzard', label: 'Blizzard', icon: '❄️' }
+                            ].map((w) => (
+                              <button
+                                key={w.id}
+                                onClick={() => setRobloxGlobalWeather(w.id)}
+                                disabled={isSubmittingRoblox}
+                                className={`flex items-center gap-2 p-3 rounded border text-xs font-bold transition-colors text-left ${
+                                  robloxGlobalWeather === w.id 
+                                    ? 'bg-foreground text-background border-foreground' 
+                                    : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-muted-foreground'
+                                }`}
+                              >
+                                <span className="text-base">{w.icon}</span>
+                                {w.label}
+                              </button>
+                            ))}
+                          </div>
                         </div>
                       </div>
 
                       <button
                         onClick={() => handleRobloxAction('global_weather')}
                         disabled={isSubmittingRoblox || !robloxGlobalWeather}
-                        className="w-full bg-[#3b82f6] hover:bg-[#3b82f6]/85 text-white font-bold h-11 rounded-md transition-all duration-200 disabled:opacity-50 shadow-[#3b82f6]/15"
+                        className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-bold h-10 rounded transition-colors disabled:opacity-50"
                       >
                         Apply Weather Override
                       </button>
@@ -1466,14 +1477,14 @@ export default function AdminDashboard() {
                         <button
                           onClick={() => handleRobloxAction('kick')}
                           disabled={isSubmittingRoblox || !robloxTargetUser.trim()}
-                          className="flex-1 bg-card border border-border text-muted-foreground hover:bg-accent/50 h-11 font-bold rounded-md text-xs transition-all duration-200 disabled:opacity-50"
+                          className="flex-1 bg-secondary hover:bg-secondary/80 text-secondary-foreground border border-border h-10 font-bold rounded text-xs transition-colors disabled:opacity-50"
                         >
                           Kick Active Player
                         </button>
                         <button
                           onClick={() => handleRobloxAction('ban')}
                           disabled={isSubmittingRoblox || !robloxTargetUser.trim()}
-                          className="flex-1 bg-red-400/15 text-red-400 border border-red-400/20 hover:bg-red-400/25 h-11 font-bold rounded-md text-xs transition-all duration-200 disabled:opacity-50"
+                          className="flex-1 bg-destructive hover:bg-destructive/90 text-destructive-foreground h-10 font-bold rounded text-xs transition-colors disabled:opacity-50"
                         >
                           Apply Universe Ban
                         </button>
