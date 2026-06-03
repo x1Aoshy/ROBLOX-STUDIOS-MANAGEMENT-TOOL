@@ -754,26 +754,6 @@ export function BugTicketQueue({
           </div>
 
           <div className="p-4 space-y-3">
-            {/* Type toggle */}
-            <div className="flex gap-1 bg-accent/30 p-0.5 rounded">
-              <button
-                onClick={() => setNewReport({ ...newReport, type: 'Bug' })}
-                className={`flex-1 py-1.5 text-xs font-medium rounded transition-colors ${
-                  newReport.type === 'Bug' ? 'bg-card text-foreground' : 'text-muted-foreground'
-                }`}
-              >
-                Bug Report
-              </button>
-              <button
-                onClick={() => setNewReport({ ...newReport, type: 'Feedback' })}
-                className={`flex-1 py-1.5 text-xs font-medium rounded transition-colors ${
-                  newReport.type === 'Feedback' ? 'bg-card text-foreground' : 'text-muted-foreground'
-                }`}
-              >
-                Feedback
-              </button>
-            </div>
-
             <div className="space-y-1">
               <Label className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Title</Label>
               <Input
@@ -794,11 +774,10 @@ export function BugTicketQueue({
               />
             </div>
 
-            {newReport.type === 'Bug' && (
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Severity</Label>
-                  <Select value={newReport.severity} onValueChange={(v) => setNewReport({ ...newReport, severity: v })}>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Severity</Label>
+                <Select value={newReport.severity} onValueChange={(v) => setNewReport({ ...newReport, severity: v })}>
                     <SelectTrigger className="h-8 text-xs bg-background border-border rounded">
                       <SelectValue />
                     </SelectTrigger>
@@ -825,8 +804,6 @@ export function BugTicketQueue({
                   </Select>
                 </div>
               </div>
-            )}
-
             {/* Attachments */}
             <div className="space-y-1.5">
               <Label className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Evidence</Label>
