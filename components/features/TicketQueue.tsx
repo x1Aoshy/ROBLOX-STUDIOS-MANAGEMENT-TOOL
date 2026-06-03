@@ -108,7 +108,7 @@ function priorityDot(p: string) {
 function statusColor(s: TicketStatus) {
   switch (s) {
     case 'Open': return 'text-foreground';
-    case 'Waiting on QA': return 'text-blue-400';
+    case 'Waiting Approval': return 'text-blue-400';
     case 'Snoozed': return 'text-yellow-500';
     case 'Done': return 'text-green-500';
     default: return 'text-muted-foreground';
@@ -118,7 +118,7 @@ function statusColor(s: TicketStatus) {
 function statusIcon(s: TicketStatus) {
   switch (s) {
     case 'Open': return <AlertCircle className="w-3 h-3" />;
-    case 'Waiting on QA': return <Clock className="w-3 h-3" />;
+    case 'Waiting Approval': return <Clock className="w-3 h-3" />;
     case 'Snoozed': return <Pause className="w-3 h-3" />;
     case 'Done': return <CheckCircle className="w-3 h-3" />;
     default: return <AlertCircle className="w-3 h-3" />;
@@ -232,7 +232,7 @@ export function TicketQueue({
     const myInbox = normalizedTasks.filter(t =>
       t.devId === currentUser.id && t._status !== 'Done'
     ).length;
-    const waitingQA = normalizedTasks.filter(t => t._status === 'Waiting on QA').length;
+    const waitingQA = normalizedTasks.filter(t => t._status === 'Waiting Approval').length;
     const solved = normalizedTasks.filter(t => t._status === 'Done').length;
     const bugs = bugReports.filter(b =>
       b.type !== 'Feedback' && ['New', 'Reopened', 'Fixed Pending to test'].includes(b.status)
@@ -248,7 +248,7 @@ export function TicketQueue({
         list = list.filter(t => t.devId === currentUser.id && t._status !== 'Done');
         break;
       case 'waiting_qa':
-        list = list.filter(t => t._status === 'Waiting on QA');
+        list = list.filter(t => t._status === 'Waiting Approval');
         break;
       case 'solved':
         list = list.filter(t => t._status === 'Done');
