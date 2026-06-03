@@ -32,7 +32,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { ChatSystem } from "@/components/features/ChatSystem";
 import { TicketQueue } from "@/components/features/TicketQueue";
-import { BugTracker } from "@/components/features/BugTracker";
+import { BugTicketQueue } from "@/components/features/BugTicketQueue";
 import { BackupPasswordPrompt } from "@/components/features/BackupPasswordPrompt";
 
 const getInitials = (name: string) => {
@@ -1286,9 +1286,9 @@ export default function AdminDashboard() {
                 </div>
               )}
 
-              {/* TAB 4: Tester Center QA logs */}
+              {/* TAB 4: QA Bug Reports */}
               {activeTab === 'tester_center' && (
-                <BugTracker 
+                <BugTicketQueue 
                   currentUser={currentUser}
                   users={sync.users}
                   bugReports={sync.bugReports}
@@ -1297,6 +1297,7 @@ export default function AdminDashboard() {
                   deleteBugReport={deleteBugReport}
                   handleAttachReportFile={handleAttachReportFile}
                   onNavigateToTab={(tab) => setActiveTab(tab as any)}
+                  uploadFileToStorage={uploadFileToStorage}
                 />
               )}
 

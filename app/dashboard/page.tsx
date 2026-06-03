@@ -33,7 +33,7 @@ import { Label } from "@/components/ui/label";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { ChatSystem } from "@/components/features/ChatSystem";
 import { TicketQueue } from "@/components/features/TicketQueue";
-import { BugTracker } from "@/components/features/BugTracker";
+import { BugTicketQueue } from "@/components/features/BugTicketQueue";
 import { OnboardingTutorial } from "@/components/features/OnboardingTutorial";
 import { BackupPasswordPrompt } from "@/components/features/BackupPasswordPrompt";
 
@@ -777,9 +777,9 @@ export default function DeveloperDashboard() {
                 />
               )}
 
-              {/* TAB 3: Tester Center */}
+              {/* TAB 3: Bug Reports */}
               {activeTab === 'tester_center' && (
-                <BugTracker 
+                <BugTicketQueue 
                   currentUser={currentUser}
                   users={sync.users}
                   bugReports={sync.bugReports}
@@ -788,6 +788,7 @@ export default function DeveloperDashboard() {
                   createBugReport={createBugReport}
                   handleAttachReportFile={handleAttachReportFile}
                   onNavigateToTab={(tab) => setActiveTab(tab)}
+                  uploadFileToStorage={uploadFileToStorage}
                 />
               )}
 
