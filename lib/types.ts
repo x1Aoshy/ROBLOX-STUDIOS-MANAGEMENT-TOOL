@@ -2,7 +2,7 @@
 
 export type TicketStatus = 'Open' | 'Waiting Approval' | 'Snoozed' | 'Done';
 
-export type QueueType = 'my_inbox' | 'waiting_qa' | 'bugs' | 'solved';
+export type QueueType = 'my_inbox' | 'waiting_test' | 'bugs' | 'solved';
 
 export interface TimelineEvent {
   id: string;
@@ -46,7 +46,7 @@ export function mapLegacyStatus(status: string): TicketStatus {
     case 'Needs Revision':
       return 'Open';
     case 'In Review':
-    case 'Waiting on QA':
+    case 'Waiting on Test':
       return 'Waiting Approval';
     case 'Completed':
     case 'Done':

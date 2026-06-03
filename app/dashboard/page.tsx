@@ -521,7 +521,7 @@ export default function DeveloperDashboard() {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {/* Card 1: My Activity */}
-                    <div className="bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 flex flex-col justify-between hover:bg-accent/50">
+                    <div className="bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 flex flex-col justify-between hover:bg-accent/30 transition-colors">
                       <div className="flex justify-between items-start mb-4">
                         <div>
                           <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">My Tester Contributions</h3>
@@ -553,7 +553,7 @@ export default function DeveloperDashboard() {
                           className="w-full"
                         >
                           <p className="text-[10px] font-semibold text-muted-foreground mb-1 uppercase tracking-wide">Tasks Completed</p>
-                          <p className="text-3xl font-semibold text-foreground">
+                          <p className="text-2xl font-semibold text-foreground">
                             {showRecentActivity 
                               ? myTasks.filter(t => t.status === 'Completed' && new Date(t.createdAt).getMonth() === new Date().getMonth()).length 
                               : myTasks.filter(t => t.status === 'Completed' && new Date(t.createdAt).toDateString() === new Date().toDateString()).length}
@@ -563,7 +563,7 @@ export default function DeveloperDashboard() {
                     </div>
 
                     {/* Card 2: Workspace Tasks */}
-                    <div className="bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 flex flex-col justify-between hover:bg-accent/50">
+                    <div className="bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 flex flex-col justify-between hover:bg-accent/30 transition-colors">
                       <div className="flex justify-between items-start mb-4">
                         <div>
                           <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">Active Workspace</h3>
@@ -610,7 +610,7 @@ export default function DeveloperDashboard() {
                           ) : (
                             <div>
                               <p className="text-[10px] font-semibold text-muted-foreground mb-1 uppercase tracking-wide">Total Assigned</p>
-                              <p className="text-3xl font-semibold text-foreground">{myTasks.length}</p>
+                              <p className="text-2xl font-semibold text-foreground">{myTasks.length}</p>
                             </div>
                           )}
                         </div>
@@ -635,8 +635,8 @@ export default function DeveloperDashboard() {
                               <span className="text-foreground/80">{status}</span>
                               <span className="text-muted-foreground">{count} tasks</span>
                             </div>
-                            <div className="h-2 w-full bg-background rounded overflow-hidden border border-border/40">
-                              <div style={{ width: `${percentage}%` }} className={`h-full ${colors[idx]} rounded transition-all duration-700`} />
+                            <div className="h-2 w-full bg-accent rounded-full overflow-hidden">
+                              <div style={{ width: `${percentage}%` }} className={`h-full ${colors[idx]} rounded-full transition-all duration-700`} />
                             </div>
                           </div>
                         );
@@ -647,7 +647,7 @@ export default function DeveloperDashboard() {
 
                 {/* Right Column Team presence */}
                 <div className="lg:col-span-1">
-                  <div className="bg-card border border-border rounded-md p-5 flex flex-col gap-4 w-full transition-all duration-300 hover:bg-accent/50 lg:sticky lg:top-24">
+                  <div className="bg-card border border-border rounded-md p-5 flex flex-col gap-4 w-full transition-all duration-300 lg:sticky lg:top-24">
                     <div className="flex items-center justify-between border-b border-border/50 pb-2.5">
                       <span className="text-[10px] font-semibold uppercase text-muted-foreground tracking-wider flex items-center gap-1.5">
                         <Activity className="w-3.5 h-3.5 text-green-500" /> Studio Presence
@@ -705,10 +705,10 @@ export default function DeveloperDashboard() {
                                   <div className="w-7 h-7 rounded bg-accent flex items-center justify-center text-[10px] font-semibold overflow-hidden border border-border/50">
                                     {(u.avatarUrl || u.avatarurl) ? <img src={u.avatarUrl || u.avatarurl} alt="" className="w-full h-full object-cover" /> : getInitials(u.username)}
                                   </div>
-                                  <span className={`absolute bottom-0 right-0 w-2 h-2 rounded border border-background ${statusColor}`} />
+                                  <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border border-background ${statusColor}`} />
                                 </div>
                                 <div className="min-w-0">
-                                  <p className="font-semibold text-[11px] text-foreground truncate max-w-[100px]">{u.username}</p>
+                                  <p className="font-medium text-[11px] text-foreground truncate max-w-[100px]">{u.username}</p>
                                   <p className="text-[9px] text-muted-foreground truncate capitalize">{u.role}</p>
                                 </div>
                               </div>

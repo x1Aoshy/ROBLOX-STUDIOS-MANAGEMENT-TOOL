@@ -172,7 +172,7 @@ export function TicketQueue({
 
   // Create task form
   const [newTask, setNewTask] = useState({
-    title: '', description: '', devId: currentUser.id, priority: 'Medium', dueDate: '',
+    title: '', description: '', devId: 'none', priority: 'Medium', dueDate: '',
   });
 
   // Snooze auto-unsnooze check
@@ -232,12 +232,12 @@ export function TicketQueue({
     const myInbox = normalizedTasks.filter(t =>
       t.devId === currentUser.id && t._status !== 'Done'
     ).length;
-    const waitingQA = normalizedTasks.filter(t => t._status === 'Waiting Approval').length;
+    const waitingTest = normalizedTasks.filter(t => t._status === 'Waiting Approval').length;
     const solved = normalizedTasks.filter(t => t._status === 'Done').length;
     const bugs = bugReports.filter(b =>
       b.type !== 'Feedback' && ['New', 'Reopened', 'Fixed Pending to test'].includes(b.status)
     ).length;
-    return { my_inbox: myInbox, waiting_qa: waitingQA, solved, bugs };
+    return { my_inbox: myInbox, waiting_test: waitingTest, solved, bugs };
   }, [normalizedTasks, currentUser.id, bugReports]);
 
   // Filtered ticket list for active queue
@@ -247,7 +247,7 @@ export function TicketQueue({
       case 'my_inbox':
         list = list.filter(t => t.devId === currentUser.id && t._status !== 'Done');
         break;
-      case 'waiting_qa':
+      case 'waiting_test':
         list = list.filter(t => t._status === 'Waiting Approval');
         break;
       case 'solved':
@@ -437,7 +437,7 @@ export function TicketQueue({
         }]),
       });
       setIsCreating(false);
-      setNewTask({ title: '', description: '', devId: currentUser.id, priority: 'Medium', dueDate: '' });
+      setNewTask({ title: '', description: '', devId: 'none', priority: 'Medium', dueDate: '' });
     }
   };
 
@@ -445,7 +445,7 @@ export function TicketQueue({
 
   const queues: { id: QueueType | string; label: string; icon: React.ReactNode; count: number }[] = [
     { id: 'my_inbox', label: 'My Inbox', icon: <User className="w-4 h-4" />, count: counts.my_inbox },
-    { id: 'waiting_qa', label: 'Waiting Approval', icon: <Clock className="w-4 h-4" />, count: counts.waiting_qa },
+    { id: 'waiting_test', label: 'Waiting Approval', icon: <Clock className="w-4 h-4" />, count: counts.waiting_test },
     { id: 'solved', label: 'Done', icon: <CheckCircle className="w-4 h-4" />, count: counts.solved },
   ];
 
@@ -956,6 +956,7 @@ export function TicketQueue({
                     <SelectValue placeholder="Unassigned" />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="none">Unassigned</SelectItem>
                     {users.filter(u => u.role !== 'Admin' && u.role !== 'Tester').map(u => (
                       <SelectItem key={u.id} value={u.id}>{u.username}</SelectItem>
                     ))}

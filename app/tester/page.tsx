@@ -440,106 +440,137 @@ export default function TesterDashboard() {
         <main className="p-4 md:p-6 max-w-[1400px] mx-auto w-full min-w-0 flex-1">
           {/* TAB 1: Overview */}
           {activeTab === 'home' && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-base font-semibold text-foreground">{currentUser.username}</h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {currentTime ? currentTime.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : ''}
-                </p>
-              </div>
-
-              {/* Stats grid */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div className="bg-card border border-border rounded p-4">
-                  <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">My Reports</p>
-                  <p className="text-2xl font-semibold text-foreground mt-1">{myBugs.length}</p>
-                </div>
-                <div className="bg-card border border-border rounded p-4">
-                  <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Today</p>
-                  <p className="text-2xl font-semibold text-foreground mt-1">
-                    {myBugs.filter(b => new Date(b.createdAt).toDateString() === new Date().toDateString()).length}
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
+              
+              {/* Left Column */}
+              <div className="lg:col-span-3 space-y-6">
+                <div>
+                  <h2 className="text-base font-semibold text-foreground">{currentUser.username}</h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {currentTime ? currentTime.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : ''}
                   </p>
                 </div>
+
+                {/* Stats grid */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <div className="bg-card border border-border rounded p-4 hover:bg-accent/30 transition-colors">
+                    <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">My Reports</p>
+                    <p className="text-2xl font-semibold text-foreground mt-1">{myBugs.length}</p>
+                  </div>
+                  <div className="bg-card border border-border rounded p-4 hover:bg-accent/30 transition-colors">
+                    <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Today</p>
+                    <p className="text-2xl font-semibold text-foreground mt-1">
+                      {myBugs.filter(b => new Date(b.createdAt).toDateString() === new Date().toDateString()).length}
+                    </p>
+                  </div>
+                  <div className="bg-card border border-border rounded p-4 hover:bg-accent/30 transition-colors">
+                    <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Pending Test</p>
+                    <p className="text-2xl font-semibold text-yellow-500 mt-1">{pendingConfirmCount}</p>
+                  </div>
+                  <div className="bg-card border border-border rounded p-4 hover:bg-accent/30 transition-colors">
+                    <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Active Bugs</p>
+                    <p className="text-2xl font-semibold text-foreground mt-1">{activeBugCount}</p>
+                  </div>
+                </div>
+
+                {/* Severity bars */}
                 <div className="bg-card border border-border rounded p-4">
-                  <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Pending Test</p>
-                  <p className="text-2xl font-semibold text-yellow-500 mt-1">{pendingConfirmCount}</p>
-                </div>
-                <div className="bg-card border border-border rounded p-4">
-                  <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Active Bugs</p>
-                  <p className="text-2xl font-semibold text-foreground mt-1">{activeBugCount}</p>
-                </div>
-              </div>
-
-              {/* Severity bars */}
-              <div className="bg-card border border-border rounded p-4">
-                <h3 className="text-xs font-semibold text-foreground mb-4">Reports by Severity</h3>
-                <div className="space-y-3">
-                  {['Critical', 'High', 'Moderate', 'Low'].map(sev => {
-                    const count = sync.bugReports.filter(b => b.severity === sev).length;
-                    const max = sync.bugReports.length || 1;
-                    const pct = Math.round((count / max) * 100);
-                    const color = sev === 'Critical' ? 'bg-red-500' : sev === 'High' ? 'bg-orange-400' : sev === 'Moderate' ? 'bg-zinc-400' : 'bg-zinc-600';
-                    return (
-                      <div key={sev} className="space-y-1">
-                        <div className="flex justify-between text-xs">
-                          <span className="text-foreground/80 font-medium">{sev}</span>
-                          <span className="text-muted-foreground">{count}</span>
-                        </div>
-                        <div className="h-1.5 w-full bg-accent rounded-full overflow-hidden">
-                          <div className={`h-full ${color} rounded-full transition-all duration-500`} style={{ width: `${pct}%` }} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Recent bugs */}
-              <div className="bg-card border border-border rounded p-4">
-                <h3 className="text-xs font-semibold text-foreground mb-3">Recent Activity</h3>
-                <div className="space-y-1.5">
-                  {sync.bugReports.slice(0, 5).map(bug => (
-                    <button
-                      key={bug.id}
-                      onClick={() => setActiveTab('tester_center')}
-                      className="w-full flex items-center gap-2.5 p-2 rounded hover:bg-accent/50 transition-colors text-left"
-                    >
-                      <Bug className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-medium text-foreground truncate">{bug.title}</p>
-                        <p className="text-[10px] text-muted-foreground">{bug.status || 'New'} · {bug.severity || 'Moderate'}</p>
-                      </div>
-                    </button>
-                  ))}
-                  {sync.bugReports.length === 0 && <p className="text-xs text-muted-foreground text-center py-4">No recent activity</p>}
-                </div>
-              </div>
-
-              {/* Online users */}
-              <div className="bg-card border border-border rounded p-4">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-xs font-semibold text-foreground">Team Online</h3>
-                  <span className="text-[10px] text-muted-foreground">
-                    {Object.values(sync.userStatuses).filter(s => ['online', 'dnd', 'snooze'].includes(s as string)).length} online
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {sync.users.map(u => {
-                    const isMe = u.id === currentUser.id;
-                    const status = isMe ? sync.myStatus : (sync.userStatuses[u.id] || 'offline');
-                    const dotColor = status === 'online' ? 'bg-green-500' : status === 'dnd' ? 'bg-red-400' : status === 'snooze' ? 'bg-yellow-500' : 'bg-zinc-500/40';
-                    return (
-                      <div key={u.id} className="flex items-center gap-1.5 bg-background border border-border/50 rounded px-2 py-1">
-                        <div className="relative shrink-0">
-                          <div className="w-5 h-5 rounded bg-muted flex items-center justify-center text-[8px] font-bold overflow-hidden">
-                            {(u.avatarUrl || u.avatarurl) ? <img src={u.avatarUrl || u.avatarurl} alt="" className="w-full h-full object-cover" /> : getInitials(u.username)}
+                  <h3 className="text-xs font-semibold text-foreground mb-4">Reports by Severity</h3>
+                  <div className="space-y-3">
+                    {['Critical', 'High', 'Moderate', 'Low'].map(sev => {
+                      const count = sync.bugReports.filter(b => b.severity === sev).length;
+                      const max = sync.bugReports.length || 1;
+                      const pct = Math.round((count / max) * 100);
+                      const color = sev === 'Critical' ? 'bg-red-500' : sev === 'High' ? 'bg-orange-400' : sev === 'Moderate' ? 'bg-zinc-400' : 'bg-zinc-600';
+                      return (
+                        <div key={sev} className="space-y-1">
+                          <div className="flex justify-between text-xs">
+                            <span className="text-foreground/80 font-medium">{sev}</span>
+                            <span className="text-muted-foreground">{count}</span>
                           </div>
-                          <span className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-card ${dotColor}`} />
+                          <div className="h-1.5 w-full bg-accent rounded-full overflow-hidden">
+                            <div className={`h-full ${color} rounded-full transition-all duration-500`} style={{ width: `${pct}%` }} />
+                          </div>
                         </div>
-                        <span className="text-[10px] font-medium text-foreground truncate max-w-[60px]">{u.username}</span>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Recent bugs */}
+                <div className="bg-card border border-border rounded p-4">
+                  <h3 className="text-xs font-semibold text-foreground mb-3">Recent Activity</h3>
+                  <div className="space-y-1.5">
+                    {sync.bugReports.slice(0, 5).map(bug => (
+                      <button
+                        key={bug.id}
+                        onClick={() => setActiveTab('tester_center')}
+                        className="w-full flex items-center gap-2.5 p-2 rounded hover:bg-accent/50 transition-colors text-left"
+                      >
+                        <Bug className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-medium text-foreground truncate">{bug.title}</p>
+                          <p className="text-[10px] text-muted-foreground">{bug.status || 'New'} · {bug.severity || 'Moderate'}</p>
+                        </div>
+                      </button>
+                    ))}
+                    {sync.bugReports.length === 0 && <p className="text-xs text-muted-foreground text-center py-4">No recent activity</p>}
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Column: Studio Presence */}
+              <div className="lg:col-span-1">
+                <div className="bg-card border border-border rounded-md p-5 flex flex-col gap-4 w-full transition-all duration-300 lg:sticky lg:top-24">
+                  <div className="flex items-center justify-between border-b border-border/50 pb-2.5">
+                    <span className="text-[10px] font-semibold uppercase text-muted-foreground tracking-wider flex items-center gap-1.5">
+                      <Activity className="w-3.5 h-3.5 text-green-500" /> Studio Presence
+                    </span>
+                    <span className="text-[9px] font-semibold bg-green-500/10 text-green-500 px-2 py-0.5 rounded">
+                      {Object.values(sync.userStatuses).filter(s => ['online', 'dnd', 'snooze'].includes(s as string)).length} Online
+                    </span>
+                  </div>
+                  
+                  <div className="flex flex-col gap-2 max-h-[360px] overflow-y-auto pr-1">
+                    {sync.users.length === 0 ? (
+                      <span className="text-xs text-muted-foreground italic py-4 text-center">No members online.</span>
+                    ) : (
+                      sync.users.map(u => {
+                        const isMe = u.id === currentUser.id;
+                        const status = isMe ? sync.myStatus : (sync.userStatuses[u.id] || 'offline');
+                        const statusColor = 
+                          status === 'online' ? 'bg-green-500' : 
+                          status === 'dnd' ? 'bg-red-400' : 
+                          status === 'snooze' ? 'bg-yellow-500' : 
+                          'bg-zinc-500/40';
+                          
+                        return (
+                          <div key={u.id} className="flex items-center justify-between bg-background border border-border/50 rounded p-2 transition-all select-none">
+                            <div className="flex items-center gap-2 truncate">
+                              <div className="relative shrink-0">
+                                <div className="w-7 h-7 rounded bg-accent flex items-center justify-center text-[10px] font-medium overflow-hidden border border-border/50">
+                                  {(u.avatarUrl || u.avatarurl) ? <img src={u.avatarUrl || u.avatarurl} alt="" className="w-full h-full object-cover" /> : getInitials(u.username)}
+                                </div>
+                                <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border border-background ${statusColor}`} />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-medium text-[11px] text-foreground truncate max-w-[100px]">{u.username}</p>
+                                <p className="text-[9px] text-muted-foreground truncate capitalize">{u.role}</p>
+                              </div>
+                            </div>
+                            <span className={`text-[8px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded ${
+                              status === 'online' ? 'bg-green-500/10 text-green-500' :
+                              status === 'dnd' ? 'bg-red-400/10 text-red-400' :
+                              status === 'snooze' ? 'bg-yellow-500/10 text-yellow-500' :
+                              'bg-zinc-500/10 text-zinc-500'
+                            }`}>
+                              {status}
+                            </span>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
                 </div>
               </div>
             </div>

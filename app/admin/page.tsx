@@ -337,14 +337,16 @@ export default function AdminDashboard() {
     const savedTask = await createTaskDB(newTaskObj);
     if (savedTask) {
       sync.setTasks(prev => [savedTask, ...prev]);
-      await sendMessageDB({ 
-        senderId: currentUser.id, 
-        senderName: currentUser.username, 
-        senderRole: currentUser.role, 
-        text: `System Alert: A new task "${taskForm.title}" has been assigned to you by ${currentUser.username}.`, 
-        receiverId: taskForm.devId, 
-        imageUrl: null 
-      });
+      if (taskForm.devId && taskForm.devId !== 'none') {
+        await sendMessageDB({ 
+          senderId: currentUser.id, 
+          senderName: currentUser.username, 
+          senderRole: currentUser.role, 
+          text: `System Alert: A new task "${taskForm.title}" has been assigned to you by ${currentUser.username}.`, 
+          receiverId: taskForm.devId, 
+          imageUrl: null 
+        });
+      }
       toast.success("Task assigned successfully.");
     }
   };
@@ -826,7 +828,7 @@ export default function AdminDashboard() {
                   {/* Left Column Bento Grid */}
                   <div className="lg:col-span-3 space-y-8">
                     <div>
-                      <h2 className="text-xl font-bold text-foreground mb-1">Hey {currentUser.username}, welcome back.</h2>
+                      <h2 className="text-lg font-semibold text-foreground mb-1">{currentUser.username}</h2>
                       <p className="text-xs text-muted-foreground">
                         Today is {currentTime ? currentTime.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : '...'} • {currentTime ? currentTime.toLocaleTimeString() : '...'}
                       </p>
@@ -834,7 +836,7 @@ export default function AdminDashboard() {
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                       {/* Card 1: System Activity */}
-                      <div className="bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 h-56 flex flex-col justify-between  shadow-sm">
+                      <div className="bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 flex flex-col justify-between hover:bg-accent/30 transition-colors">
                         <div className="flex justify-between items-start mb-4">
                           <div>
                             <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">System Activity</h3>
@@ -873,7 +875,7 @@ export default function AdminDashboard() {
                               <p className="text-[10px] font-bold text-muted-foreground mb-1 uppercase tracking-wide">
                                 {showRecentActivity ? 'Bugs Requiring Fix' : 'Workspace Tasks'}
                               </p>
-                              <p className="text-3xl font-bold text-foreground">
+                              <p className="text-2xl font-semibold text-foreground">
                                 {showRecentActivity 
                                   ? sync.bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened', 'Fixed Pending to test'].includes(b.status)).length 
                                   : sync.tasks.filter(t => ['Todo', 'In Progress', 'Needs Revision'].includes(t.status)).length}
@@ -884,19 +886,19 @@ export default function AdminDashboard() {
                       </div>
 
                       {/* Card 2: Registered Members */}
-                      <div className="bg-card border border-border rounded-md p-6 flex flex-col justify-between h-56  transition-colors shadow-sm">
+                      <div className="bg-card border border-border rounded-md p-6 flex flex-col justify-between hover:bg-accent/30 transition-colors">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Staff Accounts</span>
                           <Users className="w-5 h-5 text-muted-foreground" />
                         </div>
                         <div>
                           <p className="text-[10px] font-bold text-muted-foreground mb-1 uppercase tracking-wide">Universe Members</p>
-                          <h3 className="text-4xl font-bold text-foreground">{sync.users.length}</h3>
+                          <h3 className="text-2xl font-semibold text-foreground">{sync.users.length}</h3>
                         </div>
                       </div>
 
                       {/* Card 3: Workflow Metrics */}
-                      <div className="bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 h-56 flex flex-col justify-between  shadow-sm">
+                      <div className="bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 flex flex-col justify-between hover:bg-accent/30 transition-colors">
                         <div className="flex justify-between items-start mb-4">
                           <div>
                             <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">Workflow Metrics</h3>
@@ -935,7 +937,7 @@ export default function AdminDashboard() {
                               <p className="text-[10px] font-bold text-muted-foreground mb-1 uppercase tracking-wide">
                                 {showWorkflowMetric ? 'Awaiting Approval' : 'Lifetime Assignments'}
                               </p>
-                              <p className="text-3xl font-bold text-foreground">
+                              <p className="text-2xl font-semibold text-foreground">
                                 {showWorkflowMetric 
                                   ? sync.tasks.filter(t => t.status === 'In Review').length 
                                   : sync.tasks.length}
@@ -949,7 +951,7 @@ export default function AdminDashboard() {
                     {/* Graphs Bento */}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                       {/* Project Distribution Chart */}
-                      <div className="bg-card border border-border rounded-md p-6 shadow-sm">
+                      <div className="bg-card border border-border rounded-md p-6">
                         <h3 className="text-xs font-bold uppercase tracking-wider text-foreground mb-5 flex items-center gap-2">
                           <Activity className="w-4 h-4 text-muted-foreground" /> Project Status Distribution
                         </h3>
@@ -965,7 +967,7 @@ export default function AdminDashboard() {
                                   <span className="text-foreground/80">{status}</span>
                                   <span className="text-muted-foreground">{count} tasks</span>
                                 </div>
-                                <div className="h-2 w-full bg-background rounded-full overflow-hidden border border-border/40">
+                                <div className="h-2 w-full bg-accent rounded-full overflow-hidden">
                                   <div style={{ width: `${percentage}%` }} className={`h-full ${colors[idx]} rounded-full`} />
                                 </div>
                               </div>
@@ -975,7 +977,7 @@ export default function AdminDashboard() {
                       </div>
 
                       {/* Pending Tester Reviews */}
-                      <div className="bg-card border border-border rounded-md p-6 shadow-sm">
+                      <div className="bg-card border border-border rounded-md p-6">
                         <h3 className="text-xs font-bold uppercase tracking-wider text-foreground mb-5 flex items-center gap-2">
                           <ShieldAlert className="w-4 h-4 text-red-400" /> Pending Tester Reviews
                         </h3>
@@ -999,7 +1001,7 @@ export default function AdminDashboard() {
 
                   {/* Right Column Studio Presence */}
                   <div className="lg:col-span-1">
-                    <div className="bg-card border border-border rounded-md p-5 flex flex-col gap-4 w-full transition-all duration-300  lg:sticky lg:top-24 shadow-sm">
+                    <div className="bg-card border border-border rounded-md p-5 flex flex-col gap-4 w-full transition-all duration-300 lg:sticky lg:top-24">
                       <div className="flex items-center justify-between border-b border-border/50 pb-2.5">
                         <span className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider flex items-center gap-1.5">
                           <Activity className="w-3.5 h-3.5 text-green-500" /> Studio Presence
@@ -1054,13 +1056,13 @@ export default function AdminDashboard() {
                               <div key={u.id} className="flex items-center justify-between bg-background border border-border/50 rounded p-2  transition-all select-none">
                                 <div className="flex items-center gap-2 truncate">
                                   <div className="relative shrink-0">
-                                    <div className="w-7 h-7 rounded-full bg-accent flex items-center justify-center text-[10px] font-bold overflow-hidden border border-border/50">
+                                    <div className="w-7 h-7 rounded bg-accent flex items-center justify-center text-[10px] font-medium overflow-hidden border border-border/50">
                                       {(u.avatarUrl || u.avatarurl) ? <img src={u.avatarUrl || u.avatarurl} alt="" className="w-full h-full object-cover" /> : getInitials(u.username)}
                                     </div>
-                                    <span className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-background ${statusColor}`} />
+                                    <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border border-background ${statusColor}`} />
                                   </div>
                                   <div className="min-w-0">
-                                    <p className="font-bold text-[11px] text-foreground truncate max-w-[100px]">{u.username}</p>
+                                    <p className="font-medium text-[11px] text-foreground truncate max-w-[100px]">{u.username}</p>
                                     <p className="text-[9px] text-muted-foreground truncate capitalize">{u.role}</p>
                                   </div>
                                 </div>
@@ -1291,25 +1293,25 @@ export default function AdminDashboard() {
                 <div className="max-w-[1600px] mx-auto space-y-8 select-none">
                   
                   {/* Sync Status Header */}
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-card border border-border p-6 rounded-md">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-card border border-border/60 p-5 rounded-lg">
                     <div className="flex items-start gap-4">
-                      <div className="w-12 h-12 rounded-md bg-accent flex items-center justify-center border border-border shrink-0">
+                      <div className="w-12 h-12 rounded-lg bg-accent flex items-center justify-center border border-border/60 shrink-0">
                         <Gamepad2 className="w-6 h-6 text-foreground" />
                       </div>
                       <div>
-                        <h2 className="text-base font-bold text-foreground">Zero Downuniverse Moderation</h2>
+                        <h2 className="text-base font-semibold text-foreground">Zero Downuniverse Moderation</h2>
                         <p className="text-xs text-muted-foreground mt-0.5">Universe Live Cloud Synced and Broadcast Console.</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-4">
-                      <span className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded bg-green-500/10 text-green-500 border border-green-500/20">
+                      <span className="flex items-center gap-1.5 bg-green-500/10 text-green-500 border border-green-500/20 rounded-full text-[11px] font-medium px-3 py-1">
                         <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
                         Open Cloud Synced
                       </span>
                       <button 
                         onClick={fetchActiveBans} 
                         disabled={isLoadingRobloxBans} 
-                        className="bg-background hover:bg-accent border border-border text-foreground text-xs font-bold px-4 py-2 rounded transition-colors disabled:opacity-50"
+                        className="bg-transparent border border-border/60 hover:bg-accent text-foreground font-medium rounded-lg text-xs h-9 px-4 transition-colors disabled:opacity-50"
                       >
                         Refresh Bans Registry
                       </button>
@@ -1320,9 +1322,9 @@ export default function AdminDashboard() {
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                     
                     {/* Announce */}
-                    <div className="bg-card border border-border rounded-md p-6 flex flex-col justify-between space-y-6">
+                    <div className="bg-card border border-border/60 rounded-lg p-5 flex flex-col justify-between space-y-6">
                       <div>
-                        <h3 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-2">
+                        <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
                           <Send className="w-4 h-4 text-muted-foreground" />
                           Global Announcement
                         </h3>
@@ -1331,18 +1333,18 @@ export default function AdminDashboard() {
 
                       <div className="space-y-4">
                         <div className="space-y-1.5">
-                          <label className="text-[10px] font-bold uppercase text-muted-foreground/75 tracking-wider">Announcement Text</label>
+                          <label className="text-[11px] font-medium text-muted-foreground">Announcement Text</label>
                           <input
                             value={robloxBroadcastMessage}
                             onChange={(e) => setRobloxBroadcastMessage(e.target.value)}
                             placeholder="Announcement message..."
                             disabled={isSubmittingRoblox}
-                            className="w-full bg-background border border-border text-foreground rounded text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-ring"
+                            className="w-full bg-background border border-border text-foreground rounded-lg text-xs h-10 px-3 focus:outline-none focus:ring-1 focus:ring-ring"
                           />
                         </div>
 
                         <div className="space-y-2">
-                          <span className="text-[9px] font-bold uppercase text-muted-foreground/60 tracking-wider block">Quick Templates</span>
+                          <span className="text-[11px] font-medium text-muted-foreground block">Quick Templates</span>
                           <div className="flex flex-wrap gap-2">
                             {[
                               "Maintenance starting soon! Please save your progress.",
@@ -1354,7 +1356,7 @@ export default function AdminDashboard() {
                                 key={tpl}
                                 onClick={() => setRobloxBroadcastMessage(tpl)}
                                 type="button"
-                                className="text-[10px] bg-background border border-border/85 hover:border-foreground/30 text-muted-foreground hover:text-foreground px-2.5 py-1 rounded transition-colors max-w-full truncate text-left"
+                                className="text-[11px] bg-accent/50 hover:bg-accent text-foreground rounded-lg font-medium h-8 px-3 transition-colors max-w-full truncate text-left"
                               >
                                 {tpl}
                               </button>
@@ -1366,16 +1368,16 @@ export default function AdminDashboard() {
                       <button
                         onClick={() => handleRobloxAction('global_message')}
                         disabled={isSubmittingRoblox || !robloxBroadcastMessage.trim()}
-                        className="w-full bg-foreground hover:bg-foreground/90 text-background font-bold h-10 rounded transition-colors disabled:opacity-50"
+                        className="w-full bg-foreground hover:bg-foreground/90 text-background font-semibold h-10 rounded-lg text-xs transition-colors disabled:opacity-50"
                       >
                         Send Universe Announcement
                       </button>
                     </div>
 
                     {/* Global Weather Control */}
-                    <div className="bg-card border border-border rounded-md p-6 flex flex-col justify-between space-y-6">
+                    <div className="bg-card border border-border/60 rounded-lg p-5 flex flex-col justify-between space-y-6">
                       <div>
-                        <h3 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-2">
+                        <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
                           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-[#3b82f6]">
                             <path d="M17.5 19C19.9853 19 22 16.9853 22 14.5C22 12.1382 20.1873 10.2036 17.8824 10.021C17.4093 6.61111 14.4764 4 11 4C7.13401 4 4 7.13401 4 11C4 11.2383 4.01188 11.4739 4.035 11.706C1.72753 12.0151 0 14.0416 0 16.5C0 19.5376 2.46243 22 5.5 22H17.5Z"/>
                           </svg>
@@ -1386,7 +1388,7 @@ export default function AdminDashboard() {
 
                       <div className="space-y-4 flex-1">
                         <div className="space-y-2">
-                          <label className="text-[10px] font-bold uppercase text-muted-foreground/75 tracking-wider">Select Weather Condition</label>
+                          <label className="text-[11px] font-medium text-muted-foreground">Select Weather Condition</label>
                           <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
                             {[
                               { id: 'Clear', label: 'Clear', icon: '☀️' },
@@ -1399,10 +1401,10 @@ export default function AdminDashboard() {
                                 key={w.id}
                                 onClick={() => setRobloxGlobalWeather(w.id)}
                                 disabled={isSubmittingRoblox}
-                                className={`flex items-center gap-2 p-3 rounded border text-xs font-bold transition-colors text-left ${
+                                className={`flex items-center gap-2 rounded-lg h-10 px-3 text-xs font-medium transition-colors text-left ${
                                   robloxGlobalWeather === w.id 
-                                    ? 'bg-foreground text-background border-foreground' 
-                                    : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-muted-foreground'
+                                    ? 'bg-primary text-primary-foreground' 
+                                    : 'bg-card border border-border/40 text-muted-foreground hover:bg-accent hover:text-foreground'
                                 }`}
                               >
                                 <span className="text-base">{w.icon}</span>
@@ -1416,16 +1418,16 @@ export default function AdminDashboard() {
                       <button
                         onClick={() => handleRobloxAction('global_weather')}
                         disabled={isSubmittingRoblox || !robloxGlobalWeather}
-                        className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-bold h-10 rounded transition-colors disabled:opacity-50"
+                        className="w-full bg-foreground hover:bg-foreground/90 text-background font-semibold h-10 rounded-lg text-xs transition-colors disabled:opacity-50"
                       >
                         Apply Weather Override
                       </button>
                     </div>
 
                     {/* Ban / Kick Player */}
-                    <div className="bg-card border border-border rounded-md p-6 flex flex-col justify-between space-y-6">
+                    <div className="bg-card border border-border/60 rounded-lg p-5 flex flex-col justify-between space-y-6">
                       <div>
-                        <h3 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-2">
+                        <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
                           <ShieldAlert className="w-4 h-4 text-red-400" />
                           Player Moderation Desk
                         </h3>
@@ -1435,22 +1437,22 @@ export default function AdminDashboard() {
                       <div className="space-y-4">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div className="space-y-1.5">
-                            <label className="text-[10px] font-bold uppercase text-muted-foreground/75 tracking-wider">Roblox Username / UserId</label>
+                            <label className="text-[11px] font-medium text-muted-foreground">Roblox Username / UserId</label>
                             <input
                               value={robloxTargetUser}
                               onChange={(e) => setRobloxTargetUser(e.target.value)}
                               placeholder="Username or User ID"
                               disabled={isSubmittingRoblox}
-                              className="w-full bg-background border border-border text-foreground rounded text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-ring"
+                              className="w-full bg-background border border-border text-foreground rounded-lg text-xs h-10 px-3 focus:outline-none focus:ring-1 focus:ring-ring"
                             />
                           </div>
                           <div className="space-y-1.5">
-                            <label className="text-[10px] font-bold uppercase text-muted-foreground/75 tracking-wider">Ban Length (Only for Ban)</label>
+                            <label className="text-[11px] font-medium text-muted-foreground">Ban Length (Only for Ban)</label>
                             <select
                               value={robloxBanDuration}
                               onChange={(e) => setRobloxBanDuration(e.target.value)}
                               disabled={isSubmittingRoblox}
-                              className="w-full h-[38px] bg-background border border-border rounded px-2.5 text-xs text-foreground focus:outline-none"
+                              className="w-full h-10 bg-background border border-border rounded-lg px-3 text-xs text-foreground focus:outline-none"
                             >
                               <option value="-1s">Permanent Ban</option>
                               <option value="3600s">1 Hour</option>
@@ -1463,13 +1465,13 @@ export default function AdminDashboard() {
                         </div>
 
                         <div className="space-y-1.5">
-                          <label className="text-[10px] font-bold uppercase text-muted-foreground/75 tracking-wider">Reason for Ban / Kick (Visible to Player)</label>
+                          <label className="text-[11px] font-medium text-muted-foreground">Reason for Ban / Kick (Visible to Player)</label>
                           <input
                             value={robloxModerationReason}
                             onChange={(e) => setRobloxModerationReason(e.target.value)}
                             placeholder="Reason for ban/kick..."
                             disabled={isSubmittingRoblox}
-                            className="w-full bg-background border border-border text-foreground rounded text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-ring"
+                            className="w-full bg-background border border-border text-foreground rounded-lg text-xs h-10 px-3 focus:outline-none focus:ring-1 focus:ring-ring"
                           />
                         </div>
                       </div>
@@ -1477,14 +1479,14 @@ export default function AdminDashboard() {
                         <button
                           onClick={() => handleRobloxAction('kick')}
                           disabled={isSubmittingRoblox || !robloxTargetUser.trim()}
-                          className="flex-1 bg-secondary hover:bg-secondary/80 text-secondary-foreground border border-border h-10 font-bold rounded text-xs transition-colors disabled:opacity-50"
+                          className="flex-1 bg-card border border-border/60 hover:bg-accent text-foreground font-semibold h-10 rounded-lg text-xs transition-colors disabled:opacity-50"
                         >
                           Kick Active Player
                         </button>
                         <button
                           onClick={() => handleRobloxAction('ban')}
                           disabled={isSubmittingRoblox || !robloxTargetUser.trim()}
-                          className="flex-1 bg-destructive hover:bg-destructive/90 text-destructive-foreground h-10 font-bold rounded text-xs transition-colors disabled:opacity-50"
+                          className="flex-1 bg-red-500/10 border border-red-500/20 hover:bg-red-500/20 text-red-500 font-semibold h-10 rounded-lg text-xs transition-colors disabled:opacity-50"
                         >
                           Apply Universe Ban
                         </button>
@@ -1494,9 +1496,9 @@ export default function AdminDashboard() {
                   </div>
 
                   {/* Ban Registry Table */}
-                  <div className="bg-card border border-border rounded-md p-6 shadow-sm">
+                  <div className="bg-card border border-border/60 rounded-lg p-5">
                     <div className="mb-6">
-                      <h3 className="text-sm font-bold text-foreground uppercase tracking-wide flex items-center gap-2">
+                      <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
                         <Users className="w-4 h-4 text-blue-400" />
                         Active Bans Registry
                       </h3>
@@ -1509,15 +1511,15 @@ export default function AdminDashboard() {
                         <span className="text-xs text-muted-foreground">Syncing restrictions with Roblox server...</span>
                       </div>
                     ) : robloxActiveBans.length > 0 ? (
-                      <div className="overflow-x-auto border border-border/60 rounded-md">
+                      <div className="overflow-x-auto border border-border/60 rounded-lg">
                         <table className="w-full text-left text-xs border-collapse">
                           <thead>
-                            <tr className="bg-background border-b border-border/80 font-bold uppercase tracking-wider text-muted-foreground">
-                              <th className="p-4 text-[10px]">User (UserId)</th>
-                              <th className="p-4 text-[10px]">Display Reason</th>
-                              <th className="p-4 text-[10px]">Private Note</th>
-                              <th className="p-4 text-[10px] text-center">Alt Prevention</th>
-                              <th className="p-4 text-[10px] text-right">Actions</th>
+                            <tr className="bg-background border-b border-border/60">
+                              <th className="p-4 text-[11px] font-medium text-muted-foreground pb-3">User (UserId)</th>
+                              <th className="p-4 text-[11px] font-medium text-muted-foreground pb-3">Display Reason</th>
+                              <th className="p-4 text-[11px] font-medium text-muted-foreground pb-3">Private Note</th>
+                              <th className="p-4 text-[11px] font-medium text-muted-foreground pb-3 text-center">Alt Prevention</th>
+                              <th className="p-4 text-[11px] font-medium text-muted-foreground pb-3 text-right">Actions</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border/40">
@@ -1527,14 +1529,14 @@ export default function AdminDashboard() {
                               const restriction = ban.gameJoinRestriction || {};
                               
                               return (
-                                <tr key={idx} className="hover:bg-accent/10 transition-colors">
-                                  <td className="p-4 font-mono font-bold text-foreground">{userId}</td>
+                                <tr key={idx} className="hover:bg-accent/30 transition-colors">
+                                  <td className="p-4 font-mono font-semibold text-foreground">{userId}</td>
                                   <td className="p-4 text-muted-foreground max-w-xs truncate" title={restriction.displayReason}>{restriction.displayReason || <span className="italic opacity-50">None</span>}</td>
                                   <td className="p-4 text-muted-foreground max-w-xs truncate" title={restriction.privateReason}>{restriction.privateReason || <span className="italic opacity-50">None</span>}</td>
                                   <td className="p-4 text-center">
-                                    <span className={`inline-block px-2.5 py-0.5 rounded text-[10px] font-bold ${
+                                    <span className={`inline-block px-2.5 py-0.5 rounded-lg text-[10px] font-medium ${
                                       !restriction.excludeAltAccounts
-                                        ? 'bg-green-500/10 text-green-500 border border-[#7a9e7e]/20'
+                                        ? 'bg-green-500/10 text-green-500 border border-green-500/20'
                                         : 'bg-zinc-500/10 text-zinc-500 border border-zinc-500/20'
                                     }`}>
                                       {!restriction.excludeAltAccounts ? "Active" : "Disabled"}
@@ -1544,7 +1546,7 @@ export default function AdminDashboard() {
                                     <button
                                       onClick={() => handleRobloxAction('unban', userId)}
                                       disabled={isSubmittingRoblox}
-                                      className="text-xs px-3 py-1.5 text-red-400 hover:bg-red-400/10 rounded-md font-bold transition-colors disabled:opacity-50"
+                                      className="bg-card border border-border/60 hover:bg-accent text-foreground font-medium rounded-lg text-[11px] h-8 px-3 transition-colors disabled:opacity-50"
                                     >
                                       Lift Restriction
                                     </button>
@@ -1556,7 +1558,7 @@ export default function AdminDashboard() {
                         </table>
                       </div>
                     ) : (
-                      <div className="py-12 text-center border border-dashed border-border rounded bg-background/50">
+                      <div className="py-12 text-center border border-dashed border-border/40 rounded-lg bg-background/50">
                         <p className="text-xs text-muted-foreground italic">No universe player restrictions active.</p>
                       </div>
                     )}
