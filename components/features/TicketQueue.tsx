@@ -162,7 +162,7 @@ export function TicketQueue({
   const isAdmin = currentUser.role === 'Admin';
 
   // State
-  const [activeQueue, setActiveQueue] = useState<QueueType>(isAdmin ? 'unassigned' : 'my_inbox');
+  const [activeQueue, setActiveQueue] = useState<QueueType | string>('my_inbox');
   const [selectedTicketId, setSelectedTicketId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [messageInput, setMessageInput] = useState('');
@@ -172,7 +172,7 @@ export function TicketQueue({
 
   // Create task form
   const [newTask, setNewTask] = useState({
-    title: '', description: '', devId: 'none', priority: 'Medium', dueDate: '',
+    title: '', description: '', devId: currentUser.id, priority: 'Medium', dueDate: '',
   });
 
   // Snooze auto-unsnooze check
@@ -229,7 +229,6 @@ export function TicketQueue({
 
   // Queue counts
   const counts = useMemo(() => {
-    const unassigned = normalizedTasks.filter(t => !t.devId && t._status !== 'Done').length;
     const myInbox = normalizedTasks.filter(t =>
       t.devId === currentUser.id && t._status !== 'Done'
     ).length;
@@ -238,16 +237,13 @@ export function TicketQueue({
     const bugs = bugReports.filter(b =>
       b.type !== 'Feedback' && ['New', 'Reopened', 'Fixed Pending to test'].includes(b.status)
     ).length;
-    return { unassigned, my_inbox: myInbox, waiting_qa: waitingQA, solved, bugs };
+    return { my_inbox: myInbox, waiting_qa: waitingQA, solved, bugs };
   }, [normalizedTasks, currentUser.id, bugReports]);
 
   // Filtered ticket list for active queue
   const ticketList = useMemo(() => {
     let list = normalizedTasks;
     switch (activeQueue) {
-      case 'unassigned':
-        list = list.filter(t => !t.devId && t._status !== 'Done');
-        break;
       case 'my_inbox':
         list = list.filter(t => t.devId === currentUser.id && t._status !== 'Done');
         break;
@@ -426,6 +422,8 @@ export function TicketQueue({
     if (handleCreateTask) {
       await handleCreateTask({
         ...newTask,
+        dueDate: newTask.dueDate || null,
+        feedback: '',
         devId: newTask.devId === 'none' ? null : newTask.devId,
         status: 'Open',
         progressMessage: JSON.stringify([{
@@ -439,16 +437,15 @@ export function TicketQueue({
         }]),
       });
       setIsCreating(false);
-      setNewTask({ title: '', description: '', devId: 'none', priority: 'Medium', dueDate: '' });
+      setNewTask({ title: '', description: '', devId: currentUser.id, priority: 'Medium', dueDate: '' });
     }
   };
 
   // --- Queue definitions ---
 
-  const queues: { id: QueueType; label: string; icon: React.ReactNode; count: number }[] = [
-    { id: 'unassigned', label: 'Unassigned', icon: <Inbox className="w-4 h-4" />, count: counts.unassigned },
+  const queues: { id: QueueType | string; label: string; icon: React.ReactNode; count: number }[] = [
     { id: 'my_inbox', label: 'My Inbox', icon: <User className="w-4 h-4" />, count: counts.my_inbox },
-    { id: 'waiting_qa', label: 'Waiting QA', icon: <Clock className="w-4 h-4" />, count: counts.waiting_qa },
+    { id: 'waiting_qa', label: 'Waiting Approval', icon: <Clock className="w-4 h-4" />, count: counts.waiting_qa },
     { id: 'solved', label: 'Done', icon: <CheckCircle className="w-4 h-4" />, count: counts.solved },
   ];
 
@@ -456,7 +453,7 @@ export function TicketQueue({
   const devQueues = useMemo(() => {
     if (!isAdmin) return [];
     return users
-      .filter(u => u.role !== 'Admin' && u.id !== currentUser.id)
+      .filter(u => u.role !== 'Admin' && u.role !== 'Tester' && u.id !== currentUser.id)
       .map(u => ({
         id: u.id,
         label: u.username,
@@ -726,7 +723,7 @@ export function TicketQueue({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="Open">Open</SelectItem>
-                    <SelectItem value="Waiting on QA">Waiting on QA</SelectItem>
+                    <SelectItem value="Waiting Approval">Waiting Approval</SelectItem>
                     <SelectItem value="Snoozed">Snoozed (24h)</SelectItem>
                     <SelectItem value="Done">Done</SelectItem>
                   </SelectContent>
@@ -778,7 +775,7 @@ export function TicketQueue({
                     <SelectValue placeholder="Assign to..." />
                   </SelectTrigger>
                   <SelectContent>
-                    {users.filter(u => u.role !== 'Admin').map(u => (
+                    {users.filter(u => u.role !== 'Admin' && u.role !== 'Tester').map(u => (
                       <SelectItem key={u.id} value={u.id}>{u.username}</SelectItem>
                     ))}
                   </SelectContent>
@@ -791,7 +788,7 @@ export function TicketQueue({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {users.filter(u => u.role !== 'Admin').map(u => (
+                    {users.filter(u => u.role !== 'Admin' && u.role !== 'Tester').map(u => (
                       <SelectItem key={u.id} value={u.id}>{u.username}</SelectItem>
                     ))}
                   </SelectContent>
@@ -959,8 +956,7 @@ export function TicketQueue({
                     <SelectValue placeholder="Unassigned" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">Unassigned</SelectItem>
-                    {users.filter(u => u.role !== 'Admin').map(u => (
+                    {users.filter(u => u.role !== 'Admin' && u.role !== 'Tester').map(u => (
                       <SelectItem key={u.id} value={u.id}>{u.username}</SelectItem>
                     ))}
                   </SelectContent>

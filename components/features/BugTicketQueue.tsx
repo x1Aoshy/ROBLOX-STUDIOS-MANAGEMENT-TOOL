@@ -50,6 +50,7 @@ function statusColor(status: string) {
     case 'In Progress': return 'text-blue-400';
     case 'Fixed Pending to test': return 'text-yellow-500';
     case 'Reopened': return 'text-red-400';
+    case 'Accepted':
     case 'Verified Fixed':
     case 'Fixed': return 'text-green-500';
     case 'Not a Bug':
@@ -64,6 +65,7 @@ function statusIcon(status: string) {
     case 'In Progress': return <Clock className="w-3 h-3" />;
     case 'Fixed Pending to test': return <Clock className="w-3 h-3" />;
     case 'Reopened': return <AlertCircle className="w-3 h-3" />;
+    case 'Accepted':
     case 'Verified Fixed':
     case 'Fixed': return <CheckCircle className="w-3 h-3" />;
     case 'Not a Bug':
@@ -179,7 +181,7 @@ export function BugTicketQueue({
         list = list.filter(b => ['Verified Fixed', 'Fixed', 'Not a Bug', 'Rejected'].includes(b.status));
         break;
       case 'feedback':
-        list = list.filter(b => b.type === 'Feedback' && (b.status === 'New' || !b.status));
+        list = list.filter(b => b.type === 'Feedback');
         break;
     }
 
@@ -315,7 +317,7 @@ export function BugTicketQueue({
     { id: 'new', label: 'New / Reopened', icon: <AlertCircle className="w-4 h-4" />, count: counts.new },
     { id: 'my_reports', label: 'My Reports', icon: <User className="w-4 h-4" />, count: counts.my_reports },
     { id: 'in_progress', label: 'In Progress', icon: <Clock className="w-4 h-4" />, count: counts.in_progress },
-    { id: 'pending_qa', label: 'Pending QA', icon: <Bug className="w-4 h-4" />, count: counts.pending_qa },
+    { id: 'pending_qa', label: 'Pending Test', icon: <Bug className="w-4 h-4" />, count: counts.pending_qa },
     { id: 'feedback', label: 'Feedback', icon: <Lightbulb className="w-4 h-4" />, count: counts.feedback },
     { id: 'closed', label: 'Closed', icon: <CheckCircle className="w-4 h-4" />, count: counts.closed },
   ];
@@ -569,10 +571,19 @@ export function BugTicketQueue({
                     <SelectValue placeholder="Set status..." />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="In Progress">In Progress</SelectItem>
-                    <SelectItem value="Fixed Pending to test">Send to QA</SelectItem>
-                    <SelectItem value="Verified Fixed">Close</SelectItem>
-                    <SelectItem value="Not a Bug">Not a Bug</SelectItem>
+                    {selectedBug.type === 'Feedback' ? (
+                      <>
+                        <SelectItem value="Accepted">Accept</SelectItem>
+                        <SelectItem value="Rejected">Reject</SelectItem>
+                      </>
+                    ) : (
+                      <>
+                        <SelectItem value="In Progress">In Progress</SelectItem>
+                        <SelectItem value="Fixed Pending to test">Send to Test</SelectItem>
+                        <SelectItem value="Verified Fixed">Close</SelectItem>
+                        <SelectItem value="Not a Bug">Not a Bug</SelectItem>
+                      </>
+                    )}
                   </SelectContent>
                 </Select>
               )}

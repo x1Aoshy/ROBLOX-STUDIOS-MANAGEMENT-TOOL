@@ -1,8 +1,8 @@
 // --- Queue System Types ---
 
-export type TicketStatus = 'Open' | 'Waiting on QA' | 'Snoozed' | 'Done';
+export type TicketStatus = 'Open' | 'Waiting Approval' | 'Snoozed' | 'Done';
 
-export type QueueType = 'unassigned' | 'my_inbox' | 'waiting_qa' | 'bugs' | 'solved';
+export type QueueType = 'my_inbox' | 'waiting_qa' | 'bugs' | 'solved';
 
 export interface TimelineEvent {
   id: string;
@@ -46,14 +46,15 @@ export function mapLegacyStatus(status: string): TicketStatus {
     case 'Needs Revision':
       return 'Open';
     case 'In Review':
-      return 'Waiting on QA';
+    case 'Waiting on QA':
+      return 'Waiting Approval';
     case 'Completed':
     case 'Done':
     case 'Solved':
       return 'Done';
     default:
       // Already a new status or unknown
-      if (['Open', 'Waiting on QA', 'Snoozed', 'Done'].includes(status)) {
+      if (['Open', 'Waiting Approval', 'Snoozed', 'Done'].includes(status)) {
         return status as TicketStatus;
       }
       return 'Open';
