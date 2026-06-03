@@ -180,10 +180,10 @@ export function useRealtimeSync(currentUser: any) {
         } else if (payload.eventType === 'UPDATE') {
           const oldTask = tasksRef.current.find(t => t.id === payload.new.id);
           if (oldTask && oldTask.status !== payload.new.status) {
-            if (payload.new.status === 'In Review' && currentUserRef.current.role === 'Admin') {
+            if ((payload.new.status === 'In Review' || payload.new.status === 'Waiting on QA') && currentUserRef.current.role === 'Admin') {
               toast.info(`${getDevName(payload.new.devId)} submitted task for review: ${payload.new.title}`);
             }
-            if (payload.new.status === 'In Progress' && oldTask.status !== 'Needs Revision' && currentUserRef.current.role === 'Admin') {
+            if ((payload.new.status === 'In Progress' || payload.new.status === 'Open') && oldTask.status !== 'Needs Revision' && currentUserRef.current.role === 'Admin') {
               toast.info(`${getDevName(payload.new.devId)} started task: ${payload.new.title}`);
             }
           }

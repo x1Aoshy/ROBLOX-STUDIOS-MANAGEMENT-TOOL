@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { TimelineEvent, createTimelineId } from './types';
 
 // --- SEGURIDAD Y USUARIOS ---
 export const loginUser = async (username: string, password: string) => {
@@ -44,6 +45,75 @@ export const createTaskDB = async (newTask: any) => {
   const { data, error } = await supabase.from('tasks').insert([newTask]).select();
   if (error) console.error("Error creating task:", error);
   return data ? data[0] : null;
+};
+
+// --- QUEUE SYSTEM HELPERS ---
+
+export const addTimelineEvent = async (
+  taskId: number,
+  currentTimeline: TimelineEvent[],
+  event: Omit<TimelineEvent, 'id' | 'createdAt'>
+): Promise<TimelineEvent> => {
+  const fullEvent: TimelineEvent = {
+    ...event,
+    id: createTimelineId(),
+    createdAt: new Date().toISOString(),
+  };
+  const updated = [...(currentTimeline || []), fullEvent];
+  await updateTaskDB(taskId, { timeline: updated });
+  return fullEvent;
+};
+
+export const claimTask = async (
+  taskId: number,
+  userId: string,
+  userName: string,
+  userRole: string,
+  currentTimeline: TimelineEvent[]
+) => {
+  const evt: TimelineEvent = {
+    id: createTimelineId(),
+    type: 'assignment',
+    actor: userId,
+    actorName: userName,
+    actorRole: userRole,
+    content: `${userName} claimed this ticket`,
+    createdAt: new Date().toISOString(),
+  };
+  const updated = [...(currentTimeline || []), evt];
+  await updateTaskDB(taskId, { devId: userId, status: 'Open', timeline: updated });
+  return evt;
+};
+
+export const updateTaskStatus = async (
+  taskId: number,
+  newStatus: string,
+  actor: { id: string; name: string; role: string },
+  currentTimeline: TimelineEvent[],
+  oldStatus: string
+) => {
+  const evt: TimelineEvent = {
+    id: createTimelineId(),
+    type: 'status_change',
+    actor: actor.id,
+    actorName: actor.name,
+    actorRole: actor.role,
+    content: `Status changed from ${oldStatus} to ${newStatus}`,
+    metadata: { oldStatus, newStatus },
+    createdAt: new Date().toISOString(),
+  };
+  const updated = [...(currentTimeline || []), evt];
+  const taskUpdates: any = { status: newStatus, timeline: updated };
+  
+  // Set snoozedUntil for Snoozed status (24h auto-unsnooze)
+  if (newStatus === 'Snoozed') {
+    taskUpdates.snoozedUntil = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  } else {
+    taskUpdates.snoozedUntil = null;
+  }
+  
+  await updateTaskDB(taskId, taskUpdates);
+  return evt;
 };
 
 // --- CHAT EN TIEMPO REAL (WEBSOCKETS) ---

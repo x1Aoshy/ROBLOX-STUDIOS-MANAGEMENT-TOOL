@@ -31,7 +31,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 // central hook & custom components
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { ChatSystem } from "@/components/features/ChatSystem";
-import { TaskBoard } from "@/components/features/TaskBoard";
+import { TicketQueue } from "@/components/features/TicketQueue";
 import { BugTracker } from "@/components/features/BugTracker";
 import { BackupPasswordPrompt } from "@/components/features/BackupPasswordPrompt";
 
@@ -1099,18 +1099,16 @@ export default function AdminDashboard() {
 
               {/* TAB 2: Task Management */}
               {activeTab === 'tasks' && (
-                <TaskBoard 
+                <TicketQueue 
                   currentUser={currentUser}
                   users={sync.users}
                   tasks={sync.tasks}
                   setTasks={sync.setTasks}
                   updateSingleTask={updateSingleTask}
                   handleCreateTask={handleCreateTask}
-                  handleApprove={handleApprove}
-                  handleReject={handleReject}
-                  handlePingDev={handlePingDev}
-                  handleUploadProgress={handleUploadProgress}
                   onNavigateToTab={(tab) => setActiveTab(tab as any)}
+                  bugReports={sync.bugReports}
+                  uploadFileToStorage={uploadFileToStorage}
                 />
               )}
 

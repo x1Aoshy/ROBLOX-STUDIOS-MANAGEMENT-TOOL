@@ -32,7 +32,7 @@ import { Label } from "@/components/ui/label";
 // central hook & custom components
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { ChatSystem } from "@/components/features/ChatSystem";
-import { TaskBoard } from "@/components/features/TaskBoard";
+import { TicketQueue } from "@/components/features/TicketQueue";
 import { BugTracker } from "@/components/features/BugTracker";
 import { OnboardingTutorial } from "@/components/features/OnboardingTutorial";
 import { BackupPasswordPrompt } from "@/components/features/BackupPasswordPrompt";
@@ -765,14 +765,15 @@ export default function DeveloperDashboard() {
 
               {/* TAB 2: Task Management */}
               {activeTab === 'tasks' && (
-                <TaskBoard 
+                <TicketQueue 
                   currentUser={currentUser}
                   users={sync.users}
                   tasks={sync.tasks}
                   setTasks={sync.setTasks}
                   updateSingleTask={updateTaskDB}
-                  handleUploadProgress={handleUploadProgress}
                   onNavigateToTab={(tab) => setActiveTab(tab)}
+                  bugReports={sync.bugReports}
+                  uploadFileToStorage={uploadFileToStorage}
                 />
               )}
 
