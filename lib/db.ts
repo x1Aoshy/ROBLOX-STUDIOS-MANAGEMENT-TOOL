@@ -104,14 +104,6 @@ export const updateTaskStatus = async (
   };
   const updated = [...(currentTimeline || []), evt];
   const taskUpdates: any = { status: newStatus, timeline: updated };
-  
-  // Set snoozedUntil for Snoozed status (24h auto-unsnooze)
-  if (newStatus === 'Snoozed') {
-    taskUpdates.snoozedUntil = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-  } else {
-    taskUpdates.snoozedUntil = null;
-  }
-  
   await updateTaskDB(taskId, taskUpdates);
   return evt;
 };

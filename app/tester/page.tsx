@@ -286,7 +286,7 @@ export default function TesterDashboard() {
             <button 
               key={item.id} 
               onClick={() => setActiveTab(item.id as any)} 
-              className={`flex items-center h-9 px-2 rounded relative transition-colors ${
+              className={`flex items-center w-full overflow-hidden h-9 px-2 rounded relative transition-colors ${
                 activeTab === item.id ? 'bg-accent text-foreground font-medium' : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
               }`}
             >
@@ -299,7 +299,7 @@ export default function TesterDashboard() {
                   </span>
                 )}
               </div>
-              <span className="ml-3 text-xs whitespace-nowrap overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity duration-200">{item.label}</span>
+              <span className="ml-3 text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200">{item.label}</span>
               {(item.badge ?? 0) > 0 && (
                 <span className="absolute right-2 hidden group-hover:flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-semibold rounded bg-foreground/10 text-foreground">
                   {item.badge}

@@ -86,6 +86,15 @@ function getTimeline(task: any): TimelineEvent[] {
   return legacy;
 }
 
+function getSnoozedUntil(task: any): string | null {
+  if (task.status !== 'Snoozed' && getStatus(task) !== 'Snoozed') return null;
+  const tl = getTimeline(task);
+  const snoozes = tl.filter(e => e.type === 'status_change' && e.metadata?.newStatus === 'Snoozed');
+  if (!snoozes.length) return null;
+  const lastSnooze = snoozes[snoozes.length - 1];
+  return new Date(new Date(lastSnooze.createdAt).getTime() + 24 * 60 * 60 * 1000).toISOString();
+}
+
 function priorityDot(p: string) {
   switch (p) {
     case 'Critical': return 'bg-red-500';
@@ -171,8 +180,9 @@ export function TicketQueue({
     const interval = setInterval(() => {
       const now = new Date();
       tasks.forEach(task => {
-        if (task.status === 'Snoozed' && task.snoozedUntil) {
-          const until = new Date(task.snoozedUntil);
+        const snoozedUntil = getSnoozedUntil(task);
+        if (task.status === 'Snoozed' && snoozedUntil) {
+          const until = new Date(snoozedUntil);
           if (now >= until) {
             const tl = getTimeline(task);
             const evt: TimelineEvent = {
@@ -186,11 +196,10 @@ export function TicketQueue({
             };
             updateSingleTask(task.id, {
               status: 'Open',
-              snoozedUntil: null,
               progressMessage: JSON.stringify([...tl, evt]),
             });
             setTasks(prev => prev.map(t =>
-              t.id === task.id ? { ...t, status: 'Open', snoozedUntil: null, timeline: [...tl, evt] } : t
+              t.id === task.id ? { ...t, status: 'Open', timeline: [...tl, evt] } : t
             ));
           }
         }
@@ -305,11 +314,6 @@ export function TicketQueue({
     };
     const updated = [...tl, evt];
     const taskUpdates: any = { status: newStatus, progressMessage: JSON.stringify(updated) };
-    if (newStatus === 'Snoozed') {
-      taskUpdates.snoozedUntil = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-    } else {
-      taskUpdates.snoozedUntil = null;
-    }
     await updateSingleTask(task.id, taskUpdates);
     setTasks(prev => prev.map(t =>
       t.id === task.id ? { ...t, ...taskUpdates } : t
@@ -748,9 +752,9 @@ export function TicketQueue({
                 )}
 
                 {/* Snoozed until */}
-                {status === 'Snoozed' && selectedTicket.snoozedUntil && (
+                {status === 'Snoozed' && getSnoozedUntil(selectedTicket) && (
                   <span className="text-[10px] text-yellow-500">
-                    Reopens {timeAgo(selectedTicket.snoozedUntil)}
+                    Reopens {timeAgo(getSnoozedUntil(selectedTicket)!)}
                   </span>
                 )}
               </div>

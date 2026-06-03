@@ -626,7 +626,7 @@ export default function AdminDashboard() {
           </div>
           <span className="ml-3 font-bold text-foreground whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300">ZeroDown Hub</span>
         </div>
-        <nav className="flex-1 py-6 flex flex-col gap-1 px-3">
+        <nav className="flex-1 py-6 flex flex-col gap-1 px-2">
           {[
             { id: 'home', icon: Home, label: 'Overview' },
             { id: 'tasks', icon: ListTodo, label: 'Task Management' },
@@ -638,22 +638,22 @@ export default function AdminDashboard() {
             <button 
               key={item.id} 
               onClick={() => { setActiveTab(item.id as any); }} 
-              className={`flex items-center h-11 px-2 rounded-md relative transition-all duration-200 ${
+              className={`flex items-center w-full h-11 px-2.5 rounded-md relative transition-all duration-200 overflow-hidden ${
                 activeTab === item.id ? 'bg-card text-foreground font-semibold shadow-sm' : 'text-muted-foreground hover:text-foreground/80 hover:bg-card'
               }`}
             >
               {activeTab === item.id && <div className="absolute left-0 w-0.5 h-5 bg-foreground rounded-r-sm" />}
-              <div className="relative flex items-center justify-center ml-1 shrink-0">
+              <div className="relative flex items-center justify-center shrink-0">
                 <item.icon className="w-5 h-5" />
                 {(item.badge ?? 0) > 0 && (
-                  <span className={`absolute -top-1 -right-1 flex items-center justify-center min-w-[14px] h-[14px] px-0.5 text-[8.5px] font-bold rounded-full z-10 transition-all duration-300 group-hover:opacity-0 group-hover:scale-50 shadow-sm ${item.badgeColor}`}>
+                  <span className={`absolute -top-1.5 -right-1.5 flex items-center justify-center min-w-[16px] h-[16px] px-1 text-[9px] font-bold rounded-full z-10 transition-all duration-300 group-hover:opacity-0 group-hover:scale-50 shadow-sm ${item.badgeColor}`}>
                     {item.badge}
                   </span>
                 )}
               </div>
-              <span className="ml-4 text-sm font-semibold whitespace-nowrap overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity duration-300">{item.label}</span>
+              <span className="ml-3 text-sm font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300">{item.label}</span>
               {(item.badge ?? 0) > 0 && (
-                <span className={`absolute right-3 hidden group-hover:flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[9.5px] font-bold rounded-full shadow-sm ${item.badgeColor}`}>
+                <span className={`absolute right-2 hidden group-hover:flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[9.5px] font-bold rounded-full shadow-sm ${item.badgeColor}`}>
                   {item.badge}
                 </span>
               )}
