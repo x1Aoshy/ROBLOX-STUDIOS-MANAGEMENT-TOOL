@@ -377,7 +377,7 @@ export function BugTicketQueue({
 
   // ====== BUG LIST ======
   const renderBugList = () => (
-    <div className="w-full md:w-[320px] shrink-0 border-r border-border bg-background flex flex-col h-full overflow-hidden">
+    <div className="w-full flex flex-col h-full overflow-hidden bg-background">
       <div className="h-11 flex items-center gap-2 px-3 border-b border-border shrink-0">
         <button
           onClick={() => setMobileView('queues')}
@@ -470,7 +470,7 @@ export function BugTicketQueue({
     const userVotedDeny = reactions.deny.includes(currentUser.username);
 
     return (
-      <div className="flex-1 flex flex-col bg-background overflow-hidden min-w-0">
+      <div className="flex-1 flex flex-col h-full bg-background overflow-hidden min-w-0">
         {/* Header */}
         <div className="shrink-0 border-b border-border px-4 py-2.5">
           <div className="flex items-start gap-3">
@@ -896,10 +896,10 @@ export function BugTicketQueue({
           <div className="shrink-0 border-r border-border">
             {renderQueueSidebar()}
           </div>
-          <div className="flex-1 min-w-0 border-r border-border">
+          <div className="flex-1 min-w-0 border-r border-border bg-background h-full">
             {renderBugList()}
           </div>
-          <div className="w-[350px] lg:w-[450px] xl:w-[600px] shrink-0 bg-background">
+          <div className="w-[350px] lg:w-[450px] xl:w-[600px] shrink-0 bg-background h-full flex flex-col">
             {renderBugDetail()}
           </div>
         </div>
