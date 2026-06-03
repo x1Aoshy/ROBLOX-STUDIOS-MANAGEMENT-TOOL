@@ -896,10 +896,10 @@ export function BugTicketQueue({
           <div className="shrink-0 border-r border-border">
             {renderQueueSidebar()}
           </div>
-          <div className="flex-1 min-w-0 border-r border-border bg-background h-full">
+          <div className="w-[300px] lg:w-[350px] shrink-0 border-r border-border bg-background h-full">
             {renderBugList()}
           </div>
-          <div className="w-[350px] lg:w-[450px] xl:w-[600px] shrink-0 bg-background h-full flex flex-col">
+          <div className="flex-1 min-w-0 bg-background h-full flex flex-col">
             {renderBugDetail()}
           </div>
         </div>
