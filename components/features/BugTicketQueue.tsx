@@ -886,26 +886,35 @@ export function BugTicketQueue({
 
   // ====== MAIN LAYOUT ======
   return (
-    <div className="flex w-full overflow-hidden h-[calc(100vh-140px)] md:h-[calc(100vh-160px)] relative">
+    <div className="flex w-full overflow-hidden relative">
       {renderCreateModal()}
       {renderDenyModal()}
 
-      <div className="flex-1 flex bg-card border border-border rounded-md overflow-hidden relative transition-all">
-        {/* Layout */}
-        <div className={`h-full ${mobileView === 'queues' ? 'block' : 'hidden'} md:block shrink-0 border-r border-border`}>
-          {renderQueueSidebar()}
+      <div className="flex-1 flex flex-col gap-0 w-full min-w-0">
+        {/* Desktop Layout */}
+        <div className="hidden md:flex h-[calc(100vh-140px)] md:h-[calc(100vh-160px)] border border-border rounded-md overflow-hidden bg-card transition-all">
+          <div className="shrink-0 border-r border-border">
+            {renderQueueSidebar()}
+          </div>
+          <div className="flex-1 min-w-0 border-r border-border">
+            {renderBugList()}
+          </div>
+          <div className="w-[350px] lg:w-[450px] xl:w-[600px] shrink-0 bg-background">
+            {renderBugDetail()}
+          </div>
         </div>
-        <div className={`h-full flex-1 min-w-0 ${mobileView === 'list' ? 'block' : 'hidden'} md:block border-r border-border`}>
-          {renderBugList()}
-        </div>
-        <div className={`h-full w-full md:w-[350px] lg:w-[450px] xl:w-[600px] shrink-0 ${mobileView === 'detail' ? 'block absolute inset-0 z-10' : 'hidden'} md:block`}>
-          {renderBugDetail()}
+
+        {/* Mobile Layout */}
+        <div className="md:hidden h-[calc(100vh-140px)] border border-border rounded-md overflow-hidden bg-card relative">
+          {mobileView === 'queues' && renderQueueSidebar()}
+          {mobileView === 'list' && renderBugList()}
+          {mobileView === 'detail' && renderBugDetail()}
         </div>
       </div>
       
-      {/* Feedback Panel */}
+      {/* Desktop Feedback Panel */}
       {showFeedbackPanel && (
-        <div className="h-full ml-4 rounded-md overflow-hidden shadow-sm hidden md:block">
+        <div className="h-[calc(100vh-140px)] md:h-[calc(100vh-160px)] ml-4 rounded-md overflow-hidden shadow-sm hidden md:block border border-border">
           <FeedbackPanel 
             currentUser={currentUser}
             bugReports={bugReports}
