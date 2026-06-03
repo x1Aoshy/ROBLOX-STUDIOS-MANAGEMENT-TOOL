@@ -36,6 +36,14 @@ function getStatus(task: any): TicketStatus {
 }
 
 function getTimeline(task: any): TimelineEvent[] {
+  if (task.progressMessage) {
+    try {
+      const parsed = JSON.parse(task.progressMessage);
+      if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].type) {
+        return parsed;
+      }
+    } catch(e) {}
+  }
   if (task.timeline && Array.isArray(task.timeline)) return task.timeline;
   // Build legacy timeline from old fields
   const legacy: TimelineEvent[] = [];
@@ -50,7 +58,7 @@ function getTimeline(task: any): TimelineEvent[] {
       createdAt: task.updatedAt || task.createdAt || new Date().toISOString(),
     });
   }
-  if (task.progressMessage) {
+  if (task.progressMessage && !task.progressMessage.startsWith('[')) {
     legacy.push({
       id: 'legacy_ping',
       type: 'system',
@@ -93,7 +101,7 @@ function statusColor(s: TicketStatus) {
     case 'Open': return 'text-foreground';
     case 'Waiting on QA': return 'text-blue-400';
     case 'Snoozed': return 'text-yellow-500';
-    case 'Solved': return 'text-green-500';
+    case 'Done': return 'text-green-500';
     default: return 'text-muted-foreground';
   }
 }
@@ -103,7 +111,7 @@ function statusIcon(s: TicketStatus) {
     case 'Open': return <AlertCircle className="w-3 h-3" />;
     case 'Waiting on QA': return <Clock className="w-3 h-3" />;
     case 'Snoozed': return <Pause className="w-3 h-3" />;
-    case 'Solved': return <CheckCircle className="w-3 h-3" />;
+    case 'Done': return <CheckCircle className="w-3 h-3" />;
     default: return <AlertCircle className="w-3 h-3" />;
   }
 }
@@ -179,7 +187,7 @@ export function TicketQueue({
             updateSingleTask(task.id, {
               status: 'Open',
               snoozedUntil: null,
-              timeline: [...tl, evt],
+              progressMessage: JSON.stringify([...tl, evt]),
             });
             setTasks(prev => prev.map(t =>
               t.id === task.id ? { ...t, status: 'Open', snoozedUntil: null, timeline: [...tl, evt] } : t
@@ -212,12 +220,12 @@ export function TicketQueue({
 
   // Queue counts
   const counts = useMemo(() => {
-    const unassigned = normalizedTasks.filter(t => !t.devId && t._status !== 'Solved').length;
+    const unassigned = normalizedTasks.filter(t => !t.devId && t._status !== 'Done').length;
     const myInbox = normalizedTasks.filter(t =>
-      t.devId === currentUser.id && t._status !== 'Solved'
+      t.devId === currentUser.id && t._status !== 'Done'
     ).length;
     const waitingQA = normalizedTasks.filter(t => t._status === 'Waiting on QA').length;
-    const solved = normalizedTasks.filter(t => t._status === 'Solved').length;
+    const solved = normalizedTasks.filter(t => t._status === 'Done').length;
     const bugs = bugReports.filter(b =>
       b.type !== 'Feedback' && ['New', 'Reopened', 'Fixed Pending to test'].includes(b.status)
     ).length;
@@ -229,16 +237,16 @@ export function TicketQueue({
     let list = normalizedTasks;
     switch (activeQueue) {
       case 'unassigned':
-        list = list.filter(t => !t.devId && t._status !== 'Solved');
+        list = list.filter(t => !t.devId && t._status !== 'Done');
         break;
       case 'my_inbox':
-        list = list.filter(t => t.devId === currentUser.id && t._status !== 'Solved');
+        list = list.filter(t => t.devId === currentUser.id && t._status !== 'Done');
         break;
       case 'waiting_qa':
         list = list.filter(t => t._status === 'Waiting on QA');
         break;
       case 'solved':
-        list = list.filter(t => t._status === 'Solved');
+        list = list.filter(t => t._status === 'Done');
         break;
       case 'bugs':
         return []; // Bug queue uses bugReports, not tasks
@@ -273,7 +281,7 @@ export function TicketQueue({
       createdAt: new Date().toISOString(),
     };
     const updated = [...tl, evt];
-    await updateSingleTask(task.id, { devId: currentUser.id, status: 'Open', timeline: updated });
+    await updateSingleTask(task.id, { devId: currentUser.id, status: 'Open', progressMessage: JSON.stringify(updated) });
     setTasks(prev => prev.map(t =>
       t.id === task.id ? { ...t, devId: currentUser.id, status: 'Open', timeline: updated } : t
     ));
@@ -296,7 +304,7 @@ export function TicketQueue({
       createdAt: new Date().toISOString(),
     };
     const updated = [...tl, evt];
-    const taskUpdates: any = { status: newStatus, timeline: updated };
+    const taskUpdates: any = { status: newStatus, progressMessage: JSON.stringify(updated) };
     if (newStatus === 'Snoozed') {
       taskUpdates.snoozedUntil = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
     } else {
@@ -323,7 +331,7 @@ export function TicketQueue({
     };
     const updated = [...tl, evt];
     setMessageInput('');
-    await updateSingleTask(selectedTicket.id, { timeline: updated });
+    await updateSingleTask(selectedTicket.id, { progressMessage: JSON.stringify(updated) });
     setTasks(prev => prev.map(t =>
       t.id === selectedTicket.id ? { ...t, timeline: updated } : t
     ));
@@ -373,7 +381,7 @@ export function TicketQueue({
           type: file.type.includes('video') ? 'video' : 'file',
           url,
         }];
-        await updateSingleTask(selectedTicket.id, { timeline: updated, devFiles });
+        await updateSingleTask(selectedTicket.id, { progressMessage: JSON.stringify(updated), devFiles });
         setTasks(prev => prev.map(t =>
           t.id === selectedTicket.id ? { ...t, timeline: updated, devFiles } : t
         ));
@@ -399,7 +407,7 @@ export function TicketQueue({
       createdAt: new Date().toISOString(),
     };
     const updated = [...tl, evt];
-    await updateSingleTask(task.id, { devId: newDevId, timeline: updated });
+    await updateSingleTask(task.id, { devId: newDevId, progressMessage: JSON.stringify(updated) });
     setTasks(prev => prev.map(t =>
       t.id === task.id ? { ...t, devId: newDevId, timeline: updated } : t
     ));
@@ -416,7 +424,7 @@ export function TicketQueue({
         ...newTask,
         devId: newTask.devId === 'none' ? null : newTask.devId,
         status: 'Open',
-        timeline: [{
+        progressMessage: JSON.stringify([{
           id: createTimelineId(),
           type: 'system',
           actor: currentUser.id,
@@ -424,7 +432,7 @@ export function TicketQueue({
           actorRole: currentUser.role,
           content: `Ticket created by ${currentUser.username}`,
           createdAt: new Date().toISOString(),
-        }],
+        }]),
       });
       setIsCreating(false);
       setNewTask({ title: '', description: '', devId: 'none', priority: 'Medium', dueDate: '' });
@@ -437,10 +445,7 @@ export function TicketQueue({
     { id: 'unassigned', label: 'Unassigned', icon: <Inbox className="w-4 h-4" />, count: counts.unassigned },
     { id: 'my_inbox', label: 'My Inbox', icon: <User className="w-4 h-4" />, count: counts.my_inbox },
     { id: 'waiting_qa', label: 'Waiting QA', icon: <Clock className="w-4 h-4" />, count: counts.waiting_qa },
-    ...(isAdmin ? [
-      { id: 'bugs' as QueueType, label: 'Bug Reports', icon: <Bug className="w-4 h-4" />, count: counts.bugs },
-    ] : []),
-    { id: 'solved', label: 'Solved', icon: <CheckCircle className="w-4 h-4" />, count: counts.solved },
+    { id: 'solved', label: 'Done', icon: <CheckCircle className="w-4 h-4" />, count: counts.solved },
   ];
 
   // If admin, add per-dev queues
@@ -451,7 +456,7 @@ export function TicketQueue({
       .map(u => ({
         id: u.id,
         label: u.username,
-        count: normalizedTasks.filter(t => t.devId === u.id && t._status !== 'Solved').length,
+        count: normalizedTasks.filter(t => t.devId === u.id && t._status !== 'Done').length,
       }))
       .filter(q => q.count > 0);
   }, [isAdmin, users, normalizedTasks, currentUser.id]);
@@ -460,7 +465,7 @@ export function TicketQueue({
   const devQueueTickets = useMemo(() => {
     if (!activeQueue.startsWith('dev_')) return [];
     const devId = activeQueue.replace('dev_', '');
-    return normalizedTasks.filter(t => t.devId === devId && t._status !== 'Solved');
+    return normalizedTasks.filter(t => t.devId === devId && t._status !== 'Done');
   }, [activeQueue, normalizedTasks]);
 
   const displayList = activeQueue.startsWith('dev_') ? devQueueTickets : ticketList;
@@ -719,7 +724,7 @@ export function TicketQueue({
                     <SelectItem value="Open">Open</SelectItem>
                     <SelectItem value="Waiting on QA">Waiting on QA</SelectItem>
                     <SelectItem value="Snoozed">Snoozed (24h)</SelectItem>
-                    <SelectItem value="Solved">Solved</SelectItem>
+                    <SelectItem value="Done">Done</SelectItem>
                   </SelectContent>
                 </Select>
 
@@ -878,7 +883,7 @@ export function TicketQueue({
         </div>
 
         {/* Input bar */}
-        {status !== 'Solved' && (
+        {status !== 'Done' && (
           <div className="shrink-0 border-t border-border px-3 py-2 flex items-center gap-2 bg-background">
             <button
               onClick={handleFileUpload}

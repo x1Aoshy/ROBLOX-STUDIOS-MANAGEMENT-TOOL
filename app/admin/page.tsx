@@ -646,7 +646,7 @@ export default function AdminDashboard() {
               <div className="relative flex items-center justify-center ml-1 shrink-0">
                 <item.icon className="w-5 h-5" />
                 {(item.badge ?? 0) > 0 && (
-                  <span className={`absolute -top-1.5 -right-2 flex items-center justify-center min-w-[16px] h-4 px-1 text-[9.5px] font-bold rounded-full z-10 transition-all duration-300 group-hover:opacity-0 group-hover:scale-50 shadow-sm ${item.badgeColor}`}>
+                  <span className={`absolute -top-1 -right-1 flex items-center justify-center min-w-[14px] h-[14px] px-0.5 text-[8.5px] font-bold rounded-full z-10 transition-all duration-300 group-hover:opacity-0 group-hover:scale-50 shadow-sm ${item.badgeColor}`}>
                     {item.badge}
                   </span>
                 )}

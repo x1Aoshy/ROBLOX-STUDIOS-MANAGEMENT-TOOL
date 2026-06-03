@@ -1,6 +1,6 @@
 // --- Queue System Types ---
 
-export type TicketStatus = 'Open' | 'Waiting on QA' | 'Snoozed' | 'Solved';
+export type TicketStatus = 'Open' | 'Waiting on QA' | 'Snoozed' | 'Done';
 
 export type QueueType = 'unassigned' | 'my_inbox' | 'waiting_qa' | 'bugs' | 'solved';
 
@@ -48,10 +48,12 @@ export function mapLegacyStatus(status: string): TicketStatus {
     case 'In Review':
       return 'Waiting on QA';
     case 'Completed':
-      return 'Solved';
+    case 'Done':
+    case 'Solved':
+      return 'Done';
     default:
       // Already a new status or unknown
-      if (['Open', 'Waiting on QA', 'Snoozed', 'Solved'].includes(status)) {
+      if (['Open', 'Waiting on QA', 'Snoozed', 'Done'].includes(status)) {
         return status as TicketStatus;
       }
       return 'Open';
