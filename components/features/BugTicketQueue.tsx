@@ -5,7 +5,7 @@ import {
   Clock, AlertCircle, CheckCircle, Bug, FileText, Video,
   Download, User, MoreHorizontal, Paperclip, ThumbsUp, ThumbsDown,
   X, Hash, Lightbulb, ArrowRight, Filter
-} from 'lucide-react';
+, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -82,6 +82,11 @@ const getInitials = (name: string) => {
   return name.substring(0, 2).toUpperCase();
 };
 
+const getAvatar = (name: string, usersList: any[]) => {
+  const u = usersList.find((x: any) => x.username === name);
+  return u?.avatar_url || null;
+};
+
 type BugQueueType = 'new' | 'my_reports' | 'in_progress' | 'pending_test' | 'closed';
 
 // --- Component Props ---
@@ -136,6 +141,11 @@ export function BugTicketQueue({
   // Deny modal
   const [isDenyModalOpen, setIsDenyModalOpen] = useState(false);
   const [denyFeedback, setDenyFeedback] = useState('');
+  
+  // Custom fixed warning modal states
+  const [showFixedWarning, setShowFixedWarning] = useState(false);
+  const [pendingFixedStatus, setPendingFixedStatus] = useState<string | null>(null);
+  const [pendingFixedBugId, setPendingFixedBugId] = useState<number | null>(null);
 
   // Auto-scroll comments
   useEffect(() => {
@@ -518,7 +528,16 @@ export function BugTicketQueue({
               {/* Dev: Mark Fixed */}
               {isDev && isBugActive && (
                 <Button
-                  onClick={() => submitComment(selectedBug.id, 'Fixed Pending to test')}
+                  onClick={() => {
+                    const r = getBugReactions(selectedBug.adminComment || '');
+                    if (r.yes.length < 3) {
+                      setPendingFixedBugId(selectedBug.id);
+                      setPendingFixedStatus('Fixed Pending to test');
+                      setShowFixedWarning(true);
+                    } else {
+                      submitComment(selectedBug.id, 'Fixed Pending to test');
+                    }
+                  }}
                   className="h-8 px-3.5 text-xs font-semibold rounded-lg bg-green-600 text-white hover:bg-green-600/90 transition-colors"
                 >
                   Mark Fixed
@@ -529,7 +548,16 @@ export function BugTicketQueue({
               {isTester && bugStatus === 'Fixed Pending to test' && (
                 <>
                   <Button
-                    onClick={() => submitComment(selectedBug.id, 'Verified Fixed')}
+                    onClick={() => {
+                      const r = getBugReactions(selectedBug.adminComment || '');
+                      if (r.yes.length < 3) {
+                        setPendingFixedBugId(selectedBug.id);
+                        setPendingFixedStatus('Verified Fixed');
+                        setShowFixedWarning(true);
+                      } else {
+                        submitComment(selectedBug.id, 'Verified Fixed');
+                      }
+                    }}
                     className="h-8 px-3.5 text-xs font-semibold rounded-lg bg-green-600 text-white hover:bg-green-600/90 transition-colors"
                   >
                     Pass
@@ -546,7 +574,18 @@ export function BugTicketQueue({
 
               {/* Admin: Override */}
               {isAdmin && isBugActive && (
-                <Select onValueChange={(v) => submitComment(selectedBug.id, v)}>
+                <Select onValueChange={(v) => {
+                  if (v === 'Verified Fixed' || v === 'Fixed Pending to test') {
+                    const r = getBugReactions(selectedBug.adminComment || '');
+                    if (r.yes.length < 3) {
+                      setPendingFixedBugId(selectedBug.id);
+                      setPendingFixedStatus(v);
+                      setShowFixedWarning(true);
+                      return;
+                    }
+                  }
+                  submitComment(selectedBug.id, v);
+                }}>
                   <SelectTrigger className="h-8 w-auto min-w-[110px] text-xs border-border/60 bg-transparent px-2.5 rounded-lg">
                     <SelectValue placeholder="Set status..." />
                   </SelectTrigger>
@@ -689,38 +728,112 @@ export function BugTicketQueue({
               <p className="text-xs text-muted-foreground italic text-center py-4">No activity or comments logged yet.</p>
             ) : (
               <div className="space-y-3.5">
-                {parsedCommentsList.map((c: any, index: number) => {
-                  const isSystem = c.role === 'System' || c.role === 'Log';
-                  if (isSystem) {
+                {(() => {
+                  // Filter and Group Logic
+                  const filtered = parsedCommentsList.filter((c: any) => {
+                    if (c.user === 'Reactions' && c.role === 'System') return false;
+                    return true;
+                  });
+                  
+                  const grouped: any[] = [];
+                  let currentGroup: any = null;
+                  
+                  filtered.forEach((c: any) => {
+                    const isStatusUpdate = (c.role === 'System' || c.role === 'Log') && c.text && c.text.includes('updated status to');
+                    if (isStatusUpdate) {
+                      if (!currentGroup) {
+                        currentGroup = { type: 'status_group', items: [c], expanded: false };
+                        grouped.push(currentGroup);
+                      } else {
+                        currentGroup.items.push(c);
+                      }
+                    } else {
+                      currentGroup = null;
+                      grouped.push(c);
+                    }
+                  });
+                  
+                  return grouped.map((item: any, gIndex: number) => {
+                    if (item.type === 'status_group') {
+                      if (item.items.length < 2) {
+                        // Render as normal if only 1
+                        const c = item.items[0];
+                        return (
+                          <div key={`g-${gIndex}`} className="flex items-center gap-2 py-1">
+                            <div className="flex-1 h-px bg-border/40" />
+                            <span className="text-[10px] text-muted-foreground shrink-0 flex items-center gap-1.5 font-medium">
+                              <ArrowRight className="w-3 h-3 text-muted-foreground/60" />
+                              <span>{c.text}</span>
+                              <span className="text-muted-foreground/45 font-normal">{c.timestamp || c.date}</span>
+                            </span>
+                            <div className="flex-1 h-px bg-border/40" />
+                          </div>
+                        );
+                      }
+                      
+                      return (
+                        <div key={`g-${gIndex}`} className="py-1">
+                          <details className="group">
+                            <summary className="flex items-center gap-2 cursor-pointer list-none select-none">
+                              <div className="flex-1 h-px bg-border/40 group-open:bg-border/60 transition-colors" />
+                              <span className="text-[10px] text-muted-foreground bg-muted/30 hover:bg-muted/50 px-2 py-0.5 rounded-full shrink-0 flex items-center gap-1.5 font-medium transition-colors border border-border/30">
+                                <ArrowRight className="w-3 h-3 text-muted-foreground/60" />
+                                <span>{item.items.length} status updates</span>
+                                <ChevronDown className="w-3 h-3 text-muted-foreground/60 group-open:rotate-180 transition-transform" />
+                              </span>
+                              <div className="flex-1 h-px bg-border/40 group-open:bg-border/60 transition-colors" />
+                            </summary>
+                            <div className="mt-2 space-y-1.5 pl-4 border-l-2 border-border/40 ml-[4px]">
+                              {item.items.map((c: any, i: number) => (
+                                <div key={i} className="text-[10px] text-muted-foreground flex items-center gap-1.5">
+                                  <ArrowRight className="w-2.5 h-2.5 text-muted-foreground/40" />
+                                  <span>{c.text}</span>
+                                  <span className="text-muted-foreground/45 font-normal ml-auto">{c.timestamp || c.date}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </details>
+                        </div>
+                      );
+                    }
+                    
+                    const c = item;
+                    const isSystem = c.role === 'System' || c.role === 'Log';
+                    if (isSystem) {
+                      return (
+                        <div key={`c-${gIndex}`} className="flex items-center gap-2 py-1">
+                          <div className="flex-1 h-px bg-border/40" />
+                          <span className="text-[10px] text-muted-foreground shrink-0 flex items-center gap-1.5 font-medium">
+                            <ArrowRight className="w-3 h-3 text-muted-foreground/60" />
+                            <span>{c.text}</span>
+                            <span className="text-muted-foreground/45 font-normal">{c.timestamp || c.date}</span>
+                          </span>
+                          <div className="flex-1 h-px bg-border/40" />
+                        </div>
+                      );
+                    }
                     return (
-                      <div key={index} className="flex items-center gap-2 py-1">
-                        <div className="flex-1 h-px bg-border/40" />
-                        <span className="text-[10px] text-muted-foreground shrink-0 flex items-center gap-1.5 font-medium">
-                          <ArrowRight className="w-3 h-3 text-muted-foreground/60" />
-                          <span>{c.text}</span>
-                          <span className="text-muted-foreground/45 font-normal">{c.timestamp}</span>
-                        </span>
-                        <div className="flex-1 h-px bg-border/40" />
+                      <div key={`c-${gIndex}`} className="flex gap-3 items-start">
+                        {getAvatar(c.author || c.user, users) ? (
+                          <img src={getAvatar(c.author || c.user, users)} alt={c.author || c.user} className="w-8 h-8 rounded-full object-cover shrink-0 border border-border/40" />
+                        ) : (
+                          <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-[10px] font-semibold text-foreground shrink-0 border border-border/40">
+                            {getInitials(c.author || c.user)}
+                          </div>
+                        )}
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex items-baseline gap-2">
+                            <span className="text-xs font-semibold text-foreground">{c.author || c.user}</span>
+                            <span className="text-[10px] text-muted-foreground/60">{c.timestamp || c.date}</span>
+                          </div>
+                          <div className="bg-card border border-border/60 rounded-lg px-3.5 py-2.5 text-xs text-foreground leading-relaxed whitespace-pre-wrap break-words">
+                            {c.text}
+                          </div>
+                        </div>
                       </div>
                     );
-                  }
-                  return (
-                    <div key={index} className="flex gap-3 items-start">
-                      <div className="w-8 h-8 rounded bg-muted flex items-center justify-center text-[10px] font-semibold text-foreground shrink-0 border border-border/40">
-                        {getInitials(c.author)}
-                      </div>
-                      <div className="flex-1 min-w-0 space-y-1">
-                        <div className="flex items-baseline gap-2">
-                          <span className="text-xs font-semibold text-foreground">{c.author}</span>
-                          <span className="text-[10px] text-muted-foreground/60">{c.timestamp}</span>
-                        </div>
-                        <div className="bg-card border border-border/60 rounded-lg px-3.5 py-2.5 text-xs text-foreground leading-relaxed whitespace-pre-wrap break-words">
-                          {c.text}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                  });
+                })()}
               </div>
             )}
             <div ref={commentsEndRef} />
@@ -947,6 +1060,50 @@ export function BugTicketQueue({
               updateBugReport={updateBugReport}
               onClose={() => setShowFeedbackPanel(false)}
             />
+          </div>
+        </div>
+      )}
+      {/* Fixed Warning Modal */}
+      {showFixedWarning && (
+        <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-card border border-border rounded-xl shadow-2xl max-w-md w-full overflow-hidden scale-in-95">
+            <div className="px-5 py-4 border-b border-border flex items-center gap-3 bg-red-500/10">
+              <AlertCircle className="w-5 h-5 text-red-500" />
+              <h3 className="text-sm font-bold text-foreground">Missing Tester Confirmations</h3>
+            </div>
+            <div className="p-5 space-y-4">
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                Are you sure you want to mark this issue as <strong className="text-foreground">{pendingFixedStatus}</strong>?
+                <br /><br />
+                This bug hasn't been agreed upon by 3 or more testers. Proceeding will override the verification protocol.
+              </p>
+            </div>
+            <div className="px-5 py-4 bg-muted/30 border-t border-border flex items-center justify-end gap-3">
+              <Button 
+                variant="outline" 
+                onClick={() => {
+                  setShowFixedWarning(false);
+                  setPendingFixedBugId(null);
+                  setPendingFixedStatus(null);
+                }}
+                className="h-9 text-xs"
+              >
+                Cancel
+              </Button>
+              <Button 
+                onClick={() => {
+                  if (pendingFixedBugId && pendingFixedStatus) {
+                    submitComment(pendingFixedBugId, pendingFixedStatus);
+                  }
+                  setShowFixedWarning(false);
+                  setPendingFixedBugId(null);
+                  setPendingFixedStatus(null);
+                }}
+                className="h-9 text-xs bg-red-600 hover:bg-red-700 text-white border-none"
+              >
+                Mark as Fixed Anyway
+              </Button>
+            </div>
           </div>
         </div>
       )}

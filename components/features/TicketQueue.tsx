@@ -125,6 +125,10 @@ function statusIcon(s: TicketStatus) {
   }
 }
 
+const getAvatar = (name: string, usersList: any[]) => {
+  const u = usersList.find((x: any) => x.username === name);
+  return u?.avatar_url || null;
+};
 const getInitials = (name: string) => {
   if (!name) return '?';
   const parts = name.trim().split(/[\s_]+/);
