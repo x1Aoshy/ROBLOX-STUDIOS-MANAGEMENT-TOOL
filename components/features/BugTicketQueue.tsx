@@ -531,16 +531,7 @@ export function BugTicketQueue({
               {/* Dev: Mark Fixed */}
               {isDev && isBugActive && (
                 <Button
-                  onClick={() => {
-                    const r = getBugReactions(selectedBug.adminComment || '');
-                    if (r.yes.length < 3) {
-                      setPendingFixedBugId(selectedBug.id);
-                      setPendingFixedStatus('Fixed Pending to test');
-                      setShowFixedWarning(true);
-                    } else {
-                      submitComment(selectedBug.id, 'Fixed Pending to test');
-                    }
-                  }}
+                  onClick={() => submitComment(selectedBug.id, 'Fixed Pending to test')}
                   className="h-8 px-3.5 text-xs font-semibold rounded-lg bg-green-600 text-white hover:bg-green-600/90 transition-colors"
                 >
                   Mark Fixed
@@ -592,7 +583,7 @@ export function BugTicketQueue({
               {/* Admin: Override */}
               {isAdmin && isBugActive && (
                 <Select onValueChange={(v) => {
-                  if (v === 'Verified Fixed' || v === 'Fixed Pending to test') {
+                  if (v === 'Verified Fixed') {
                     const r = getBugReactions(selectedBug.adminComment || '');
                     if (r.yes.length < 3) {
                       setPendingFixedBugId(selectedBug.id);

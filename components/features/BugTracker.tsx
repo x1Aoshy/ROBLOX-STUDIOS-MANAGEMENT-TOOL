@@ -238,7 +238,7 @@ export function BugTracker({
   // 3. Comments & Status Update Logic
   const submitStatusUpdate = async (bugId: number, nextStatus: string) => {
     const bug = bugReports.find(b => b.id === bugId);
-    if ((nextStatus === 'Verified Fixed' || nextStatus === 'Fixed Pending to test') && bug) {
+    if (nextStatus === 'Verified Fixed' && bug) {
       const r = getBugReactions(bug.adminComment || '');
       if (r.yes.length < 3) {
         setPendingFixedBugId(bug.id);
