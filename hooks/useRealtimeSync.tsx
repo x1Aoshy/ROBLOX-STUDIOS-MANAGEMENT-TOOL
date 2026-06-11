@@ -73,7 +73,8 @@ export function useRealtimeSync(currentUser: any) {
       }
     };
     loadInitialData();
-  }, [currentUser]);
+    // Key on the id: profile edits create a new object identity and must not refetch everything
+  }, [currentUser?.id]);
 
   // 2. Real-time Subscriptions setup
   useEffect(() => {
@@ -189,7 +190,7 @@ export function useRealtimeSync(currentUser: any) {
           }
           setTasks(prev => prev.map(t => t.id === payload.new.id ? payload.new : t));
         } else if (payload.eventType === 'DELETE') {
-          setTasks(prev => prev.filter(t => t.old && t.old.id ? t.id !== t.old.id : t.id !== payload.old.id));
+          setTasks(prev => prev.filter(t => t.id !== payload.old.id));
         }
       }).subscribe();
 
@@ -286,6 +287,7 @@ export function useRealtimeSync(currentUser: any) {
     statusChannelRef.current = sChannel;
 
     return () => {
+      clearTimeout(typingTimeoutRef.current);
       supabase.removeChannel(msgChannel);
       supabase.removeChannel(taskChannel);
       supabase.removeChannel(bugChannel);
@@ -293,7 +295,9 @@ export function useRealtimeSync(currentUser: any) {
       supabase.removeChannel(typingChannel);
       supabase.removeChannel(sChannel);
     };
-  }, [currentUser]);
+    // Key on the id: a profile edit (new object identity) must not tear down and
+    // resubscribe all 6 realtime channels
+  }, [currentUser?.id]);
 
   // Synchronize current user status locally to ensure presence matches on home page
   useEffect(() => {

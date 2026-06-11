@@ -153,7 +153,7 @@ export default function AdminDashboard() {
     if (!currentUser) return;
     setIsLoadingRobloxBans(true);
     try {
-      const response = await fetch(`/api/roblox/moderation?adminId=${currentUser.id}`);
+      const response = await fetch(`/api/roblox/moderation`);
       const res = await response.json();
       if (!response.ok) {
         console.warn("Could not fetch active bans:", res.error);
@@ -206,7 +206,6 @@ export default function AdminDashboard() {
           target: action === 'global_message' ? robloxBroadcastMessage : action === 'global_weather' ? robloxGlobalWeather : targetVal,
           reason: robloxModerationReason,
           duration: robloxBanDuration,
-          adminUserId: currentUser.id,
           senderName: currentUser.username,
         }),
       });
@@ -478,19 +477,23 @@ export default function AdminDashboard() {
   };
 
   const saveUserEdits = async (id: string) => {
-    if (!editUserForm.role || !editUserForm.password) return toast.warning("Fields cannot be empty.");
-    
+    if (!editUserForm.role) return toast.warning("Role cannot be empty.");
+    if (editUserForm.password && editUserForm.password.trim().length < 6) {
+      return toast.error("Password must be at least 6 characters long for security.");
+    }
+
     const isGekkoH = currentUser.username.toLowerCase() === 'gekkoh';
     const isTargetAdmin = editUserForm.role.toLowerCase() === 'admin' || editUserForm.role === 'Admin';
-    
+
     if (isTargetAdmin && !isGekkoH) {
       return toast.error("Only GekkoH can grant the Admin role.");
     }
-    
+
     const finalRole = isTargetAdmin ? 'Admin' : editUserForm.role;
     const payload = {
       role: finalRole,
-      password: editUserForm.password,
+      // Password is only overwritten when the admin explicitly types a new one
+      ...(editUserForm.password ? { password: editUserForm.password.trim() } : {}),
       ...(isTargetAdmin ? { adminNotes: `Promoted to Admin by ${currentUser.username}` } : {})
     };
     
@@ -1215,12 +1218,14 @@ export default function AdminDashboard() {
                                   />
                                 </div>
                                 <div className="space-y-1">
-                                  <label className="text-[9px] uppercase text-muted-foreground font-bold tracking-wider">Password</label>
-                                  <input 
+                                  <label className="text-[9px] uppercase text-muted-foreground font-bold tracking-wider">New Password</label>
+                                  <input
                                     value={editUserForm.password}
                                     onChange={e => setEditUserForm({ ...editUserForm, password: e.target.value })}
-                                    type="text"
-                                    className="w-full bg-background border border-border rounded text-xs p-1.5 focus:outline-none"
+                                    type="password"
+                                    placeholder="Leave blank to keep current"
+                                    autoComplete="new-password"
+                                    className="w-full bg-background border border-border rounded text-xs p-1.5 focus:outline-none placeholder:text-muted-foreground/40"
                                   />
                                 </div>
                                 <div className="flex gap-1.5 justify-end pt-1">
@@ -1248,7 +1253,7 @@ export default function AdminDashboard() {
                                   <button 
                                     onClick={() => {
                                       setEditingUserId(user.id);
-                                      setEditUserForm({ role: user.role, password: user.password });
+                                      setEditUserForm({ role: user.role, password: '' });
                                     }} 
                                     className="p-2 text-muted-foreground hover:text-foreground rounded hover:bg-muted"
                                     title="Edit user profile"

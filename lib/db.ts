@@ -2,15 +2,11 @@ import { supabase } from './supabase';
 import { TimelineEvent, createTimelineId } from './types';
 
 // --- SEGURIDAD Y USUARIOS ---
-export const loginUser = async (username: string, password: string) => {
-  const { data, error } = await supabase.from('users').select('*').ilike('username', username).eq('password', password).maybeSingle();
-  if (error) console.error("Error Supabase:", error.message);
-  return { user: data, error };
-};
-
 export const fetchUsers = async () => {
   const { data } = await supabase.from('users').select('*').order('username', { ascending: true });
-  return data || [];
+  // Never let credential material reach component state / the DOM.
+  // NOTE: the real fix is RLS + dropping the plaintext column; see SECURITY.md.
+  return (data || []).map(({ password, ...u }: any) => u);
 };
 
 export const createUserDB = async (newUser: any) => {
