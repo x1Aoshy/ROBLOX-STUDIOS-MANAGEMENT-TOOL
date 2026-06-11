@@ -1,18 +1,22 @@
 import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
-// Helper to check if a user is an authorized Admin
-async function checkAdminAuth(userId: string): Promise<boolean> {
-  if (!userId) return false;
+// Resolve the caller's identity from the session cookie and verify they are an Admin.
+// The caller can never assert their own identity via params/body.
+async function checkAdminAuth(): Promise<boolean> {
   try {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return false;
+
     const { data, error } = await supabase
       .from('users')
       .select('role')
-      .eq('id', userId)
+      .or(`auth_id.eq.${user.id},id.eq.${user.id}`)
       .maybeSingle();
-      
+
     if (error || !data) return false;
     return data.role === 'Admin';
   } catch (err) {
@@ -55,13 +59,10 @@ async function resolveUsernameToUserId(username: string): Promise<{ userId: numb
   }
 }
 
-export async function GET(req: Request) {
+export async function GET() {
   try {
-    const { searchParams } = new URL(req.url);
-    const adminUserId = searchParams.get('adminId');
-
-    // 1. Authorize Admin
-    if (!adminUserId || !(await checkAdminAuth(adminUserId))) {
+    // 1. Authorize Admin (identity comes from the session, not the query string)
+    if (!(await checkAdminAuth())) {
       return NextResponse.json({ error: 'Unauthorized. Admins only.' }, { status: 401 });
     }
 
@@ -101,10 +102,10 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { action, target, reason, duration, adminUserId } = body;
+    const { action, target, reason, duration } = body;
 
-    // 1. Authorize Admin
-    if (!adminUserId || !(await checkAdminAuth(adminUserId))) {
+    // 1. Authorize Admin (identity comes from the session, not the request body)
+    if (!(await checkAdminAuth())) {
       return NextResponse.json({ error: 'Unauthorized. Admins only.' }, { status: 401 });
     }
 
