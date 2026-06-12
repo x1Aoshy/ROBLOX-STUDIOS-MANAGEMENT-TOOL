@@ -4,7 +4,7 @@ import {
   Inbox, Search, Plus, ChevronLeft, UploadCloud, Send,
   Clock, AlertCircle, CheckCircle, Pause, FileText, Video,
   Download, User, Bug, MoreHorizontal, ArrowRight, Paperclip,
-  X, Hash, ChevronDown
+  X, Hash, ChevronDown, Play
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,6 +14,7 @@ import {
   type TicketStatus, type TimelineEvent, type QueueType,
   mapLegacyStatus, createTimelineId
 } from '@/lib/types';
+import { MediaPreviewPanel, getMediaKind } from './MediaPreview';
 
 // --- Helpers ---
 
@@ -172,7 +173,14 @@ export function TicketQueue({
   const [messageInput, setMessageInput] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const [mobileView, setMobileView] = useState<'queues' | 'list' | 'detail'>('queues');
+  // Inline media preview (one timeline attachment at a time)
+  const [previewEventId, setPreviewEventId] = useState<string | null>(null);
   const timelineEndRef = useRef<HTMLDivElement>(null);
+
+  // Close any open media preview when switching tickets
+  useEffect(() => {
+    setPreviewEventId(null);
+  }, [selectedTicketId]);
 
   // Create task form
   const [newTask, setNewTask] = useState({
@@ -852,39 +860,70 @@ export function TicketQueue({
                 </div>
               ) : evt.type === 'file_upload' ? (
                 /* File upload card */
-                <div className="flex items-start gap-3">
-                  {getAvatar(evt.actorName, users) ? (
-                    <img src={getAvatar(evt.actorName, users)} alt={evt.actorName} className="w-8 h-8 rounded-full object-cover shrink-0 border border-border/40" />
-                  ) : (
-                    <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-[10px] font-semibold text-foreground shrink-0 border border-border/40">
-                      {getInitials(evt.actorName)}
-                    </div>
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-xs font-semibold text-foreground">{evt.actorName}</span>
-                      <span className="text-[10px] text-muted-foreground/60 tabular-nums">{timeAgo(evt.createdAt)}</span>
-                    </div>
-                    <div className="mt-1 flex items-center gap-2 bg-card border border-border/60 rounded-lg px-3 py-2 max-w-[300px]">
-                      {evt.metadata?.fileName?.match(/\.(mp4|mov|webm)/i)
-                        ? <Video className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                        : <FileText className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                      }
-                      <span className="text-[11px] text-foreground truncate flex-1 min-w-0">
-                        {evt.metadata?.fileName || evt.content}
-                      </span>
-                      {evt.metadata?.fileUrl && (
-                        <button
-                          onClick={() => window.open(evt.metadata!.fileUrl!, '_blank')}
-                          aria-label="Download file"
-                          className="text-muted-foreground hover:text-foreground transition-colors shrink-0"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                        </button>
+                (() => {
+                  const metaFile = evt.metadata?.files?.[0];
+                  const file = {
+                    name: evt.metadata?.fileName || metaFile?.name || evt.content,
+                    url: evt.metadata?.fileUrl || metaFile?.url,
+                    type: metaFile?.type,
+                  };
+                  const isMedia = !!file.url && getMediaKind(file) !== 'other';
+                  const isPreviewing = isMedia && previewEventId === evt.id;
+                  return (
+                    <div className="flex items-start gap-3">
+                      {getAvatar(evt.actorName, users) ? (
+                        <img src={getAvatar(evt.actorName, users)} alt={evt.actorName} className="w-8 h-8 rounded-full object-cover shrink-0 border border-border/40" />
+                      ) : (
+                        <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-[10px] font-semibold text-foreground shrink-0 border border-border/40">
+                          {getInitials(evt.actorName)}
+                        </div>
                       )}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-xs font-semibold text-foreground">{evt.actorName}</span>
+                          <span className="text-[10px] text-muted-foreground/60 tabular-nums">{timeAgo(evt.createdAt)}</span>
+                        </div>
+                        <div className="mt-1 flex items-center gap-2 bg-card border border-border/60 rounded-lg px-3 py-2 max-w-[300px]">
+                          {getMediaKind(file) === 'video'
+                            ? <Video className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                            : <FileText className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                          }
+                          <span className="text-[11px] text-foreground truncate flex-1 min-w-0">
+                            {file.name}
+                          </span>
+                          {isMedia && (
+                            <button
+                              onClick={() => setPreviewEventId(isPreviewing ? null : evt.id)}
+                              aria-label={isPreviewing ? `Close preview of ${file.name}` : `Preview ${file.name}`}
+                              className={`flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded-md ${
+                                isPreviewing ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
+                              }`}
+                            >
+                              <Play className="w-3 h-3" />
+                              <span>Preview</span>
+                            </button>
+                          )}
+                          {file.url && (
+                            <button
+                              onClick={() => window.open(file.url!, '_blank')}
+                              aria-label="Download file"
+                              className="text-muted-foreground hover:text-foreground transition-colors shrink-0"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                        {isPreviewing && (
+                          <MediaPreviewPanel
+                            file={file}
+                            onClose={() => setPreviewEventId(null)}
+                            className="mt-2"
+                          />
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </div>
+                  );
+                })()
               ) : (
                 /* Message bubble */
                 <div className="flex items-start gap-3">
