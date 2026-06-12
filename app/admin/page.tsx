@@ -26,7 +26,7 @@ import {
   deleteFilesFromStorage
 } from "@/lib/db";
 import { createClient } from "@/lib/supabase/client";
-import { roleHome, syncRoleMetadata } from "@/lib/supabase/sync-role";
+import { roleHome, syncRoleMetadata, resolveProfile } from "@/lib/supabase/sync-role";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AppSidebar } from "@/components/AppSidebar";
 
@@ -91,15 +91,11 @@ export default function AdminDashboard() {
         return;
       }
       
-      let { data: profile } = await supabase
-        .from('users')
-        .select('*')
-        .or(`auth_id.eq.${user.id},id.eq.${user.id}`)
-        .maybeSingle();
+      // Staged lookup that survives duplicate rows (the old .or().maybeSingle()
+      // errored out on duplicates and the guard below signed the user out)
+      let profile = await resolveProfile(supabase, user);
 
       if (!profile) {
-        // legacy fallback profile load using metadata custom_id
-        const metadataId = user.user_metadata?.custom_id;
         const legacyRole = user.user_metadata?.role;
         if (!legacyRole) {
           // No profile row and no metadata role: nothing authorizes this session
@@ -113,19 +109,16 @@ export default function AdminDashboard() {
           router.push(roleHome(legacyRole));
           return;
         }
-
-        const { data: fallbackProfile } = await supabase
-          .from('users')
-          .select('*')
-          .eq('id', metadataId)
-          .maybeSingle();
-
-        if (!fallbackProfile) {
-          await supabase.auth.signOut({ scope: 'local' });
-          router.push('/');
-          return;
-        }
-        profile = fallbackProfile;
+        // Metadata authorizes this area but the row is unreachable: build a
+        // minimal session profile instead of killing the session
+        console.warn('Admin profile row unreachable; falling back to auth metadata');
+        profile = {
+          id: user.user_metadata?.custom_id ?? user.id,
+          auth_id: user.id,
+          username: user.user_metadata?.username || 'Admin',
+          role: 'Admin',
+          avatarUrl: user.user_metadata?.avatar_url || null,
+        };
       }
 
       // The profile row is the source of truth. Align auth metadata (used by

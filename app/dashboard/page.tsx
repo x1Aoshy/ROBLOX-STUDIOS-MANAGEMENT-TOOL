@@ -23,7 +23,7 @@ import {
 } from "@/lib/db";
 import { parseComments, appendComment } from "@/lib/comments";
 import { createClient } from "@/lib/supabase/client";
-import { roleHome, syncRoleMetadata } from "@/lib/supabase/sync-role";
+import { roleHome, syncRoleMetadata, resolveProfile } from "@/lib/supabase/sync-role";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AppSidebar } from "@/components/AppSidebar";
 import { Button } from "@/components/ui/button";
@@ -72,15 +72,11 @@ export default function DeveloperDashboard() {
         return;
       }
       
-      let { data: profile } = await supabase
-        .from('users')
-        .select('*')
-        .or(`auth_id.eq.${user.id},id.eq.${user.id}`)
-        .maybeSingle();
+      // Staged lookup that survives duplicate rows (the old .or().maybeSingle()
+      // errored out on duplicates and the guard below signed the user out)
+      let profile = await resolveProfile(supabase, user);
 
       if (!profile) {
-        // legacy fallback profile load using metadata custom_id
-        const metadataId = user.user_metadata?.custom_id;
         const legacyRole = user.user_metadata?.role;
         if (legacyRole === 'Admin' || legacyRole === 'Tester') {
           // Metadata authorizes another area: go straight to its home instead
@@ -88,19 +84,17 @@ export default function DeveloperDashboard() {
           router.push(roleHome(legacyRole));
           return;
         }
-
-        const { data: fallbackProfile } = await supabase
-          .from('users')
-          .select('*')
-          .eq('id', metadataId)
-          .maybeSingle();
-
-        if (!fallbackProfile) {
-          await supabase.auth.signOut({ scope: 'local' });
-          router.push('/');
-          return;
-        }
-        profile = fallbackProfile;
+        // Metadata (or absence of it) points at the developer area but the row
+        // is unreachable: build a minimal session profile instead of killing
+        // the session
+        console.warn('Developer profile row unreachable; falling back to auth metadata');
+        profile = {
+          id: user.user_metadata?.custom_id ?? user.id,
+          auth_id: user.id,
+          username: user.user_metadata?.username || 'Developer',
+          role: legacyRole || 'Developer',
+          avatarUrl: user.user_metadata?.avatar_url || null,
+        };
       }
 
       // The profile row is the source of truth. Align auth metadata (used by
