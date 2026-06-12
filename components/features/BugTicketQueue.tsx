@@ -360,9 +360,9 @@ export function BugTicketQueue({
 
   // ====== QUEUE SIDEBAR ======
   const renderQueueSidebar = () => (
-    <div className="w-full md:w-[180px] shrink-0 border-r border-border/60 bg-background flex flex-col h-full overflow-y-auto">
+    <div className="w-full md:w-[200px] shrink-0 border-r border-border/60 bg-background flex flex-col h-full overflow-y-auto">
       <div className="h-12 flex items-center justify-between px-3 border-b border-border/60 shrink-0">
-        <span className="text-xs font-semibold text-foreground">Bug Queues</span>
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Bug Queues</span>
         <div className="flex gap-1">
           <button
             onClick={() => setShowFeedbackPanel(!showFeedbackPanel)}
@@ -403,12 +403,12 @@ export function BugTicketQueue({
             <span className={activeQueue === q.id ? 'text-foreground' : 'text-muted-foreground'}>{q.icon}</span>
             <span className="flex-1 text-left truncate">{q.label}</span>
             {q.count > 0 && (
-              <span className={`px-2 py-0.5 rounded text-xs font-semibold
-                ${q.id === activeQueue ? 'bg-background text-foreground shadow-sm' :
-                q.id === 'new' && q.count > 0 ? 'bg-red-500/15 text-red-500' :
+              <span className={`min-w-[18px] h-[18px] px-1 flex items-center justify-center text-[10px] font-semibold tabular-nums rounded ${
+                q.id === 'new' ? 'bg-red-500/15 text-red-500' :
                 q.id === 'pending_test' ? 'bg-yellow-500/15 text-yellow-500' :
-                'bg-foreground/10 text-foreground'}
-              `}>
+                q.id === 'closed' ? 'bg-muted text-muted-foreground' :
+                'bg-foreground/10 text-foreground'
+              }`}>
                 {q.count}
               </span>
             )}
@@ -439,7 +439,7 @@ export function BugTicketQueue({
             className="w-full h-7 bg-transparent border-none text-xs text-foreground pl-7 pr-2 placeholder:text-muted-foreground/50 focus:outline-none"
           />
         </div>
-        <span className="text-[10px] text-muted-foreground font-medium shrink-0">{bugList.length}</span>
+        <span className="text-[10px] text-muted-foreground font-medium tabular-nums shrink-0">{bugList.length}</span>
       </div>
 
       <div className="flex-1 overflow-y-auto">
@@ -471,7 +471,7 @@ export function BugTicketQueue({
                   <span className="text-xs font-medium text-foreground truncate flex-1">
                     {bug.title}
                   </span>
-                  <span className="text-[10px] text-muted-foreground shrink-0">
+                  <span className="text-[10px] text-muted-foreground tabular-nums shrink-0">
                     {bug.createdAt ? timeAgo(bug.createdAt) : ''}
                   </span>
                 </div>
@@ -482,7 +482,7 @@ export function BugTicketQueue({
                   </span>
                   <span className="text-[10px] text-muted-foreground">·</span>
                   <span className="text-[10px] text-muted-foreground truncate">
-                    {bug.type === 'Feedback' ? '💡' : `#${bug.id}`}
+                    {bug.type === 'Feedback' ? 'Feedback' : `#${bug.id}`}
                   </span>
                   <span className="text-[10px] text-muted-foreground">·</span>
                   <span className="text-[10px] text-muted-foreground truncate">
@@ -678,7 +678,7 @@ export function BugTicketQueue({
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           
           {/* Key Metadata Stats Card */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-muted/30 border border-border/40 rounded-lg p-3 text-[11px] text-muted-foreground">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-card border border-border/60 rounded-lg p-3 text-[11px] text-muted-foreground">
             <div>
               <span className="block text-[9px] uppercase font-semibold tracking-wider text-muted-foreground/75 mb-0.5">Reporter</span>
               <span className="font-semibold text-foreground">{getReporterName(selectedBug.reporterId)}</span>
@@ -692,7 +692,7 @@ export function BugTicketQueue({
             {selectedBug.createdAt && (
               <div>
                 <span className="block text-[9px] uppercase font-semibold tracking-wider text-muted-foreground/75 mb-0.5">Report Date</span>
-                <span className="font-semibold text-foreground">
+                <span className="font-semibold text-foreground tabular-nums">
                   {new Date(selectedBug.createdAt).toLocaleDateString()}
                 </span>
               </div>
@@ -731,7 +731,7 @@ export function BugTicketQueue({
 
           {/* Vote bar / Consensus Check (for Pending Test bugs) */}
           {isBugActive && bugStatus !== 'Not a Bug' && (
-            <div className="bg-card border border-border/60 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+            <div className="bg-card border border-border/60 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
                 <h4 className="text-xs font-semibold text-foreground">
                   {isFixedState ? 'Fix Verification Status' : 'Bug Verification Status'}
@@ -783,7 +783,7 @@ export function BugTicketQueue({
 
           {/* Activity / Comments Timeline */}
           <div className="pt-2 space-y-3">
-            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide block border-b border-border/40 pb-2 mb-2">
+            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide tabular-nums block border-b border-border/40 pb-2 mb-2">
               Timeline & Comments ({parsedCommentsList.length})
             </span>
             {parsedCommentsList.length === 0 ? (
@@ -826,7 +826,7 @@ export function BugTicketQueue({
                             <span className="text-[10px] text-muted-foreground shrink-0 flex items-center gap-1.5 font-medium">
                               <ArrowRight className="w-3 h-3 text-muted-foreground/60" />
                               <span>{c.text}</span>
-                              <span className="text-muted-foreground/45 font-normal">{c.timestamp || c.date}</span>
+                              <span className="text-muted-foreground/45 font-normal tabular-nums">{c.timestamp || c.date}</span>
                             </span>
                             <div className="flex-1 h-px bg-border/40" />
                           </div>
@@ -850,7 +850,7 @@ export function BugTicketQueue({
                                 <div key={i} className="text-[10px] text-muted-foreground flex items-center gap-1.5">
                                   <ArrowRight className="w-2.5 h-2.5 text-muted-foreground/40" />
                                   <span>{c.text}</span>
-                                  <span className="text-muted-foreground/45 font-normal ml-auto">{c.timestamp || c.date}</span>
+                                  <span className="text-muted-foreground/45 font-normal tabular-nums ml-auto">{c.timestamp || c.date}</span>
                                 </div>
                               ))}
                             </div>
@@ -868,7 +868,7 @@ export function BugTicketQueue({
                           <span className="text-[10px] text-muted-foreground shrink-0 flex items-center gap-1.5 font-medium">
                             <ArrowRight className="w-3 h-3 text-muted-foreground/60" />
                             <span>{c.text}</span>
-                            <span className="text-muted-foreground/45 font-normal">{c.timestamp || c.date}</span>
+                            <span className="text-muted-foreground/45 font-normal tabular-nums">{c.timestamp || c.date}</span>
                           </span>
                           <div className="flex-1 h-px bg-border/40" />
                         </div>
@@ -886,7 +886,7 @@ export function BugTicketQueue({
                         <div className="flex-1 min-w-0 space-y-1">
                           <div className="flex items-baseline gap-2">
                             <span className="text-xs font-semibold text-foreground">{c.author || c.user}</span>
-                            <span className="text-[10px] text-muted-foreground/60">{c.timestamp || c.date}</span>
+                            <span className="text-[10px] text-muted-foreground/60 tabular-nums">{c.timestamp || c.date}</span>
                           </div>
                           <div className="bg-card border border-border/60 rounded-lg px-3.5 py-2.5 text-xs text-foreground leading-relaxed whitespace-pre-wrap break-words">
                             {c.text}
@@ -917,7 +917,7 @@ export function BugTicketQueue({
               onClick={() => submitComment(selectedBug.id)}
               disabled={!commentInput.trim() || isSendingComment}
               aria-label="Send comment"
-              className="w-10 h-10 flex items-center justify-center rounded-lg bg-primary text-primary-foreground hover:bg-primary/95 transition-colors disabled:opacity-30 shrink-0 shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="w-10 h-10 flex items-center justify-center rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-30 shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
               {isSendingComment ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
             </button>
@@ -1092,7 +1092,7 @@ export function BugTicketQueue({
       <div className="flex-1 flex flex-col gap-0 w-full min-w-0">
         {/* Desktop Layout */}
         <div className="hidden md:flex h-[calc(100vh-140px)] md:h-[calc(100vh-160px)] border border-border/60 rounded-lg overflow-hidden bg-background">
-          <div className="shrink-0 border-r border-border/60">
+          <div className="shrink-0">
             {renderQueueSidebar()}
           </div>
           <div className="w-[240px] lg:w-[260px] shrink-0 border-r border-border/60 bg-background h-full">
