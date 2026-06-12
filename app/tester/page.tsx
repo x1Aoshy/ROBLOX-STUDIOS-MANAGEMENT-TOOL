@@ -6,8 +6,8 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  LogOut, Settings, MessageSquare, Bug,
-  Bell, User, Camera, ShieldAlert,
+  Settings, MessageSquare, Bug,
+  User, Camera, ShieldAlert,
   Home, Activity
 } from 'lucide-react';
 
@@ -43,9 +43,6 @@ export default function TesterDashboard() {
   
   const [activeTab, setActiveTab] = useState<'home' | 'tester_center' | 'chat' | 'settings'>('home');
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
-
-  const [isProfileOpen, setIsProfileOpen] = useState(false);
-  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
 
   // Settings States
   const [editName, setEditName] = useState("");
@@ -212,20 +209,35 @@ export default function TesterDashboard() {
 
   const myBugs = sync.bugReports.filter(b => b.reporterId === currentUser.id);
   const pendingConfirmCount = sync.bugReports.filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test').length;
+  const newBugCount = sync.bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened'].includes(b.status)).length;
   const activeBugCount = sync.bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened', 'In Progress', 'Fixed Pending to test'].includes(b.status)).length;
+  const bugBadgeVariant = newBugCount > 0 && pendingConfirmCount > 0 ? 'split' as const
+    : pendingConfirmCount > 0 ? 'amber' as const
+    : newBugCount > 0 ? 'red' as const
+    : null;
+
+  const markNotificationRead = (id: string | number) => {
+    const updated = sync.notifications.map(n => n.id === id ? { ...n, read: true } : n);
+    sync.setNotifications(updated);
+    localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(updated));
+  };
+  const markAllNotificationsRead = () => {
+    const updated = sync.notifications.map(n => ({ ...n, read: true }));
+    sync.setNotifications(updated);
+    localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(updated));
+  };
 
   // Nav items
   const navItems = [
     { id: 'home', icon: Home, label: 'Overview' },
-    { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: activeBugCount },
+    { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: activeBugCount, badgeVariant: bugBadgeVariant },
     { id: 'chat', icon: MessageSquare, label: 'Chat' },
   ];
 
   return (
     <div className="min-h-screen flex bg-background text-foreground font-sans relative w-full">
       <BackupPasswordPrompt currentUser={currentUser} onPasswordSet={(p) => setCurrentUser({ ...currentUser, password: p })} />
-      {isProfileOpen && <div className="fixed inset-0 z-40" onClick={() => setIsProfileOpen(false)}></div>}
-      
+
       {/* Static icon rail navigation */}
       <AppSidebar
         tabs={navItems}
@@ -236,6 +248,12 @@ export default function TesterDashboard() {
         settingsActive={activeTab === 'settings'}
         avatarUrl={currentUser.avatarUrl}
         username={currentUser.username}
+        role={currentUser.role}
+        myStatus={sync.myStatus}
+        onUpdateStatus={sync.handleUpdateStatus}
+        notifications={sync.notifications}
+        onMarkAllNotificationsRead={markAllNotificationsRead}
+        onNotificationClick={markNotificationRead}
       />
 
       {/* Main Container */}
@@ -250,117 +268,7 @@ export default function TesterDashboard() {
             </h1>
           </div>
           
-          <div className="relative z-50 flex items-center gap-2">
-            {/* Notifications */}
-            <div className="relative">
-              <button 
-                onClick={() => { setIsNotificationsOpen(!isNotificationsOpen); setIsProfileOpen(false); }}
-                className="w-8 h-8 rounded bg-card border border-border flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors relative"
-              >
-                <Bell className="w-3.5 h-3.5" />
-                {sync.notifications.filter(n => !n.read).length > 0 && (
-                  <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-red-500 text-white font-bold text-[8px] rounded-full flex items-center justify-center">
-                    {sync.notifications.filter(n => !n.read).length}
-                  </span>
-                )}
-              </button>
-              
-              {isNotificationsOpen && (
-                <div className="absolute right-0 top-full mt-1 w-72 bg-card border border-border rounded shadow-lg z-50">
-                  <div className="px-3 py-2.5 border-b border-border flex justify-between items-center">
-                    <span className="font-semibold text-foreground text-xs">Alerts</span>
-                    {sync.notifications.some(n => !n.read) && (
-                      <button 
-                        onClick={() => {
-                          const updated = sync.notifications.map(n => ({ ...n, read: true }));
-                          sync.setNotifications(updated);
-                          localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(updated));
-                        }}
-                        className="text-[10px] text-muted-foreground hover:text-foreground"
-                      >
-                        Mark all read
-                      </button>
-                    )}
-                  </div>
-                  
-                  <div className="max-h-64 overflow-y-auto">
-                    {sync.notifications.length === 0 ? (
-                      <div className="px-3 py-6 text-center text-muted-foreground text-xs">No alerts</div>
-                    ) : (
-                      sync.notifications.map(n => (
-                        <div 
-                          key={n.id} 
-                          onClick={() => {
-                            const updated = sync.notifications.map(notif => notif.id === n.id ? { ...notif, read: true } : notif);
-                            sync.setNotifications(updated);
-                            localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(updated));
-                            setIsNotificationsOpen(false);
-                          }}
-                          className={`px-3 py-2.5 cursor-pointer border-b border-border/50 transition-colors ${n.read ? 'hover:bg-accent/50' : 'bg-accent/30 hover:bg-accent/50'}`}
-                        >
-                          <div className="flex justify-between items-start gap-1">
-                            <p className={`text-xs font-medium ${n.read ? 'text-foreground/80' : 'text-foreground'}`}>{n.title}</p>
-                            {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0 mt-1" />}
-                          </div>
-                          <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">{n.description}</p>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Profile Dropdown */}
-            <button 
-              onClick={() => { setIsProfileOpen(!isProfileOpen); setIsNotificationsOpen(false); }} 
-              className="w-8 h-8 rounded bg-card border border-border flex items-center justify-center text-xs font-semibold text-foreground overflow-hidden shrink-0"
-            >
-              {currentUser.avatarUrl ? <img src={currentUser.avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : getInitials(currentUser.username)}
-            </button>
-            {isProfileOpen && (
-              <div className="absolute right-0 top-full mt-1 w-48 bg-card border border-border rounded shadow-lg z-50">
-                <div className="px-3 py-2.5 border-b border-border">
-                  <p className="font-semibold text-foreground text-xs truncate">{currentUser.username}</p>
-                  <p className="text-[10px] text-muted-foreground capitalize">{currentUser.role}</p>
-                </div>
-
-                {/* Status switcher */}
-                <div className="px-3 py-2 border-b border-border">
-                  <p className="text-[9px] font-semibold uppercase text-muted-foreground mb-1.5">Status</p>
-                  <div className="flex bg-accent/30 rounded p-0.5 gap-0.5 w-full">
-                    {(['online', 'dnd', 'snooze'] as const).map(s => {
-                      const dotColor = s === 'online' ? 'bg-green-500' : s === 'dnd' ? 'bg-red-400' : 'bg-yellow-500';
-                      return (
-                        <button
-                          key={s}
-                          onClick={(e) => { e.stopPropagation(); sync.handleUpdateStatus(s); }}
-                          className={`flex-1 py-1 flex items-center justify-center gap-1 rounded transition-colors text-[10px] font-medium ${
-                            sync.myStatus === s 
-                              ? 'bg-card text-foreground' 
-                              : 'text-muted-foreground hover:text-foreground'
-                          }`}
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} />
-                          <span className="capitalize">{s}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="py-1 px-1">
-                  <button onClick={() => { setActiveTab('settings'); setIsProfileOpen(false); }} className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-foreground hover:bg-accent rounded transition-colors">
-                    <Settings className="w-3.5 h-3.5" /> Settings
-                  </button>
-                  <button onClick={handleLogout} className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-red-400 hover:bg-red-500/10 rounded transition-colors">
-                    <LogOut className="w-3.5 h-3.5" /> Log Out
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </header>
+          </header>
 
         <main className="p-4 md:p-6 max-w-[1400px] mx-auto w-full min-w-0 flex-1">
           {/* TAB 1: Overview */}
