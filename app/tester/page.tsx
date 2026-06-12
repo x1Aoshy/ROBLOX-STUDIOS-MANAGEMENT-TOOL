@@ -8,20 +8,23 @@ import { toast } from "sonner";
 import {
   Settings, MessageSquare, Bug,
   User, Camera, ShieldAlert,
-  Home, Activity
+  Home, Activity, ArrowRight
 } from 'lucide-react';
 
-import { 
-  updateUserDB, 
-  uploadFileToStorage, 
-  updateBugReport, 
+import {
+  updateUserDB,
+  uploadFileToStorage,
+  updateBugReport,
   createBugReport,
-  deleteBugReport 
+  deleteBugReport
 } from "@/lib/db";
+import { parseComments } from "@/lib/comments";
 import { createClient } from "@/lib/supabase/client";
 import { roleHome, syncRoleMetadata, resolveProfile } from "@/lib/supabase/sync-role";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AppSidebar } from "@/components/AppSidebar";
+import { AppVersionFooter } from "@/components/AppVersionFooter";
+import { Sparkline, DonutChart } from "@/components/ui/charts";
 
 // central hook & custom components
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
@@ -226,6 +229,43 @@ export default function TesterDashboard() {
     : newBugCount > 0 ? 'red' as const
     : null;
 
+  // Overview synthesis data
+  const bugsOnly = sync.bugReports.filter(b => b.type !== 'Feedback');
+
+  const verifiedThisWeek = bugsOnly.filter(b => {
+    if (b.status !== 'Verified Fixed') return false;
+    const dates = parseComments(b.adminComment)
+      .map(c => new Date(c.date).getTime())
+      .filter(t => Number.isFinite(t));
+    const lastActivity = dates.length ? Math.max(...dates) : new Date(b.createdAt).getTime();
+    return Number.isFinite(lastActivity) && Date.now() - lastActivity < 7 * 24 * 60 * 60 * 1000;
+  }).length;
+
+  const bugStatusDonut = [
+    { label: 'Open', className: 'stroke-red-400', dotClassName: 'bg-red-400', value: bugsOnly.filter(b => ['New', 'Reopened'].includes(b.status)).length },
+    { label: 'In Progress', className: 'stroke-blue-400', dotClassName: 'bg-blue-400', value: bugsOnly.filter(b => b.status === 'In Progress').length },
+    { label: 'Pending Test', className: 'stroke-yellow-500', dotClassName: 'bg-yellow-500', value: bugsOnly.filter(b => b.status === 'Fixed Pending to test').length },
+    { label: 'Verified', className: 'stroke-green-500', dotClassName: 'bg-green-500', value: bugsOnly.filter(b => ['Verified Fixed', 'Fixed'].includes(b.status)).length },
+    { label: 'Rejected', className: 'stroke-foreground/25', dotClassName: 'bg-foreground/25', value: bugsOnly.filter(b => ['Not a Bug', 'Rejected'].includes(b.status)).length },
+  ];
+
+  const reportsSparkline = Array.from({ length: 14 }, (_, i) => {
+    const day = new Date();
+    day.setDate(day.getDate() - (13 - i));
+    const key = day.toDateString();
+    return sync.bugReports.filter(b => b.createdAt && new Date(b.createdAt).toDateString() === key).length;
+  });
+  const reportsSparklineTotal = reportsSparkline.reduce((a, b) => a + b, 0);
+
+  const latestReports = [...sync.bugReports]
+    .sort((a, b) => {
+      const aHot = ['New', 'Reopened'].includes(a.status) ? 1 : 0;
+      const bHot = ['New', 'Reopened'].includes(b.status) ? 1 : 0;
+      if (aHot !== bHot) return bHot - aHot;
+      return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+    })
+    .slice(0, 5);
+
   const markNotificationRead = (id: string | number) => {
     const updated = sync.notifications.map(n => n.id === id ? { ...n, read: true } : n);
     sync.setNotifications(updated);
@@ -283,10 +323,12 @@ export default function TesterDashboard() {
         <main className="p-4 md:p-6 max-w-[1400px] mx-auto w-full min-w-0 flex-1">
           {/* TAB 1: Overview */}
           {activeTab === 'home' && (
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
-              
+            <div className="relative">
+              <div aria-hidden className="surface-grid" />
+              <div className="relative grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
+
               {/* Left Column */}
-              <div className="lg:col-span-3 space-y-6">
+              <div className="lg:col-span-3 space-y-8">
                 <div>
                   <h2 className="text-base font-semibold text-foreground">{currentUser.username}</h2>
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -296,55 +338,73 @@ export default function TesterDashboard() {
 
                 {/* Stats grid */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  <div className="bg-card border border-border rounded p-4 hover:bg-accent/30 transition-colors">
-                    <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">My Reports</p>
-                    <p className="text-2xl font-semibold text-foreground mt-1">{myBugs.length}</p>
-                  </div>
-                  <div className="bg-card border border-border rounded p-4 hover:bg-accent/30 transition-colors">
-                    <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Today</p>
-                    <p className="text-2xl font-semibold text-foreground mt-1">
-                      {myBugs.filter(b => new Date(b.createdAt).toDateString() === new Date().toDateString()).length}
-                    </p>
-                  </div>
-                  <div className="bg-card border border-border rounded p-4 hover:bg-accent/30 transition-colors">
-                    <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Pending Test</p>
-                    <p className="text-2xl font-semibold text-yellow-500 mt-1">{pendingConfirmCount}</p>
-                  </div>
-                  <div className="bg-card border border-border rounded p-4 hover:bg-accent/30 transition-colors">
+                  <div className="bg-card border border-border/60 rounded-lg p-4 hover:bg-accent/30 transition-colors">
                     <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Active Bugs</p>
-                    <p className="text-2xl font-semibold text-foreground mt-1">{activeBugCount}</p>
+                    <p className="text-2xl font-semibold tabular-nums text-foreground mt-1">{activeBugCount}</p>
+                  </div>
+                  <div className="bg-card border border-border/60 rounded-lg p-4 hover:bg-accent/30 transition-colors">
+                    <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Pending Verification</p>
+                    <p className="text-2xl font-semibold tabular-nums text-yellow-500 mt-1">{pendingConfirmCount}</p>
+                  </div>
+                  <div className="bg-card border border-border/60 rounded-lg p-4 hover:bg-accent/30 transition-colors">
+                    <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">My Submissions</p>
+                    <p className="text-2xl font-semibold tabular-nums text-foreground mt-1">{myBugs.length}</p>
+                  </div>
+                  <div className="bg-card border border-border/60 rounded-lg p-4 hover:bg-accent/30 transition-colors">
+                    <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Verified This Week</p>
+                    <p className="text-2xl font-semibold tabular-nums text-green-500 mt-1">{verifiedThisWeek}</p>
                   </div>
                 </div>
 
-                {/* Severity bars */}
-                <div className="bg-card border border-border rounded p-4">
-                  <h3 className="text-xs font-semibold text-foreground mb-4">Reports by Severity</h3>
-                  <div className="space-y-3">
-                    {['Critical', 'High', 'Moderate', 'Low'].map(sev => {
-                      const count = sync.bugReports.filter(b => b.severity === sev).length;
-                      const max = sync.bugReports.length || 1;
-                      const pct = Math.round((count / max) * 100);
-                      const color = sev === 'Critical' ? 'bg-red-500' : sev === 'High' ? 'bg-orange-400' : sev === 'Moderate' ? 'bg-zinc-400' : 'bg-zinc-600';
-                      return (
-                        <div key={sev} className="space-y-1">
-                          <div className="flex justify-between text-xs">
-                            <span className="text-foreground/80 font-medium">{sev}</span>
-                            <span className="text-muted-foreground">{count}</span>
+                {/* Synthesis charts */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Status distribution */}
+                  <div className="bg-card border border-border/60 rounded-lg p-4">
+                    <h3 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Status Distribution</h3>
+                    <div className="mt-4 flex items-center gap-5">
+                      <DonutChart
+                        segments={bugStatusDonut}
+                        centerLabel={String(bugsOnly.length)}
+                        centerSub="bugs"
+                      />
+                      <div className="flex-1 min-w-0 space-y-1.5">
+                        {bugStatusDonut.map(seg => (
+                          <div key={seg.label} className="flex items-center gap-1.5">
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${seg.dotClassName}`} />
+                            <span className="text-[10px] uppercase tracking-wide text-muted-foreground truncate">{seg.label}</span>
+                            <span className="ml-auto text-[11px] font-semibold tabular-nums text-foreground">{seg.value}</span>
                           </div>
-                          <div className="h-1.5 w-full bg-accent rounded-full overflow-hidden">
-                            <div className={`h-full ${color} rounded-full transition-all duration-500`} style={{ width: `${pct}%` }} />
-                          </div>
-                        </div>
-                      );
-                    })}
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Reports per day */}
+                  <div className="bg-card border border-border/60 rounded-lg p-4 flex flex-col">
+                    <h3 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Reports · 14 Days</h3>
+                    <div className="flex-1 flex items-end justify-between gap-4 mt-4">
+                      <div>
+                        <p className="text-2xl font-semibold tabular-nums text-foreground">{reportsSparklineTotal}</p>
+                        <p className="text-[10px] uppercase tracking-wide text-muted-foreground mt-0.5">Reports filed</p>
+                      </div>
+                      <Sparkline data={reportsSparkline} width={160} height={48} />
+                    </div>
                   </div>
                 </div>
 
-                {/* Recent bugs */}
-                <div className="bg-card border border-border rounded p-4">
-                  <h3 className="text-xs font-semibold text-foreground mb-3">Recent Activity</h3>
-                  <div className="space-y-1.5">
-                    {sync.bugReports.slice(0, 5).map(bug => (
+                {/* Latest reports (compact) */}
+                <div className="bg-card border border-border/60 rounded-lg p-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Latest Reports</h3>
+                    <button
+                      onClick={() => setActiveTab('tester_center')}
+                      className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      View all in Tester Center <ArrowRight className="w-3 h-3" />
+                    </button>
+                  </div>
+                  <div className="space-y-1">
+                    {latestReports.map(bug => (
                       <button
                         key={bug.id}
                         onClick={() => setActiveTab('tester_center')}
@@ -353,11 +413,14 @@ export default function TesterDashboard() {
                         <Bug className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                         <div className="flex-1 min-w-0">
                           <p className="text-xs font-medium text-foreground truncate">{bug.title}</p>
-                          <p className="text-[10px] text-muted-foreground">{bug.status || 'New'} · {bug.severity || 'Moderate'}</p>
+                          <p className="text-[10px] text-muted-foreground">
+                            <span className={['New', 'Reopened'].includes(bug.status) ? 'text-red-400 font-semibold' : ''}>{bug.status || 'New'}</span>
+                            {' · '}{bug.severity || 'Moderate'}
+                          </p>
                         </div>
                       </button>
                     ))}
-                    {sync.bugReports.length === 0 && <p className="text-xs text-muted-foreground text-center py-4">No recent activity</p>}
+                    {latestReports.length === 0 && <p className="text-xs text-muted-foreground text-center py-4">No reports yet</p>}
                   </div>
                 </div>
               </div>
@@ -415,6 +478,7 @@ export default function TesterDashboard() {
                     )}
                   </div>
                 </div>
+              </div>
               </div>
             </div>
           )}
@@ -516,6 +580,7 @@ export default function TesterDashboard() {
             </div>
           )}
         </main>
+        <AppVersionFooter />
       </div>
       {showTutorial && (
         <OnboardingTutorial role="Tester" onClose={() => setShowTutorial(false)} />

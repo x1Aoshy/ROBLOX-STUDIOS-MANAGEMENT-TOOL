@@ -26,9 +26,11 @@ import { createClient } from "@/lib/supabase/client";
 import { roleHome, syncRoleMetadata, resolveProfile } from "@/lib/supabase/sync-role";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AppSidebar } from "@/components/AppSidebar";
+import { AppVersionFooter } from "@/components/AppVersionFooter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Sparkline, MiniBarChart, DonutChart } from "@/components/ui/charts";
 
 // central hook & custom components
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
@@ -259,6 +261,32 @@ export default function DeveloperDashboard() {
     : newBugCount > 0 ? 'red' as const
     : null;
 
+  // Overview chart data
+  const myTaskDonut = [
+    { status: 'Todo', className: 'stroke-foreground/30', dotClassName: 'bg-foreground/30' },
+    { status: 'In Progress', className: 'stroke-yellow-500', dotClassName: 'bg-yellow-500' },
+    { status: 'In Review', className: 'stroke-blue-400', dotClassName: 'bg-blue-400' },
+    { status: 'Needs Revision', className: 'stroke-red-400', dotClassName: 'bg-red-400' },
+    { status: 'Completed', className: 'stroke-green-500', dotClassName: 'bg-green-500' },
+  ].map(seg => ({ ...seg, value: myTasks.filter(t => t.status === seg.status).length }));
+
+  const bugSparkline = Array.from({ length: 14 }, (_, i) => {
+    const day = new Date();
+    day.setDate(day.getDate() - (13 - i));
+    const key = day.toDateString();
+    return sync.bugReports.filter(b => b.createdAt && new Date(b.createdAt).toDateString() === key).length;
+  });
+  const bugSparklineTotal = bugSparkline.reduce((a, b) => a + b, 0);
+
+  const bugsOnly = sync.bugReports.filter(b => b.type !== 'Feedback');
+  const bugStatusBars = [
+    { label: 'New', value: bugsOnly.filter(b => b.status === 'New').length, barClassName: 'bg-foreground/60' },
+    { label: 'Reopened', value: bugsOnly.filter(b => b.status === 'Reopened').length, barClassName: 'bg-red-400' },
+    { label: 'In Progress', value: bugsOnly.filter(b => b.status === 'In Progress').length, barClassName: 'bg-blue-400' },
+    { label: 'Pending Test', value: bugsOnly.filter(b => b.status === 'Fixed Pending to test').length, barClassName: 'bg-yellow-500' },
+    { label: 'Resolved', value: bugsOnly.filter(b => ['Verified Fixed', 'Fixed'].includes(b.status)).length, barClassName: 'bg-green-500' },
+  ];
+
   const markNotificationRead = (id: string | number) => {
     const updated = sync.notifications.map(n => n.id === id ? { ...n, read: true } : n);
     sync.setNotifications(updated);
@@ -313,14 +341,16 @@ export default function DeveloperDashboard() {
           
           </header>
 
-        <main className="p-4 md:p-6 max-w-[1600px] mx-auto w-full min-w-0">
+        <main className="p-4 md:p-6 max-w-[1600px] mx-auto w-full min-w-0 flex-1">
           <div
             key={activeTab}
             className="w-full"
           >
             {/* TAB 1: Overview (Home) */}
             {activeTab === 'home' && (
-              <div className="max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
+              <div className="relative">
+                <div aria-hidden className="surface-grid" />
+                <div className="relative max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
                 
                 {/* Left Column Bento Grid */}
                 <div className="lg:col-span-3 space-y-8">
@@ -427,6 +457,48 @@ export default function DeveloperDashboard() {
                           )}
                         </div>
                       </div>
+                    </div>
+                  </div>
+
+                  {/* Overview charts */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    {/* My tasks by status */}
+                    <div className="bg-card border border-border/60 rounded-lg p-4">
+                      <h3 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">My Tasks by Status</h3>
+                      <div className="mt-4 flex items-center gap-4">
+                        <DonutChart
+                          segments={myTaskDonut}
+                          centerLabel={String(myTasks.length)}
+                          centerSub="tasks"
+                        />
+                        <div className="flex-1 min-w-0 space-y-1.5">
+                          {myTaskDonut.map(seg => (
+                            <div key={seg.status} className="flex items-center gap-1.5">
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${seg.dotClassName}`} />
+                              <span className="text-[10px] uppercase tracking-wide text-muted-foreground truncate">{seg.status}</span>
+                              <span className="ml-auto text-[11px] font-semibold tabular-nums text-foreground">{seg.value}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Bug activity sparkline */}
+                    <div className="bg-card border border-border/60 rounded-lg p-4 flex flex-col">
+                      <h3 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Bug Activity · 14 Days</h3>
+                      <div className="flex-1 flex items-end justify-between gap-4 mt-4">
+                        <div>
+                          <p className="text-2xl font-semibold tabular-nums text-foreground">{bugSparklineTotal}</p>
+                          <p className="text-[10px] uppercase tracking-wide text-muted-foreground mt-0.5">Reports filed</p>
+                        </div>
+                        <Sparkline data={bugSparkline} width={140} height={44} />
+                      </div>
+                    </div>
+
+                    {/* Bugs by status */}
+                    <div className="bg-card border border-border/60 rounded-lg p-4">
+                      <h3 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-4">Bugs by Status</h3>
+                      <MiniBarChart items={bugStatusBars} />
                     </div>
                   </div>
 
@@ -538,6 +610,7 @@ export default function DeveloperDashboard() {
                       })()}
                     </div>
                   </div>
+                </div>
                 </div>
               </div>
             )}
@@ -653,6 +726,7 @@ export default function DeveloperDashboard() {
             )}
           </div>
         </main>
+        <AppVersionFooter />
       </div>
       {showTutorial && (
         <OnboardingTutorial role="Developer" onClose={() => setShowTutorial(false)} />

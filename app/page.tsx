@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label"
 import { Loader2, ShieldAlert, Lock, Check, Eye, EyeOff, ArrowLeft } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import { roleHome, syncRoleMetadata, resolveProfile } from "@/lib/supabase/sync-role"
+import { AppVersionFooter } from "@/components/AppVersionFooter"
 
 const DEFAULT_PASSWORDS = ["1234", "123456", "ZeroDown2024!"]
 
@@ -553,6 +554,9 @@ export default function LoginScreen() {
       <Suspense fallback={<Loader2 className="w-8 h-8 animate-spin text-primary" />}>
         <LoginContent />
       </Suspense>
+      <div className="absolute bottom-0 inset-x-0">
+        <AppVersionFooter />
+      </div>
     </div>
   )
 }

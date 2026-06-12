@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import {
   Inbox, Search, Plus, ChevronLeft, Send,
   Clock, AlertCircle, CheckCircle, Bug, FileText, Video,
-  Download, User, MoreHorizontal, Paperclip, ThumbsUp, ThumbsDown,
+  User, MoreHorizontal, Paperclip, ThumbsUp, ThumbsDown,
   X, Hash, Lightbulb, ArrowRight, Filter
 , ChevronDown, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ import {
   sendMessageDB
 } from '@/lib/db';
 import { FeedbackPanel } from './FeedbackPanel';
+import { AttachmentChips } from './MediaPreview';
 
 // --- Helpers ---
 
@@ -523,6 +524,62 @@ export function BugTicketQueue({
     const userVotedYes = reactions.yes.includes(currentUser.username);
     const userVotedDeny = reactions.deny.includes(currentUser.username);
 
+    // Vote strip / Consensus Check — rendered once, either in the header
+    // (right under Pass/Fail when pending test) or in the body for other states.
+    const renderVoteStrip = (compact: boolean) => (
+      <div
+        className={`${
+          compact
+            ? 'inline-flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4'
+            : 'flex flex-col sm:flex-row sm:items-center justify-between gap-2'
+        } border border-border/60 rounded-md px-3 py-2`}
+      >
+        <p className="text-[11px] text-muted-foreground">
+          {isFixedState ? 'Fix verification' : 'Bug verification'} ·{' '}
+          <span className="text-green-600 font-semibold tabular-nums">{reactions.yes.length} confirmations</span> ·{' '}
+          <span className="text-red-500 font-semibold tabular-nums">{reactions.deny.length} denials</span>
+        </p>
+        {isTester ? (
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => handleVote(selectedBug, 'yes')}
+              aria-label={isFixedState ? 'Confirm the fix works' : 'Confirm the bug reproduces'}
+              className={`flex items-center gap-1.5 h-7 px-2.5 text-[11px] font-medium rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+                userVotedYes
+                  ? 'bg-green-600/15 text-green-600 border-green-600/30 font-semibold'
+                  : 'border-green-600/30 text-green-600 hover:bg-green-600/10'
+              }`}
+            >
+              <ThumbsUp className="w-3 h-3" />
+              <span>{isFixedState ? 'Confirm Fix' : 'Reproduce'}</span>
+            </button>
+            <button
+              onClick={() => {
+                setIsDenyModalOpen(true);
+                setDenyFeedback('');
+              }}
+              aria-label="Deny the fix with a reason"
+              className={`flex items-center gap-1.5 h-7 px-2.5 text-[11px] font-medium rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+                userVotedDeny
+                  ? 'bg-red-500/15 text-red-500 border-red-500/30 font-semibold'
+                  : 'border-red-500/30 text-red-500 hover:bg-red-500/10'
+              }`}
+            >
+              <ThumbsDown className="w-3 h-3" />
+              <span>Deny Fix</span>
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span className={`w-1.5 h-1.5 rounded-full ${reactions.yes.length >= 3 ? 'bg-green-500' : 'bg-yellow-500'}`} aria-hidden="true" />
+            <span>
+              Tester verification: <span className="font-semibold text-foreground tabular-nums">{Math.min(reactions.yes.length, 3)}/3</span>
+            </span>
+          </div>
+        )}
+      </div>
+    );
+
     return (
       <div className="flex-1 flex flex-col h-full bg-background overflow-hidden min-w-0">
         {/* Sticky Header */}
@@ -583,7 +640,7 @@ export function BugTicketQueue({
                 <Button
                   onClick={() => submitComment(selectedBug.id, 'In Progress')}
                   disabled={isSendingComment}
-                  className="h-8 px-3.5 text-xs font-semibold rounded-lg bg-foreground text-background hover:bg-foreground/90 transition-colors"
+                  className="h-8 px-3.5 text-xs font-semibold rounded-md bg-foreground text-background hover:bg-foreground/90 transition-colors"
                 >
                   Accept & Fix
                 </Button>
@@ -593,7 +650,7 @@ export function BugTicketQueue({
                 <Button
                   onClick={() => submitComment(selectedBug.id, 'Fixed Pending to test')}
                   disabled={isSendingComment}
-                  className="h-8 px-3.5 text-xs font-semibold rounded-lg bg-green-600 text-white hover:bg-green-600/90 transition-colors"
+                  className="h-8 px-3.5 text-xs font-semibold rounded-md bg-green-600 hover:bg-green-600/90 text-white transition-colors"
                 >
                   Mark Fixed
                 </Button>
@@ -613,14 +670,14 @@ export function BugTicketQueue({
                         submitComment(selectedBug.id, 'Verified Fixed');
                       }
                     }}
-                    className="h-8 px-3.5 text-xs font-semibold rounded-lg bg-green-600 text-white hover:bg-green-600/90 transition-colors"
+                    className="h-8 px-3.5 text-xs font-semibold rounded-md bg-green-600 hover:bg-green-600/90 text-white transition-colors"
                   >
                     Pass
                   </Button>
                   <Button
                     onClick={() => submitComment(selectedBug.id, 'Reopened')}
                     variant="outline"
-                    className="h-8 px-3.5 text-xs font-semibold rounded-lg border-red-500/30 text-red-500 hover:bg-red-500/10 transition-colors"
+                    className="h-8 px-3.5 text-xs font-semibold rounded-md border-red-500/30 text-red-500 hover:bg-red-500/10 transition-colors"
                   >
                     Fail
                   </Button>
@@ -635,7 +692,7 @@ export function BugTicketQueue({
                     setShowReopenWarning(true);
                   }}
                   variant="outline"
-                  className="h-8 px-3.5 text-xs font-semibold rounded-lg border-yellow-500/30 text-yellow-500 hover:bg-yellow-500/10 transition-colors mr-1"
+                  className="h-8 px-3.5 text-xs font-semibold rounded-md border-yellow-500/30 text-yellow-500 hover:bg-yellow-500/10 transition-colors mr-1"
                 >
                   Reopen
                 </Button>
@@ -655,7 +712,7 @@ export function BugTicketQueue({
                   }
                   submitComment(selectedBug.id, v);
                 }}>
-                  <SelectTrigger className="h-8 w-auto min-w-[110px] text-xs border-border/60 bg-transparent px-2.5 rounded-lg">
+                  <SelectTrigger className="h-8 w-auto min-w-[110px] text-xs border-border/60 bg-transparent px-2.5 rounded-md">
                     <SelectValue placeholder="Set status..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -682,13 +739,20 @@ export function BugTicketQueue({
                   onClick={() => { if (confirm('Delete this report?')) { deleteBugReport(selectedBug.id); setSelectedBugId(null); } }}
                   aria-label="Delete report"
                   title="Delete report"
-                  className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-red-500/10 text-muted-foreground hover:text-red-500 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-red-500/10 text-muted-foreground hover:text-red-500 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
                   <X className="w-4 h-4" />
                 </button>
               )}
             </div>
           </div>
+
+          {/* Consensus check, right below Pass/Fail where the tester decides */}
+          {bugStatus === 'Fixed Pending to test' && (
+            <div className="flex justify-end">
+              {renderVoteStrip(true)}
+            </div>
+          )}
         </div>
 
         {/* Scrollable Content Body */}
@@ -704,72 +768,16 @@ export function BugTicketQueue({
             </div>
           )}
 
-          {/* Attachments / Files */}
+          {/* Attachments / Files (videos & images preview inline, others download) */}
           {selectedBug.files?.length > 0 && (
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mr-1">Attached Evidence</span>
-              {selectedBug.files.map((file: any, idx: number) => (
-                <button
-                  key={idx}
-                  onClick={() => file.url && window.open(file.url, '_blank')}
-                  className="flex items-center gap-1.5 bg-accent/50 hover:bg-accent rounded px-2 py-1 text-[11px] text-foreground transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                >
-                  {file.type === 'video' ? <Video className="w-3 h-3 text-muted-foreground shrink-0" /> : <FileText className="w-3 h-3 text-muted-foreground shrink-0" />}
-                  <span className="truncate max-w-[140px] font-medium">{file.name}</span>
-                  <Download className="w-3 h-3 text-muted-foreground shrink-0" />
-                </button>
-              ))}
+            <div className="space-y-1.5">
+              <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide block">Attached Evidence</span>
+              <AttachmentChips key={selectedBug.id} files={selectedBug.files} />
             </div>
           )}
 
-          {/* Vote strip / Consensus Check (for Pending Test bugs) */}
-          {isBugActive && bugStatus !== 'Not a Bug' && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border border-border/60 rounded-md px-3 py-2">
-              <p className="text-[11px] text-muted-foreground">
-                {isFixedState ? 'Fix verification' : 'Bug verification'} ·{' '}
-                <span className="text-green-600 font-semibold tabular-nums">{reactions.yes.length} confirmations</span> ·{' '}
-                <span className="text-red-500 font-semibold tabular-nums">{reactions.deny.length} denials</span>
-              </p>
-              {isTester ? (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => handleVote(selectedBug, 'yes')}
-                    aria-label={isFixedState ? 'Confirm the fix works' : 'Confirm the bug reproduces'}
-                    className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded border transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
-                      userVotedYes
-                        ? 'bg-green-500/10 text-green-600 border-green-500/20 font-semibold'
-                        : 'border-border/60 hover:bg-accent text-muted-foreground'
-                    }`}
-                  >
-                    <ThumbsUp className="w-3 h-3" />
-                    <span>{isFixedState ? 'Confirm Fix' : 'Reproduce'}</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      setIsDenyModalOpen(true);
-                      setDenyFeedback('');
-                    }}
-                    aria-label="Deny the fix with a reason"
-                    className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded border transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
-                      userVotedDeny
-                        ? 'bg-red-500/10 text-red-500 border-red-500/20 font-semibold'
-                        : 'border-border/60 hover:bg-accent text-muted-foreground'
-                    }`}
-                  >
-                    <ThumbsDown className="w-3 h-3" />
-                    <span>Deny Fix</span>
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                  <span className={`w-1.5 h-1.5 rounded-full ${reactions.yes.length >= 3 ? 'bg-green-500' : 'bg-yellow-500'}`} aria-hidden="true" />
-                  <span>
-                    Tester verification: <span className="font-semibold text-foreground tabular-nums">{Math.min(reactions.yes.length, 3)}/3</span>
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
+          {/* Vote strip / Consensus Check (moved to header while pending test) */}
+          {isBugActive && bugStatus !== 'Fixed Pending to test' && bugStatus !== 'Not a Bug' && renderVoteStrip(false)}
 
           {/* Activity / Comments Timeline */}
           <div className="pt-2 space-y-3">

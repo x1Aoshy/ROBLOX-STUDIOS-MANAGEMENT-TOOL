@@ -29,6 +29,8 @@ import { createClient } from "@/lib/supabase/client";
 import { roleHome, syncRoleMetadata, resolveProfile } from "@/lib/supabase/sync-role";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AppSidebar } from "@/components/AppSidebar";
+import { Sparkline, MiniBarChart, DonutChart } from "@/components/ui/charts";
+import { AppVersionFooter } from "@/components/AppVersionFooter";
 
 // central hook & custom components
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
@@ -577,6 +579,40 @@ export default function AdminDashboard() {
     : newBugCount > 0 ? 'red' as const
     : null;
 
+  // Overview chart data — all derived from the live sync state
+  const trackedBugs = sync.bugReports.filter(b => b.type !== 'Feedback');
+  const inProgressBugCount = trackedBugs.filter(b => b.status === 'In Progress').length;
+  const closedBugCount = trackedBugs.filter(b => ['Verified Fixed', 'Fixed', 'Not a Bug', 'Rejected'].includes(b.status)).length;
+  const bugStatusBreakdown = [
+    { label: 'New / Reopened', count: newBugCount, stroke: 'stroke-red-500/70', dot: 'bg-red-500/70' },
+    { label: 'In Progress', count: inProgressBugCount, stroke: 'stroke-yellow-500/70', dot: 'bg-yellow-500/70' },
+    { label: 'Pending Test', count: pendingBugCount, stroke: 'stroke-amber-500/70', dot: 'bg-amber-500/70' },
+    { label: 'Closed', count: closedBugCount, stroke: 'stroke-green-600/60', dot: 'bg-green-600/60' },
+  ];
+  const activeBugTotal = newBugCount + inProgressBugCount + pendingBugCount;
+
+  const taskBarItems = [
+    { label: 'Open', value: sync.tasks.filter(t => ['Todo', 'In Progress', 'Open'].includes(t.status)).length, barClassName: 'bg-foreground/60' },
+    { label: 'In Review', value: sync.tasks.filter(t => ['In Review', 'Waiting Approval', 'Waiting on Test'].includes(t.status)).length, barClassName: 'bg-blue-400/70' },
+    { label: 'Needs Revision', value: sync.tasks.filter(t => t.status === 'Needs Revision').length, barClassName: 'bg-amber-500/70' },
+    { label: 'Done', value: sync.tasks.filter(t => ['Completed', 'Done', 'Solved'].includes(t.status)).length, barClassName: 'bg-green-600/60' },
+  ];
+
+  // Bugs created per day over the last 14 days, oldest -> today (empty days stay 0)
+  const DAY_MS = 86400000;
+  const sparkToday = new Date();
+  sparkToday.setHours(0, 0, 0, 0);
+  const bugSparkData: number[] = new Array(14).fill(0);
+  trackedBugs.forEach(b => {
+    if (!b.createdAt) return;
+    const created = new Date(b.createdAt);
+    if (isNaN(created.getTime())) return;
+    created.setHours(0, 0, 0, 0);
+    const daysAgo = Math.round((sparkToday.getTime() - created.getTime()) / DAY_MS);
+    if (daysAgo >= 0 && daysAgo < 14) bugSparkData[13 - daysAgo] += 1;
+  });
+  const bugsThisWeek = bugSparkData.slice(7).reduce((a, b) => a + b, 0);
+
   const markNotificationRead = (id: string | number) => {
     const updated = sync.notifications.map(n => n.id === id ? { ...n, read: true } : n);
     sync.setNotifications(updated);
@@ -647,7 +683,9 @@ export default function AdminDashboard() {
             >
               {/* TAB 1: Overview (Home) */}
               {activeTab === 'home' && (
-                <div className="max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
+                <div className="relative">
+                <div aria-hidden className="surface-grid" />
+                <div className="relative max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
                   
                   {/* Left Column Bento Grid */}
                   <div className="lg:col-span-3 space-y-8">
@@ -768,6 +806,50 @@ export default function AdminDashboard() {
                               </p>
                             </div>
                           
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Analytics Row: live charts derived from sync state */}
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                      {/* Bug status distribution donut */}
+                      <div className="bg-card border border-border/60 rounded-lg p-4">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-3">Bug Status Distribution</p>
+                        <div className="flex items-center gap-4">
+                          <DonutChart
+                            segments={bugStatusBreakdown.map(s => ({ value: s.count, className: s.stroke }))}
+                            centerLabel={String(activeBugTotal)}
+                            centerSub="Active"
+                          />
+                          <div className="flex-1 min-w-0 space-y-1.5">
+                            {bugStatusBreakdown.map(s => (
+                              <div key={s.label} className="flex items-center justify-between gap-2">
+                                <span className="flex items-center gap-1.5 min-w-0">
+                                  <span className={`w-2 h-2 rounded-full shrink-0 ${s.dot}`} />
+                                  <span className="text-[10px] uppercase tracking-wide text-muted-foreground truncate">{s.label}</span>
+                                </span>
+                                <span className="text-[11px] font-semibold tabular-nums text-foreground shrink-0">{s.count}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Tasks by status bars */}
+                      <div className="bg-card border border-border/60 rounded-lg p-4">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-3">Tasks by Status</p>
+                        <MiniBarChart items={taskBarItems} />
+                      </div>
+
+                      {/* Bug intake sparkline */}
+                      <div className="bg-card border border-border/60 rounded-lg p-4 flex flex-col">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-3">Bug Reports · Last 14 Days</p>
+                        <div className="flex-1 flex items-end justify-between gap-4">
+                          <Sparkline data={bugSparkData} width={150} height={44} />
+                          <div className="text-right shrink-0">
+                            <p className="text-2xl font-semibold tabular-nums text-foreground leading-none">{bugsThisWeek}</p>
+                            <p className="text-[10px] uppercase tracking-wide text-muted-foreground mt-1">This Week</p>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -905,6 +987,7 @@ export default function AdminDashboard() {
                       </div>
                     </div>
                   </div>
+                </div>
                 </div>
               )}
 
@@ -1226,6 +1309,7 @@ export default function AdminDashboard() {
             </div>
           
         </main>
+        <AppVersionFooter />
       </div>
     </div>
   );
