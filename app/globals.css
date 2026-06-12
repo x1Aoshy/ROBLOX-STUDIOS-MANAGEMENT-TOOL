@@ -204,3 +204,16 @@ body::before {
 @media (prefers-reduced-motion: reduce) {
   .login-aurora-1 { animation: none; }
 }
+
+/* ── Shared sober backdrop for dashboard overviews ──
+   Same language as the login: faint dot grid fading radially. Apply to a
+   relatively-positioned section; content must sit above it. */
+.surface-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
+  background-size: 22px 22px;
+  opacity: 0.4;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 0%, black 20%, transparent 80%);
+}
