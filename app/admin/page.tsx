@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { 
   Users, CheckCircle, LogOut, Settings, Bell, Camera, ShieldAlert,
   Home, Activity, Gamepad2, MessageCircle, ListTodo, Edit2, Trash2,
-  Plus, Send, Menu, ArrowLeft, ImagePlus, User
+  Plus, Send, ArrowLeft, ImagePlus, User
 } from 'lucide-react';
 
 import { 
@@ -27,6 +27,7 @@ import {
 } from "@/lib/db";
 import { createClient } from "@/lib/supabase/client";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { AppSidebar } from "@/components/AppSidebar";
 
 // central hook & custom components
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
@@ -48,7 +49,6 @@ export default function AdminDashboard() {
   const [currentUser, setCurrentUser] = useState<any>(null);
   
   const [activeTab, setActiveTab] = useState<'home' | 'tasks' | 'team' | 'tester_center' | 'roblox' | 'chat' | 'settings'>('home');
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
   
   const [showRecentActivity, setShowRecentActivity] = useState(false);
@@ -568,112 +568,29 @@ export default function AdminDashboard() {
       <BackupPasswordPrompt currentUser={currentUser} onPasswordSet={(p) => setCurrentUser({ ...currentUser, password: p })} />
       {isProfileOpen && <div className="fixed inset-0 z-40" onClick={() => setIsProfileOpen(false)}></div>}
       
-      {/* Mobile Drawer */}
-      
-        {isMobileMenuOpen && (
-          <>
-            <div
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="fixed inset-0 bg-black/60 z-50 md:hidden"
-            />
-            <div
-              className="fixed inset-y-0 left-0 w-64 bg-background border-r border-border z-50 md:hidden flex flex-col p-4"
-            >
-              <div className="h-16 flex items-center justify-between px-2 border-b border-border shrink-0 mb-4">
-                <div className="flex items-center">
-                  <div className="bg-foreground h-7 w-7 rounded flex items-center justify-center shrink-0">
-                    <span className="text-background font-bold text-sm">ZD</span>
-                  </div>
-                  <span className="ml-3 font-bold text-foreground">ZeroDown Hub</span>
-                </div>
-              </div>
-              <nav className="flex-1 flex flex-col gap-1">
-                {[
-                  { id: 'home', icon: Home, label: 'Overview' },
-                  { id: 'tasks', icon: ListTodo, label: 'Task Management' },
-                  { id: 'team', icon: Users, label: 'Manage Team' },
-                  { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount, badgeColor: 'bg-red-400 text-white font-bold' },
-                  { id: 'roblox', icon: Gamepad2, label: 'Game Moderation' },
-                  { id: 'chat', icon: MessageCircle, label: 'Team Chat' }
-                ].map(item => (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      setActiveTab(item.id as any);
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`flex items-center h-11 px-3 rounded-md transition-all duration-200 ${
-                      activeTab === item.id 
-                        ? 'bg-card text-foreground' 
-                        : 'text-muted-foreground hover:text-foreground/80 hover:bg-card'
-                    }`}
-                  >
-                    <item.icon className="w-5 h-5 shrink-0 mr-3" />
-                    <span className="text-sm font-medium flex-1 text-left">{item.label}</span>
-                    {(item.badge ?? 0) > 0 ? (
-                      <span className={`min-w-[20px] h-5 px-1.5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 shadow-sm ${item.badgeColor}`}>
-                        {item.badge}
-                      </span>
-                    ) : null}
-                  </button>
-                ))}
-              </nav>
-            </div>
-          </>
-        )}
-      
-
-      {/* Desktop Sidebar (Hover Expandable) */}
-      <aside className="fixed inset-y-0 left-0 z-50 bg-background border-r border-border w-14 hover:w-52 group overflow-hidden hidden md:flex flex-col transition-all duration-300">
-        <div className="h-20 flex items-center px-4 border-b border-border shrink-0">
-          <div className="bg-foreground h-7 w-7 rounded flex items-center justify-center shrink-0">
-            <span className="text-background font-bold text-sm">ZD</span>
-          </div>
-          <span className="ml-3 font-bold text-foreground whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300">ZeroDown Hub</span>
-        </div>
-        <nav className="flex-1 py-6 flex flex-col gap-1 px-2">
-          {[
-            { id: 'home', icon: Home, label: 'Overview' },
-            { id: 'tasks', icon: ListTodo, label: 'Task Management' },
-            { id: 'team', icon: Users, label: 'Manage Team' },
-            { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount, badgeColor: 'bg-red-400 text-white font-bold' },
-            { id: 'roblox', icon: Gamepad2, label: 'Game Moderation' },
-            { id: 'chat', icon: MessageCircle, label: 'Team Chat' }
-          ].map(item => (
-            <button 
-              key={item.id} 
-              onClick={() => { setActiveTab(item.id as any); }} 
-              className={`flex items-center w-full h-11 px-2.5 rounded-md relative transition-all duration-200 overflow-hidden ${
-                activeTab === item.id ? 'bg-card text-foreground font-semibold shadow-sm' : 'text-muted-foreground hover:text-foreground/80 hover:bg-card'
-              }`}
-            >
-              {activeTab === item.id && <div className="absolute left-0 w-0.5 h-5 bg-foreground rounded-r-sm" />}
-              <div className="relative flex items-center justify-center shrink-0">
-                <item.icon className="w-5 h-5" />
-                {(item.badge ?? 0) > 0 && (
-                  <span className={`absolute -top-1.5 -right-1.5 flex items-center justify-center min-w-[16px] h-[16px] px-1 text-[9px] font-bold rounded-full z-10 transition-all duration-300 group-hover:opacity-0 group-hover:scale-50 shadow-sm ${item.badgeColor}`}>
-                    {item.badge}
-                  </span>
-                )}
-              </div>
-              <span className="ml-3 text-sm font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300">{item.label}</span>
-              {(item.badge ?? 0) > 0 && (
-                <span className={`absolute right-2 hidden group-hover:flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[9.5px] font-bold rounded-full shadow-sm ${item.badgeColor}`}>
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          ))}
-        </nav>
-      </aside>
+      {/* Static icon rail navigation */}
+      <AppSidebar
+        tabs={[
+          { id: 'home', icon: Home, label: 'Overview' },
+          { id: 'tasks', icon: ListTodo, label: 'Task Management' },
+          { id: 'team', icon: Users, label: 'Manage Team' },
+          { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount },
+          { id: 'roblox', icon: Gamepad2, label: 'Game Moderation' },
+          { id: 'chat', icon: MessageCircle, label: 'Team Chat' },
+        ]}
+        activeTab={activeTab}
+        onTabChange={(tab) => setActiveTab(tab as any)}
+        onLogout={handleLogout}
+        onOpenSettings={() => setActiveTab('settings')}
+        settingsActive={activeTab === 'settings'}
+        avatarUrl={currentUser.avatarUrl}
+        username={currentUser.username}
+      />
 
       {/* Main Container */}
-      <div className="flex-1 ml-0 md:ml-14 flex flex-col min-w-0">
+      <div className="flex-1 ml-14 flex flex-col min-w-0">
         <header className="h-12 flex items-center justify-between px-4 md:px-6 border-b border-border bg-background sticky top-0 z-40">
           <div className="flex items-center gap-3">
-            <button onClick={() => setIsMobileMenuOpen(true)} className="md:hidden p-2 -ml-2 text-muted-foreground hover:text-foreground">
-              <Menu className="w-5 h-5" />
-            </button>
             <h1 className="text-sm font-semibold text-foreground">
               {activeTab === 'home' ? 'Overview' : 
                activeTab === 'chat' ? 'Chat' : 
