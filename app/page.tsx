@@ -107,6 +107,13 @@ function LoginContent() {
         return
       }
 
+      // A confirmed-pending account would also fail the legacy fallback below
+      // with a misleading "invalid credentials" — surface the real cause here.
+      if (authError?.code === "email_not_confirmed") {
+        failLogin("Account pending email verification", toastId)
+        return
+      }
+
       // 2. Legacy fallback: users not yet migrated to Supabase Auth.
       // SECURITY DEBT: verifies plaintext credentials against the users table from
       // the browser; must move to a server route + hashed column (see SECURITY.md)
@@ -123,7 +130,9 @@ function LoginContent() {
       }
 
       const authPassword = toAuthPassword(cleanPassword)
-      const targetEmail = dbUser.email || syntheticEmail
+      // Auth normalizes emails to lowercase on signUp; match it so a
+      // mixed-case dbUser.email can't miss the account it created.
+      const targetEmail = (dbUser.email || syntheticEmail).toLowerCase()
       let userAuthData: any = null
 
       if (!dbUser.auth_id) {
@@ -171,10 +180,32 @@ function LoginContent() {
           }
         }
       } else {
-        // Profile says migrated but auth-first failed: the table password is stale
-        // (e.g. edited by an admin). The Auth password is the source of truth.
-        failLogin("Invalid credentials or login failed", toastId)
-        return
+        // Migrated user, but auth-first missed: their Auth email is the real
+        // one stored on the profile (Discord callback / legacy migration), not
+        // the synthetic `${username}@gmail.com`. Retry against targetEmail
+        // before declaring failure.
+        let { data: linkedAuth, error: linkedError } = await supabase.auth.signInWithPassword({
+          email: targetEmail,
+          password: authPassword,
+        })
+        if ((linkedError || !linkedAuth?.user) && cleanPassword !== authPassword) {
+          ;({ data: linkedAuth, error: linkedError } = await supabase.auth.signInWithPassword({
+            email: targetEmail,
+            password: cleanPassword,
+          }))
+        }
+
+        if (linkedError?.code === "email_not_confirmed") {
+          failLogin("Account pending email verification", toastId)
+          return
+        }
+        if (linkedError || !linkedAuth?.user) {
+          // The table password is stale (e.g. edited by an admin). The Auth
+          // password is the source of truth.
+          failLogin("Invalid credentials or login failed", toastId)
+          return
+        }
+        userAuthData = linkedAuth.user
       }
 
       // Same alignment for the legacy/migration path: the "email already

@@ -32,12 +32,20 @@ export async function syncRoleMetadata(
     return
   }
 
-  const { error } = await supabase.auth.updateUser({
-    data: { role: profile.role, username: profile.username, custom_id: profile.id },
-  })
-  if (error) {
-    // Best effort: never block the login on a metadata write, the profile
-    // checks in each page still enforce the real role.
-    console.warn('Failed to sync auth metadata with profile:', error.message)
+  // Best effort: never block the login on a metadata write (whether updateUser
+  // returns an error or rejects outright, e.g. a network failure), the profile
+  // checks in each page still enforce the real role.
+  try {
+    const { error } = await supabase.auth.updateUser({
+      data: { role: profile.role, username: profile.username, custom_id: profile.id },
+    })
+    if (error) {
+      console.warn('Failed to sync auth metadata with profile:', error.message)
+    }
+  } catch (err) {
+    console.warn(
+      'Failed to sync auth metadata with profile:',
+      err instanceof Error ? err.message : err
+    )
   }
 }
