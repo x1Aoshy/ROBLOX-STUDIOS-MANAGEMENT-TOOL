@@ -298,7 +298,7 @@ function LoginContent() {
   return (
     <div className="w-full max-w-[380px]">
       {!showPasswordChange ? (
-        <div className="relative bg-card border border-border rounded p-8">
+        <div className="relative bg-card/85 backdrop-blur-md border border-border rounded p-8 shadow-sm">
           <div className="space-y-2 text-center pb-5 pt-2">
             <div className="mx-auto bg-primary/10 border border-primary/20 h-10 w-10 rounded flex items-center justify-center mb-4 text-primary font-black text-sm tracking-tight">
               ZD
@@ -413,7 +413,7 @@ function LoginContent() {
         </div>
       ) : (
         <div className="w-full">
-          <div className="bg-card border border-border rounded overflow-hidden relative p-8">
+          <div className="bg-card/85 backdrop-blur-md border border-border rounded overflow-hidden relative p-8 shadow-sm">
             <div className="absolute top-4 right-4 bg-red-500/15 text-red-400 px-2 py-0.5 rounded-full text-[9px] uppercase tracking-wider font-bold flex items-center gap-1">
               <ShieldAlert className="w-3 h-3" />
               <span>Security Update</span>
@@ -513,7 +513,14 @@ function LoginContent() {
 
 export default function LoginScreen() {
   return (
-    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
+    <div className="relative min-h-screen bg-background flex flex-col items-center justify-center p-4 overflow-hidden">
+      {/* Decorative animated backdrop (drifting aurora glows over a faint grid) */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+        <div className="login-grid" />
+        <div className="login-aurora login-aurora-1" />
+        <div className="login-aurora login-aurora-2" />
+        <div className="login-aurora login-aurora-3" />
+      </div>
       <Suspense fallback={<Loader2 className="w-8 h-8 animate-spin text-primary" />}>
         <LoginContent />
       </Suspense>
