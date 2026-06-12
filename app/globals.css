@@ -165,56 +165,42 @@ body::before {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--muted-foreground);
 }
-/* ── Login page animated backdrop ── */
-.login-aurora {
-  position: absolute;
-  border-radius: 9999px;
-  filter: blur(90px);
-  will-change: transform;
-}
-.login-aurora-1 {
-  width: 480px; height: 480px; left: -120px; top: -100px;
-  background: color-mix(in srgb, var(--primary) 55%, transparent);
-  opacity: 0.2;
-  animation: aurora-drift-a 22s ease-in-out infinite;
-}
-.login-aurora-2 {
-  width: 420px; height: 420px; right: -100px; bottom: -120px;
-  background: color-mix(in srgb, #b8956a 60%, transparent);
-  opacity: 0.16;
-  animation: aurora-drift-b 26s ease-in-out infinite;
-}
-.login-aurora-3 {
-  width: 320px; height: 320px; left: 52%; top: 58%;
-  background: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
-  opacity: 0.1;
-  animation: aurora-drift-c 30s ease-in-out infinite;
-}
-
+/* ── Login page animated backdrop ──
+   Sober helpdesk style: fine dot grid fading radially, plus a single
+   monochrome sheen drifting very slowly. No colored glow blobs. */
 .login-grid {
   position: absolute;
   inset: 0;
-  background-image:
-    linear-gradient(to right, var(--border) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
-  background-size: 44px 44px;
-  opacity: 0.35;
-  mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, black 30%, transparent 75%);
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
+  background-size: 22px 22px;
+  opacity: 0.5;
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 42%, black 25%, transparent 78%);
 }
 
-@keyframes aurora-drift-a {
-  0%, 100% { transform: translate3d(-4%, -3%, 0) scale(1); }
-  50%      { transform: translate3d(7%, 9%, 0) scale(1.12); }
+/* Repurposed layers: one faint foreground-tinted sheen; the rest unused */
+.login-aurora {
+  position: absolute;
+  will-change: transform;
 }
-@keyframes aurora-drift-b {
-  0%, 100% { transform: translate3d(3%, 5%, 0) scale(1.08); }
-  50%      { transform: translate3d(-8%, -6%, 0) scale(0.95); }
+.login-aurora-1 {
+  width: 70vw; height: 70vw;
+  min-width: 560px; min-height: 560px;
+  left: 50%; top: 50%;
+  margin-left: -35vw; margin-top: -35vw;
+  border-radius: 9999px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--foreground) 7%, transparent), transparent 70%);
+  animation: login-sheen 36s ease-in-out infinite;
 }
-@keyframes aurora-drift-c {
-  0%, 100% { transform: translate3d(-6%, 4%, 0) scale(0.96); }
-  50%      { transform: translate3d(5%, -7%, 0) scale(1.1); }
+.login-aurora-2,
+.login-aurora-3 {
+  display: none;
+}
+
+@keyframes login-sheen {
+  0%, 100% { transform: translate3d(-6%, -4%, 0); }
+  50%      { transform: translate3d(6%, 5%, 0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .login-aurora { animation: none; }
+  .login-aurora-1 { animation: none; }
 }
