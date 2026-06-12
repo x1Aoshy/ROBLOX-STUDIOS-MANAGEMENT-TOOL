@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Loader2, ShieldAlert, Lock, Check, Eye, EyeOff, ArrowLeft } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
-import { roleHome, syncRoleMetadata } from "@/lib/supabase/sync-role"
+import { roleHome, syncRoleMetadata, resolveProfile } from "@/lib/supabase/sync-role"
 
 const DEFAULT_PASSWORDS = ["1234", "123456", "ZeroDown2024!"]
 
@@ -81,12 +81,10 @@ function LoginContent() {
       }
 
       if (authData?.user && !authError) {
-        // Prefer the profile row over user_metadata (metadata is client-writable)
-        const { data: profile } = await supabase
-          .from("users")
-          .select("*")
-          .or(`auth_id.eq.${authData.user.id},id.eq.${authData.user.id}`)
-          .maybeSingle()
+        // Prefer the profile row over user_metadata (metadata is client-writable).
+        // Staged lookup: the old .or().maybeSingle() errored out (null) when an
+        // account had duplicate rows, routing users to the wrong dashboard.
+        const profile = await resolveProfile(supabase, authData.user)
 
         const meta = authData.user.user_metadata || {}
         const role = profile?.role || meta.role || "Developer"
