@@ -26,6 +26,7 @@ import {
   deleteFilesFromStorage
 } from "@/lib/db";
 import { createClient } from "@/lib/supabase/client";
+import { roleHome, syncRoleMetadata } from "@/lib/supabase/sync-role";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AppSidebar } from "@/components/AppSidebar";
 
@@ -100,26 +101,41 @@ export default function AdminDashboard() {
         // legacy fallback profile load using metadata custom_id
         const metadataId = user.user_metadata?.custom_id;
         const legacyRole = user.user_metadata?.role;
-        if (legacyRole !== 'Admin') {
-          await supabase.auth.signOut();
+        if (!legacyRole) {
+          // No profile row and no metadata role: nothing authorizes this session
+          await supabase.auth.signOut({ scope: 'local' });
           router.push('/');
           return;
         }
-        
+        if (legacyRole !== 'Admin') {
+          // Metadata authorizes another area: go straight to its home instead
+          // of bouncing through '/' (the middleware would ping-pong the user)
+          router.push(roleHome(legacyRole));
+          return;
+        }
+
         const { data: fallbackProfile } = await supabase
           .from('users')
           .select('*')
           .eq('id', metadataId)
           .maybeSingle();
-          
+
         if (!fallbackProfile) {
-          await supabase.auth.signOut();
+          await supabase.auth.signOut({ scope: 'local' });
           router.push('/');
           return;
         }
         profile = fallbackProfile;
-      } else if (profile.role !== 'Admin') {
-        router.push('/');
+      }
+
+      // The profile row is the source of truth. Align auth metadata (used by
+      // proxy.ts) BEFORE any redirect so both guards agree on the role.
+      await syncRoleMetadata(supabase, user, profile);
+
+      if (profile.role !== 'Admin') {
+        // Redirect straight to the correct role home; '/' would let the
+        // middleware bounce the user back here on stale metadata
+        router.push(roleHome(profile.role));
         return;
       }
 
