@@ -484,13 +484,14 @@ export function TicketQueue({
   const renderQueueSidebar = () => (
     <div className="w-full md:w-[200px] shrink-0 border-r border-border bg-background flex flex-col h-full overflow-y-auto">
       {/* Header */}
-      <div className="h-11 flex items-center justify-between px-3 border-b border-border shrink-0">
+      <div className="h-12 flex items-center justify-between px-3 border-b border-border shrink-0">
         <span className="text-xs font-semibold text-foreground">Queues</span>
         {isAdmin && handleCreateTask && (
           <button
             onClick={() => setIsCreating(true)}
-            className="w-6 h-6 flex items-center justify-center rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+            className="w-6 h-6 flex items-center justify-center rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             title="Create ticket"
+            aria-label="Create ticket"
           >
             <Plus className="w-3.5 h-3.5" />
           </button>
@@ -566,10 +567,11 @@ export function TicketQueue({
   const renderTicketList = () => (
     <div className="w-full md:w-[320px] shrink-0 border-r border-border bg-background flex flex-col h-full overflow-hidden">
       {/* Header */}
-      <div className="h-11 flex items-center gap-2 px-3 border-b border-border shrink-0">
+      <div className="h-12 flex items-center gap-2 px-3 border-b border-border shrink-0">
         {/* Mobile back */}
         <button
           onClick={() => setMobileView('queues')}
+          aria-label="Back to queues"
           className="md:hidden w-6 h-6 flex items-center justify-center rounded hover:bg-accent text-muted-foreground"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -591,9 +593,14 @@ export function TicketQueue({
       {activeQueue === 'bugs' ? (
         <div className="flex-1 overflow-y-auto">
           {bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened', 'Fixed Pending to test'].includes(b.status)).length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full text-center px-4">
-              <Bug className="w-5 h-5 text-muted-foreground mb-2" />
-              <p className="text-xs text-muted-foreground">No open bugs</p>
+            <div className="flex flex-col items-center justify-center h-full text-center px-4 select-none">
+              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-lg border border-border/60 bg-card">
+                <Bug className="w-5 h-5 stroke-[1.2] text-muted-foreground" aria-hidden="true" />
+              </div>
+              <h4 className="text-sm font-semibold text-foreground">No open bugs</h4>
+              <p className="mt-1 max-w-[200px] text-xs leading-relaxed text-muted-foreground">
+                New and reopened reports will show up here.
+              </p>
             </div>
           ) : (
             bugReports
@@ -623,9 +630,14 @@ export function TicketQueue({
         /* Normal ticket list */
         <div className="flex-1 overflow-y-auto">
           {displayList.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full text-center px-4">
-              <Inbox className="w-5 h-5 text-muted-foreground mb-2" />
-              <p className="text-xs text-muted-foreground">No tickets</p>
+            <div className="flex flex-col items-center justify-center h-full text-center px-4 select-none">
+              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-lg border border-border/60 bg-card">
+                <Inbox className="w-5 h-5 stroke-[1.2] text-muted-foreground" aria-hidden="true" />
+              </div>
+              <h4 className="text-sm font-semibold text-foreground">Queue is clear</h4>
+              <p className="mt-1 max-w-[200px] text-xs leading-relaxed text-muted-foreground">
+                {searchQuery ? 'No tickets match your search.' : 'No tickets in this queue right now.'}
+              </p>
             </div>
           ) : (
             displayList.map(task => (
@@ -683,10 +695,15 @@ export function TicketQueue({
   const renderTicketDetail = () => {
     if (!selectedTicket) {
       return (
-        <div className="flex-1 flex items-center justify-center bg-background">
-          <div className="text-center">
-            <Hash className="w-6 h-6 text-muted-foreground mx-auto mb-2" />
-            <p className="text-xs text-muted-foreground">Select a ticket</p>
+        <div className="flex-1 flex items-center justify-center bg-background select-none">
+          <div className="flex flex-col items-center text-center px-4">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-lg border border-border/60 bg-card">
+              <Hash className="w-5 h-5 stroke-[1.2] text-muted-foreground" aria-hidden="true" />
+            </div>
+            <h4 className="text-sm font-semibold text-foreground">No ticket selected</h4>
+            <p className="mt-1 max-w-[220px] text-xs leading-relaxed text-muted-foreground">
+              Pick a ticket from the list to see its details and timeline.
+            </p>
           </div>
         </div>
       );
@@ -703,6 +720,7 @@ export function TicketQueue({
             {/* Mobile back */}
             <button
               onClick={() => setMobileView('list')}
+              aria-label="Back to ticket list"
               className="md:hidden w-6 h-6 flex items-center justify-center rounded hover:bg-accent text-muted-foreground mt-0.5"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -892,7 +910,8 @@ export function TicketQueue({
           <div className="shrink-0 border-t border-border px-3 py-2 flex items-center gap-2 bg-background">
             <button
               onClick={handleFileUpload}
-              className="w-7 h-7 flex items-center justify-center rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors shrink-0"
+              aria-label="Upload file"
+              className="w-7 h-7 flex items-center justify-center rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               title="Upload file"
             >
               <Paperclip className="w-4 h-4" />
@@ -908,7 +927,8 @@ export function TicketQueue({
             <button
               onClick={handleSendMessage}
               disabled={!messageInput.trim()}
-              className="w-7 h-7 flex items-center justify-center rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors disabled:opacity-30 shrink-0"
+              aria-label="Send message"
+              className="w-7 h-7 flex items-center justify-center rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors disabled:opacity-30 shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
               <Send className="w-4 h-4" />
             </button>

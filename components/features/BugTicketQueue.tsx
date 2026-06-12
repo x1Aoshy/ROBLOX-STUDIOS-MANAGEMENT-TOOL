@@ -5,7 +5,7 @@ import {
   Clock, AlertCircle, CheckCircle, Bug, FileText, Video,
   Download, User, MoreHorizontal, Paperclip, ThumbsUp, ThumbsDown,
   X, Hash, Lightbulb, ArrowRight, Filter
-, ChevronDown } from 'lucide-react';
+, ChevronDown, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -123,11 +123,15 @@ export function BugTicketQueue({
   const isDev = !isTester && !isAdmin;
 
   // State
-  const [activeQueue, setActiveQueue] = useState<BugQueueType>(isTester ? 'my_reports' : 'new');
+  const [activeQueue, setActiveQueue] = useState<BugQueueType>(isAdmin ? 'new' : 'my_reports');
   const [selectedBugId, setSelectedBugId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [commentInput, setCommentInput] = useState('');
   const [isCreating, setIsCreating] = useState(false);
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+  const [isSendingComment, setIsSendingComment] = useState(false);
+  const [isAttachingFile, setIsAttachingFile] = useState(false);
+  const [isSubmittingDeny, setIsSubmittingDeny] = useState(false);
   const [showFeedbackPanel, setShowFeedbackPanel] = useState(false);
   const [mobileView, setMobileView] = useState<'queues' | 'list' | 'detail'>('queues');
   const commentsEndRef = useRef<HTMLDivElement>(null);
@@ -213,6 +217,7 @@ export function BugTicketQueue({
   // --- Handlers ---
 
   const submitComment = async (bugId: number, nextStatus?: string) => {
+    if (isSendingComment) return;
     const bug = bugReports.find(b => b.id === bugId);
     if (!bug) return;
 
@@ -228,18 +233,23 @@ export function BugTicketQueue({
       updatedComments = appendComment(updatedComments, `${currentUser.username} updated status to ${nextStatus}`, 'System', 'Log');
     }
 
-    await updateBugReport(bugId, {
-      status: finalStatus,
-      adminComment: updatedComments,
-      adminId: currentUser.id,
-    });
+    setIsSendingComment(true);
+    try {
+      await updateBugReport(bugId, {
+        status: finalStatus,
+        adminComment: updatedComments,
+        adminId: currentUser.id,
+      });
 
-    setBugReports(prev => prev.map(b => b.id === bugId ? {
-      ...b, status: finalStatus, adminComment: updatedComments, adminId: currentUser.id,
-    } : b));
+      setBugReports(prev => prev.map(b => b.id === bugId ? {
+        ...b, status: finalStatus, adminComment: updatedComments, adminId: currentUser.id,
+      } : b));
 
-    setCommentInput('');
-    if (nextStatus) toast.success(`Status → ${nextStatus}`);
+      setCommentInput('');
+      if (nextStatus) toast.success(`Status → ${nextStatus}`);
+    } finally {
+      setIsSendingComment(false);
+    }
   };
 
   const handleVote = async (bug: any, voteType: 'yes' | 'deny', denyText?: string) => {
@@ -290,41 +300,59 @@ export function BugTicketQueue({
   };
 
   const onAttachFile = async (type: 'video' | 'file') => {
-    if (handleAttachReportFile) {
+    if (handleAttachReportFile && !isAttachingFile) {
+      setIsAttachingFile(true);
       toast.loading(`Attaching ${type}...`);
-      const fileObj = await handleAttachReportFile(type);
-      toast.dismiss();
-      if (fileObj) {
-        setNewReport(prev => ({ ...prev, files: [...prev.files, fileObj] }));
+      try {
+        const fileObj = await handleAttachReportFile(type);
+        toast.dismiss();
+        if (fileObj) {
+          setNewReport(prev => ({ ...prev, files: [...prev.files, fileObj] }));
+        }
+      } finally {
+        setIsAttachingFile(false);
       }
     }
   };
 
   const submitNewReport = async () => {
-    if (!newReport.title || !newReport.description) {
-      return toast.warning('Title and description required');
+    if (isSubmittingReport) return;
+    const title = newReport.title.trim();
+    if (title.length < 4) {
+      return toast.warning('Title must be at least 4 characters long');
+    }
+    if (title.length > 200) {
+      return toast.warning('Title must be 200 characters or fewer');
+    }
+    if (!newReport.description.trim()) {
+      return toast.warning('Steps to reproduce are required');
     }
     if (createBugReport) {
-      await createBugReport({
-        title: newReport.title,
-        description: newReport.description,
-        type: newReport.type,
-        status: 'New',
-        reporterId: currentUser.id,
-        severity: newReport.type === 'Bug' ? newReport.severity : null,
-        platform: newReport.type === 'Bug' ? newReport.platform : null,
-        files: newReport.files,
-      });
-      setIsCreating(false);
-      setNewReport({ title: '', description: '', severity: 'Moderate', platform: 'Desktop', type: 'Bug', files: [] });
-      toast.success('Report submitted');
+      setIsSubmittingReport(true);
+      try {
+        await createBugReport({
+          title,
+          description: newReport.description,
+          type: newReport.type,
+          status: 'New',
+          reporterId: currentUser.id,
+          severity: newReport.type === 'Bug' ? newReport.severity : null,
+          platform: newReport.type === 'Bug' ? newReport.platform : null,
+          files: newReport.files,
+        });
+        setIsCreating(false);
+        setNewReport({ title: '', description: '', severity: 'Moderate', platform: 'Desktop', type: 'Bug', files: [] });
+        toast.success('Report submitted');
+      } finally {
+        setIsSubmittingReport(false);
+      }
     }
   };
 
   // --- Queue definitions ---
   const queues: { id: BugQueueType; label: string; icon: React.ReactNode; count: number }[] = [
     { id: 'new', label: 'New Reports', icon: <AlertCircle className="w-4 h-4" />, count: counts.new },
-    ...(isTester ? [{ id: 'my_reports' as BugQueueType, label: 'My Submissions', icon: <Inbox className="w-4 h-4" />, count: counts.my_reports }] : []),
+    ...(!isAdmin ? [{ id: 'my_reports' as BugQueueType, label: 'My Submissions', icon: <Inbox className="w-4 h-4" />, count: counts.my_reports }] : []),
     { id: 'in_progress', label: 'In Progress', icon: <Clock className="w-4 h-4" />, count: counts.in_progress },
     { id: 'pending_test', label: 'Pending Test', icon: <Bug className="w-4 h-4" />, count: counts.pending_test },
     { id: 'closed', label: 'Closed / Fixed', icon: <CheckCircle className="w-4 h-4" />, count: counts.closed },
@@ -333,21 +361,23 @@ export function BugTicketQueue({
   // ====== QUEUE SIDEBAR ======
   const renderQueueSidebar = () => (
     <div className="w-full md:w-[180px] shrink-0 border-r border-border/60 bg-background flex flex-col h-full overflow-y-auto">
-      <div className="h-11 flex items-center justify-between px-3 border-b border-border/60 shrink-0">
+      <div className="h-12 flex items-center justify-between px-3 border-b border-border/60 shrink-0">
         <span className="text-xs font-semibold text-foreground">Bug Queues</span>
         <div className="flex gap-1">
           <button
             onClick={() => setShowFeedbackPanel(!showFeedbackPanel)}
-            className={`w-6 h-6 flex items-center justify-center rounded transition-colors ${showFeedbackPanel ? 'bg-primary text-primary-foreground' : 'hover:bg-accent text-muted-foreground hover:text-foreground'}`}
+            className={`w-6 h-6 flex items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${showFeedbackPanel ? 'bg-primary text-primary-foreground' : 'hover:bg-accent text-muted-foreground hover:text-foreground'}`}
             title="Feedback Panel"
+            aria-label="Toggle feedback panel"
           >
             <Lightbulb className="w-3.5 h-3.5" />
           </button>
-          {isTester && createBugReport && (
+          {!isAdmin && createBugReport && (
             <button
               onClick={() => setIsCreating(true)}
-              className="w-6 h-6 flex items-center justify-center rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+              className="w-6 h-6 flex items-center justify-center rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               title="Report bug"
+              aria-label="Report bug"
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
@@ -364,7 +394,7 @@ export function BugTicketQueue({
               setSelectedBugId(null);
               setMobileView('list');
             }}
-            className={`w-full flex items-center gap-2.5 px-3 py-2 text-xs transition-colors ${
+            className={`w-full flex items-center gap-2.5 px-3 py-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring ${
               activeQueue === q.id
                 ? 'bg-accent text-foreground font-medium'
                 : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
@@ -391,9 +421,10 @@ export function BugTicketQueue({
   // ====== BUG LIST ======
   const renderBugList = () => (
     <div className="w-full flex flex-col h-full overflow-hidden bg-background">
-      <div className="h-11 flex items-center gap-2 px-3 border-b border-border/60 shrink-0">
+      <div className="h-12 flex items-center gap-2 px-3 border-b border-border/60 shrink-0">
         <button
           onClick={() => setMobileView('queues')}
+          aria-label="Back to queues"
           className="md:hidden w-6 h-6 flex items-center justify-center rounded hover:bg-accent text-muted-foreground"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -413,9 +444,14 @@ export function BugTicketQueue({
 
       <div className="flex-1 overflow-y-auto">
         {bugList.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-center px-4">
-            <Bug className="w-5 h-5 text-muted-foreground mb-2" />
-            <p className="text-xs text-muted-foreground">No bugs in this queue</p>
+          <div className="flex flex-col items-center justify-center h-full text-center px-4 select-none">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-lg border border-border/60 bg-card">
+              <Bug className="w-5 h-5 stroke-[1.2] text-muted-foreground" aria-hidden="true" />
+            </div>
+            <h4 className="text-sm font-semibold text-foreground">Queue is clear</h4>
+            <p className="mt-1 max-w-[200px] text-xs leading-relaxed text-muted-foreground">
+              {searchQuery ? 'No reports match your search.' : 'No reports in this queue right now.'}
+            </p>
           </div>
         ) : (
           bugList.map(bug => (
@@ -465,10 +501,15 @@ export function BugTicketQueue({
   const renderBugDetail = () => {
     if (!selectedBug) {
       return (
-        <div className="flex-1 flex items-center justify-center bg-background">
-          <div className="text-center">
-            <Bug className="w-6 h-6 text-muted-foreground mx-auto mb-2" />
-            <p className="text-xs text-muted-foreground">Select a bug report</p>
+        <div className="flex-1 flex items-center justify-center bg-background select-none">
+          <div className="flex flex-col items-center text-center px-4">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-lg border border-border/60 bg-card">
+              <Bug className="w-5 h-5 stroke-[1.2] text-muted-foreground" aria-hidden="true" />
+            </div>
+            <h4 className="text-sm font-semibold text-foreground">No report selected</h4>
+            <p className="mt-1 max-w-[220px] text-xs leading-relaxed text-muted-foreground">
+              Pick a report from the list to see its details, evidence and timeline.
+            </p>
           </div>
         </div>
       );
@@ -491,6 +532,7 @@ export function BugTicketQueue({
               <div className="flex items-center gap-2 flex-wrap">
                 <button
                   onClick={() => setMobileView('list')}
+                  aria-label="Back to report list"
                   className="md:hidden w-6 h-6 flex items-center justify-center rounded hover:bg-accent text-muted-foreground shrink-0"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -523,6 +565,7 @@ export function BugTicketQueue({
               {isDev && isBugActive && bugStatus !== 'In Progress' && (
                 <Button
                   onClick={() => submitComment(selectedBug.id, 'In Progress')}
+                  disabled={isSendingComment}
                   className="h-8 px-3.5 text-xs font-semibold rounded-lg bg-foreground text-background hover:bg-foreground/90 transition-colors"
                 >
                   Accept & Fix
@@ -532,6 +575,7 @@ export function BugTicketQueue({
               {isDev && isBugActive && (
                 <Button
                   onClick={() => submitComment(selectedBug.id, 'Fixed Pending to test')}
+                  disabled={isSendingComment}
                   className="h-8 px-3.5 text-xs font-semibold rounded-lg bg-green-600 text-white hover:bg-green-600/90 transition-colors"
                 >
                   Mark Fixed
@@ -619,7 +663,9 @@ export function BugTicketQueue({
               {isAdmin && deleteBugReport && (
                 <button
                   onClick={() => { if (confirm('Delete this report?')) { deleteBugReport(selectedBug.id); setSelectedBugId(null); } }}
-                  className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-red-500/10 text-muted-foreground hover:text-red-500 transition-colors"
+                  aria-label="Delete report"
+                  title="Delete report"
+                  className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-red-500/10 text-muted-foreground hover:text-red-500 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -694,36 +740,44 @@ export function BugTicketQueue({
                   Currently: <span className="text-green-600 font-semibold">{reactions.yes.length} Confirmations</span> and <span className="text-red-500 font-semibold">{reactions.deny.length} Denials</span>.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  disabled={!isTester}
-                  onClick={() => handleVote(selectedBug, 'yes')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
-                    userVotedYes
-                      ? 'bg-green-500/10 text-green-600 border-green-500/20 font-semibold'
-                      : 'border-border/60 hover:bg-accent text-muted-foreground'
-                  } ${!isTester ? 'opacity-50 cursor-not-allowed' : ''}`}
-                >
-                  <ThumbsUp className="w-3.5 h-3.5" />
-                  <span>{isFixedState ? 'Confirm Fix' : 'Reproduce'}</span>
-                </button>
-                <button
-                  disabled={!isTester}
-                  onClick={() => {
-                    if (!isTester) return;
-                    setIsDenyModalOpen(true);
-                    setDenyFeedback('');
-                  }}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
-                    userVotedDeny
-                      ? 'bg-red-500/10 text-red-500 border-red-500/20 font-semibold'
-                      : 'border-border/60 hover:bg-accent text-muted-foreground'
-                  } ${!isTester ? 'opacity-50 cursor-not-allowed' : ''}`}
-                >
-                  <ThumbsDown className="w-3.5 h-3.5" />
-                  <span>Deny Fix</span>
-                </button>
-              </div>
+              {isTester ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => handleVote(selectedBug, 'yes')}
+                    aria-label={isFixedState ? 'Confirm the fix works' : 'Confirm the bug reproduces'}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+                      userVotedYes
+                        ? 'bg-green-500/10 text-green-600 border-green-500/20 font-semibold'
+                        : 'border-border/60 hover:bg-accent text-muted-foreground'
+                    }`}
+                  >
+                    <ThumbsUp className="w-3.5 h-3.5" />
+                    <span>{isFixedState ? 'Confirm Fix' : 'Reproduce'}</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setIsDenyModalOpen(true);
+                      setDenyFeedback('');
+                    }}
+                    aria-label="Deny the fix with a reason"
+                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+                      userVotedDeny
+                        ? 'bg-red-500/10 text-red-500 border-red-500/20 font-semibold'
+                        : 'border-border/60 hover:bg-accent text-muted-foreground'
+                    }`}
+                  >
+                    <ThumbsDown className="w-3.5 h-3.5" />
+                    <span>Deny Fix</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <span className={`w-1.5 h-1.5 rounded-full ${reactions.yes.length >= 3 ? 'bg-green-500' : 'bg-yellow-500'}`} aria-hidden="true" />
+                  <span>
+                    Tester verification: <span className="font-semibold text-foreground">{Math.min(reactions.yes.length, 3)}/3</span> confirmations
+                  </span>
+                </div>
+              )}
             </div>
           )}
 
@@ -861,10 +915,11 @@ export function BugTicketQueue({
             />
             <button
               onClick={() => submitComment(selectedBug.id)}
-              disabled={!commentInput.trim()}
-              className="w-10 h-10 flex items-center justify-center rounded-lg bg-primary text-primary-foreground hover:bg-primary/95 transition-colors disabled:opacity-30 shrink-0 shadow-sm"
+              disabled={!commentInput.trim() || isSendingComment}
+              aria-label="Send comment"
+              className="w-10 h-10 flex items-center justify-center rounded-lg bg-primary text-primary-foreground hover:bg-primary/95 transition-colors disabled:opacity-30 shrink-0 shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
-              <Send className="w-4 h-4" />
+              {isSendingComment ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
             </button>
           </div>
         )}
@@ -880,7 +935,7 @@ export function BugTicketQueue({
         <div className="bg-card border border-border rounded max-w-md w-full overflow-hidden">
           <div className="px-4 py-3 border-b border-border flex items-center justify-between">
             <h3 className="text-sm font-semibold text-foreground">Report Bug</h3>
-            <button onClick={() => setIsCreating(false)} className="text-muted-foreground hover:text-foreground">
+            <button onClick={() => setIsCreating(false)} aria-label="Close" className="text-muted-foreground hover:text-foreground">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -941,10 +996,11 @@ export function BugTicketQueue({
               <Label className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Evidence</Label>
               <button
                 onClick={() => onAttachFile('video')}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs border border-border rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+                disabled={isAttachingFile}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs border border-border rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
               >
-                <Paperclip className="w-3.5 h-3.5" />
-                Attach file
+                {isAttachingFile ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Paperclip className="w-3.5 h-3.5" />}
+                {isAttachingFile ? 'Attaching…' : 'Attach file'}
               </button>
               {newReport.files.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mt-1">
@@ -963,8 +1019,12 @@ export function BugTicketQueue({
             <Button onClick={() => setIsCreating(false)} variant="outline" className="h-8 px-3 text-xs font-medium rounded border-border">
               Cancel
             </Button>
-            <Button onClick={submitNewReport} className="h-8 px-3 text-xs font-medium rounded bg-foreground text-background hover:bg-foreground/90">
-              Submit
+            <Button
+              onClick={submitNewReport}
+              disabled={isSubmittingReport || isAttachingFile}
+              className="h-8 px-3 text-xs font-medium rounded bg-foreground text-background hover:bg-foreground/90"
+            >
+              {isSubmittingReport ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Submit'}
             </Button>
           </div>
         </div>
@@ -980,7 +1040,7 @@ export function BugTicketQueue({
         <div className="bg-card border border-border rounded max-w-md w-full overflow-hidden">
           <div className="px-4 py-3 border-b border-border flex items-center justify-between">
             <h3 className="text-sm font-semibold text-foreground">Deny Verification</h3>
-            <button onClick={() => { setIsDenyModalOpen(false); setDenyFeedback(''); }} className="text-muted-foreground hover:text-foreground">
+            <button onClick={() => { setIsDenyModalOpen(false); setDenyFeedback(''); }} aria-label="Close" className="text-muted-foreground hover:text-foreground">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -1002,13 +1062,20 @@ export function BugTicketQueue({
             <Button
               onClick={async () => {
                 if (!denyFeedback.trim()) { toast.warning('Provide a reason'); return; }
-                await handleVote(selectedBug, 'deny', denyFeedback);
-                setIsDenyModalOpen(false);
-                setDenyFeedback('');
+                if (isSubmittingDeny) return;
+                setIsSubmittingDeny(true);
+                try {
+                  await handleVote(selectedBug, 'deny', denyFeedback);
+                  setIsDenyModalOpen(false);
+                  setDenyFeedback('');
+                } finally {
+                  setIsSubmittingDeny(false);
+                }
               }}
+              disabled={isSubmittingDeny}
               className="h-8 px-3 text-xs font-medium rounded bg-red-500/15 text-red-400 border border-red-500/30 hover:bg-red-500/20"
             >
-              Submit Denial
+              {isSubmittingDeny ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Submit Denial'}
             </Button>
           </div>
         </div>
