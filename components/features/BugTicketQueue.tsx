@@ -538,14 +538,10 @@ export function BugTicketQueue({
                   <ChevronLeft className="w-4 h-4" />
                 </button>
                 <span className="text-[10px] text-muted-foreground font-mono font-medium">#{selectedBug.id}</span>
-                <span className={`text-[9px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded border ${
-                  selectedBug.type === 'Feedback'
-                    ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-                    : 'bg-red-500/10 text-red-400 border-red-500/20'
-                }`}>
+                <span className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
                   {selectedBug.type === 'Feedback' ? 'Feedback' : 'Bug'}
                 </span>
-                <span className={`text-[9px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded border flex items-center gap-1 ${statusColor(bugStatus)} bg-current/5 border-current/25`}>
+                <span className={`text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded flex items-center gap-1 ${statusColor(bugStatus)} bg-current/10`}>
                   {statusIcon(bugStatus)}
                   {bugStatus}
                 </span>
@@ -557,6 +553,27 @@ export function BugTicketQueue({
                 )}
               </div>
               <h3 className="text-sm font-semibold text-foreground leading-snug break-words">{selectedBug.title}</h3>
+              <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-muted-foreground">
+                <span className="flex items-center gap-1">
+                  <User className="w-3 h-3" aria-hidden="true" />
+                  {getReporterName(selectedBug.reporterId)}
+                </span>
+                {selectedBug.platform && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{selectedBug.platform}</span>
+                  </>
+                )}
+                {selectedBug.createdAt && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="flex items-center gap-1 tabular-nums">
+                      <Clock className="w-3 h-3" aria-hidden="true" />
+                      {new Date(selectedBug.createdAt).toLocaleDateString()}
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
 
             {/* Actions */}
@@ -677,31 +694,9 @@ export function BugTicketQueue({
         {/* Scrollable Content Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           
-          {/* Key Metadata Stats Card */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-card border border-border/60 rounded-lg p-3 text-[11px] text-muted-foreground">
-            <div>
-              <span className="block text-[9px] uppercase font-semibold tracking-wider text-muted-foreground/75 mb-0.5">Reporter</span>
-              <span className="font-semibold text-foreground">{getReporterName(selectedBug.reporterId)}</span>
-            </div>
-            {selectedBug.platform && (
-              <div>
-                <span className="block text-[9px] uppercase font-semibold tracking-wider text-muted-foreground/75 mb-0.5">Platform</span>
-                <span className="font-semibold text-foreground">{selectedBug.platform}</span>
-              </div>
-            )}
-            {selectedBug.createdAt && (
-              <div>
-                <span className="block text-[9px] uppercase font-semibold tracking-wider text-muted-foreground/75 mb-0.5">Report Date</span>
-                <span className="font-semibold text-foreground tabular-nums">
-                  {new Date(selectedBug.createdAt).toLocaleDateString()}
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Description Card */}
+          {/* Description */}
           {selectedBug.description && (
-            <div className="bg-card border border-border/60 rounded-lg p-4 space-y-2">
+            <div className="border-l-2 border-border/60 pl-3 space-y-1.5">
               <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide block">Description / Steps to Reproduce</span>
               <p className="text-xs text-foreground leading-relaxed whitespace-pre-wrap font-normal">
                 {selectedBug.description}
@@ -711,47 +706,42 @@ export function BugTicketQueue({
 
           {/* Attachments / Files */}
           {selectedBug.files?.length > 0 && (
-            <div className="space-y-2">
-              <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide block">Attached Evidence</span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {selectedBug.files.map((file: any, idx: number) => (
-                  <button
-                    key={idx}
-                    onClick={() => file.url && window.open(file.url, '_blank')}
-                    className="flex items-center gap-2 bg-card border border-border/60 hover:bg-accent rounded-lg p-2.5 text-xs text-foreground transition-colors text-left"
-                  >
-                    {file.type === 'video' ? <Video className="w-4 h-4 text-muted-foreground shrink-0" /> : <FileText className="w-4 h-4 text-muted-foreground shrink-0" />}
-                    <span className="truncate flex-1 font-medium">{file.name}</span>
-                    <Download className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                  </button>
-                ))}
-              </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mr-1">Attached Evidence</span>
+              {selectedBug.files.map((file: any, idx: number) => (
+                <button
+                  key={idx}
+                  onClick={() => file.url && window.open(file.url, '_blank')}
+                  className="flex items-center gap-1.5 bg-accent/50 hover:bg-accent rounded px-2 py-1 text-[11px] text-foreground transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  {file.type === 'video' ? <Video className="w-3 h-3 text-muted-foreground shrink-0" /> : <FileText className="w-3 h-3 text-muted-foreground shrink-0" />}
+                  <span className="truncate max-w-[140px] font-medium">{file.name}</span>
+                  <Download className="w-3 h-3 text-muted-foreground shrink-0" />
+                </button>
+              ))}
             </div>
           )}
 
-          {/* Vote bar / Consensus Check (for Pending Test bugs) */}
+          {/* Vote strip / Consensus Check (for Pending Test bugs) */}
           {isBugActive && bugStatus !== 'Not a Bug' && (
-            <div className="bg-card border border-border/60 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-0.5">
-                <h4 className="text-xs font-semibold text-foreground">
-                  {isFixedState ? 'Fix Verification Status' : 'Bug Verification Status'}
-                </h4>
-                <p className="text-[11px] text-muted-foreground">
-                  Currently: <span className="text-green-600 font-semibold">{reactions.yes.length} Confirmations</span> and <span className="text-red-500 font-semibold">{reactions.deny.length} Denials</span>.
-                </p>
-              </div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border border-border/60 rounded-md px-3 py-2">
+              <p className="text-[11px] text-muted-foreground">
+                {isFixedState ? 'Fix verification' : 'Bug verification'} ·{' '}
+                <span className="text-green-600 font-semibold tabular-nums">{reactions.yes.length} confirmations</span> ·{' '}
+                <span className="text-red-500 font-semibold tabular-nums">{reactions.deny.length} denials</span>
+              </p>
               {isTester ? (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <button
                     onClick={() => handleVote(selectedBug, 'yes')}
                     aria-label={isFixedState ? 'Confirm the fix works' : 'Confirm the bug reproduces'}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+                    className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded border transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
                       userVotedYes
                         ? 'bg-green-500/10 text-green-600 border-green-500/20 font-semibold'
                         : 'border-border/60 hover:bg-accent text-muted-foreground'
                     }`}
                   >
-                    <ThumbsUp className="w-3.5 h-3.5" />
+                    <ThumbsUp className="w-3 h-3" />
                     <span>{isFixedState ? 'Confirm Fix' : 'Reproduce'}</span>
                   </button>
                   <button
@@ -760,13 +750,13 @@ export function BugTicketQueue({
                       setDenyFeedback('');
                     }}
                     aria-label="Deny the fix with a reason"
-                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+                    className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded border transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
                       userVotedDeny
                         ? 'bg-red-500/10 text-red-500 border-red-500/20 font-semibold'
                         : 'border-border/60 hover:bg-accent text-muted-foreground'
                     }`}
                   >
-                    <ThumbsDown className="w-3.5 h-3.5" />
+                    <ThumbsDown className="w-3 h-3" />
                     <span>Deny Fix</span>
                   </button>
                 </div>
@@ -774,7 +764,7 @@ export function BugTicketQueue({
                 <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <span className={`w-1.5 h-1.5 rounded-full ${reactions.yes.length >= 3 ? 'bg-green-500' : 'bg-yellow-500'}`} aria-hidden="true" />
                   <span>
-                    Tester verification: <span className="font-semibold text-foreground">{Math.min(reactions.yes.length, 3)}/3</span> confirmations
+                    Tester verification: <span className="font-semibold text-foreground tabular-nums">{Math.min(reactions.yes.length, 3)}/3</span>
                   </span>
                 </div>
               )}

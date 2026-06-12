@@ -6,9 +6,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { 
-  ListTodo, Clock, CheckCircle, Send, LogOut, 
+  ListTodo, Clock, CheckCircle, Send, 
   Video, FileText, Download, UploadCloud, MessageSquare, 
-  ChevronDown, ChevronUp, Search, Play, Bell, AlertTriangle, User, Settings, 
+  ChevronDown, ChevronUp, Search, Play, AlertTriangle, User, Settings, 
   MessageCircle, Hash, ImagePlus, Camera, Trash2, Smile, Bug, Lightbulb,
   Home, Activity, Inbox, ThumbsUp, ThumbsDown, MessageSquareDashed, Plus,
   ArrowLeft, ShieldAlert
@@ -55,9 +55,6 @@ export default function DeveloperDashboard() {
   const [showRecentActivity, setShowRecentActivity] = useState(false);
   const [showWorkflowMetric, setShowWorkflowMetric] = useState(false);
   const [presenceFilter, setPresenceFilter] = useState<'devs' | 'testers'>('devs');
-
-  const [isProfileOpen, setIsProfileOpen] = useState(false);
-  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
 
   // Settings States
   const [editName, setEditName] = useState("");
@@ -250,19 +247,36 @@ export default function DeveloperDashboard() {
   const activeTasksList = myTasks.filter(t => ['Todo', 'In Progress', 'Needs Revision'].includes(t.status));
   const activeTasksCount = activeTasksList.length;
 
-  const bugReportsCount = sync.bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened', 'Fixed Pending to test'].includes(b.status)).length;
+  const newBugCount = sync.bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened'].includes(b.status)).length;
+  const pendingBugCount = sync.bugReports.filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test').length;
+  const bugReportsCount = newBugCount + pendingBugCount;
+  const bugBadgeVariant = newBugCount > 0 && pendingBugCount > 0 ? 'split' as const
+    : pendingBugCount > 0 ? 'amber' as const
+    : newBugCount > 0 ? 'red' as const
+    : null;
+
+  const markNotificationRead = (id: string | number) => {
+    const updated = sync.notifications.map(n => n.id === id ? { ...n, read: true } : n);
+    sync.setNotifications(updated);
+    localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(updated));
+  };
+  const markAllNotificationsRead = () => {
+    const updated = sync.notifications.map(n => ({ ...n, read: true }));
+    sync.setNotifications(updated);
+    localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(updated));
+    toast.success("All notifications read");
+  };
 
   return (
     <div className="min-h-screen flex bg-background text-foreground font-sans selection:bg-accent relative w-full">
       <BackupPasswordPrompt currentUser={currentUser} onPasswordSet={(p) => setCurrentUser({ ...currentUser, password: p })} />
-      {isProfileOpen && <div className="fixed inset-0 z-40" onClick={() => setIsProfileOpen(false)}></div>}
-      
+
       {/* Static icon rail navigation */}
       <AppSidebar
         tabs={[
           { id: 'home', icon: Home, label: 'Overview' },
           { id: 'tasks', icon: ListTodo, label: 'Task Management', badge: activeTasksCount },
-          { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount },
+          { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount, badgeVariant: bugBadgeVariant },
           { id: 'chat', icon: MessageCircle, label: 'Team Chat' },
         ]}
         activeTab={activeTab}
@@ -272,6 +286,12 @@ export default function DeveloperDashboard() {
         settingsActive={activeTab === 'settings'}
         avatarUrl={currentUser.avatarUrl}
         username={currentUser.username}
+        role={currentUser.role}
+        myStatus={sync.myStatus}
+        onUpdateStatus={sync.handleUpdateStatus}
+        notifications={sync.notifications}
+        onMarkAllNotificationsRead={markAllNotificationsRead}
+        onNotificationClick={markNotificationRead}
       />
 
       {/* Main Container */}
@@ -287,134 +307,7 @@ export default function DeveloperDashboard() {
             </h1>
           </div>
           
-          <div className="relative z-50 flex items-center gap-3">
-            {/* Notifications Drawer */}
-            <div className="relative">
-              <button 
-                onClick={() => { setIsNotificationsOpen(!isNotificationsOpen); setIsProfileOpen(false); }}
-                className="w-9 h-9 rounded bg-accent/50 hover:bg-accent border border-border flex items-center justify-center text-foreground/80 hover:text-foreground focus:outline-none transition-colors relative"
-              >
-                <Bell className="w-4 h-4" />
-                {sync.notifications.filter(n => !n.read).length > 0 && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white font-semibold text-[9px] rounded flex items-center justify-center ring-1 ring-background">
-                    {sync.notifications.filter(n => !n.read).length}
-                  </span>
-                )}
-              </button>
-              
-              <>
-                {isNotificationsOpen && (
-                  <div 
-                    className="absolute right-0 top-full mt-2 w-80 bg-card border border-border rounded-md shadow-lg py-1 z-50"
-                  >
-                    <div className="px-4 py-3 border-b border-border flex justify-between items-center">
-                      <span className="font-semibold text-foreground text-sm">System Alerts</span>
-                      {sync.notifications.some(n => !n.read) && (
-                        <button 
-                          onClick={() => {
-                            const updated = sync.notifications.map(n => ({ ...n, read: true }));
-                            sync.setNotifications(updated);
-                            localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(updated));
-                            toast.success("All notifications read");
-                          }}
-                          className="text-[10px] text-muted-foreground hover:text-foreground hover:underline font-semibold bg-transparent cursor-pointer"
-                        >
-                          Mark all read
-                        </button>
-                      )}
-                    </div>
-                    
-                    <div className="max-h-72 overflow-y-auto divide-y divide-border/50">
-                      {sync.notifications.length === 0 ? (
-                        <div className="px-4 py-8 text-center text-muted-foreground text-xs">
-                          No recent alerts!
-                        </div>
-                      ) : (
-                        sync.notifications.map(n => (
-                          <div 
-                            key={n.id} 
-                            onClick={() => {
-                              const updated = sync.notifications.map(notif => notif.id === n.id ? { ...notif, read: true } : notif);
-                              sync.setNotifications(updated);
-                              localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(updated));
-                              setIsNotificationsOpen(false);
-                            }}
-                            className={`px-4 py-3 cursor-pointer transition-colors text-left ${n.read ? 'bg-transparent hover:bg-accent/30' : 'bg-accent/30 hover:bg-accent/50'}`}
-                          >
-                            <div className="flex justify-between items-start gap-1">
-                              <p className={`text-xs font-semibold ${n.read ? 'text-foreground/80' : 'text-foreground'}`}>{n.title}</p>
-                              {!n.read && <span className="w-1.5 h-1.5 rounded bg-red-500 shrink-0 mt-1" />}
-                            </div>
-                            <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2">{n.description}</p>
-                            <span className="text-[9px] text-muted-foreground/60 block mt-1">{new Date(n.createdAt).toLocaleTimeString()}</span>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                )}
-              </>
-            </div>
-
-            {/* Profile Dropdown */}
-            <button 
-              onClick={() => { setIsProfileOpen(!isProfileOpen); setIsNotificationsOpen(false); }} 
-              className="w-9 h-9 rounded bg-accent border border-border flex items-center justify-center text-xs font-semibold text-foreground/90 focus:outline-none overflow-hidden shrink-0"
-            >
-              {currentUser.avatarUrl ? <img src={currentUser.avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : getInitials(currentUser.username)}
-            </button>
-            <>
-              {isProfileOpen && (
-                <div 
-                  className="absolute right-0 top-full mt-2 w-56 bg-card border border-border rounded-md py-1 z-50 shadow-lg"
-                >
-                  <div className="px-4 py-3 border-b border-border mb-1">
-                    <p className="font-semibold text-foreground text-sm truncate">{currentUser.username}</p>
-                    <p className="text-xs text-muted-foreground truncate capitalize">{currentUser.role}</p>
-                  </div>
-
-                  {/* Status switcher */}
-                  <div className="px-4 py-2 border-b border-border mb-1">
-                    <p className="text-[9px] font-semibold uppercase text-muted-foreground/70 mb-1.5">Presence Status</p>
-                    <div className="flex bg-accent/50 border border-border rounded p-0.5 gap-0.5 w-full">
-                      {(['online', 'dnd', 'snooze'] as const).map(s => {
-                        const title = s === 'online' ? 'Online' : s === 'dnd' ? 'Do Not Disturb' : 'Snooze';
-                        const dotColor = s === 'online' ? 'bg-green-500' : s === 'dnd' ? 'bg-red-400' : 'bg-yellow-500';
-                        return (
-                          <button
-                            key={s}
-                            onClick={(e) => { e.stopPropagation(); sync.handleUpdateStatus(s); }}
-                            title={title}
-                            className={`flex-1 py-1 flex items-center justify-center gap-1 rounded transition-all text-[10px] font-medium ${
-                              sync.myStatus === s 
-                                ? 'bg-card border border-border text-foreground' 
-                                : 'text-muted-foreground opacity-60 hover:opacity-100'
-                            }`}
-                          >
-                            <span className={`w-1.5 h-1.5 rounded ${dotColor}`} />
-                            <span className="capitalize">{s}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="px-1.5">
-                    <button onClick={() => { setActiveTab('settings'); setIsProfileOpen(false); }} className="w-full flex items-center gap-2 px-2.5 py-2 text-sm text-foreground/80 hover:bg-accent hover:text-foreground rounded-md transition-colors">
-                      <Settings className="w-4 h-4" /> Settings
-                    </button>
-                  </div>
-                  <div className="h-px bg-border my-1" />
-                  <div className="px-1.5">
-                    <button onClick={handleLogout} className="w-full flex items-center gap-2 px-2.5 py-2 text-sm text-red-400 hover:bg-red-400/10 hover:text-red-400 rounded-md transition-colors">
-                      <LogOut className="w-4 h-4" /> Log Out
-                    </button>
-                  </div>
-                </div>
-              )}
-            </>
-          </div>
-        </header>
+          </header>
 
         <main className="p-4 md:p-6 max-w-[1600px] mx-auto w-full min-w-0">
           <div
