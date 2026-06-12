@@ -790,6 +790,7 @@ export function TicketQueue({
               {/* Claim button (for devs, if unassigned) */}
               {!selectedTicket.devId && !isAdmin && (
                 <Button
+                  id="tour-start-task-btn"
                   onClick={() => handleClaim(selectedTicket)}
                   className="h-7 px-3 text-[11px] font-medium rounded-md bg-foreground text-background hover:bg-foreground/90 transition-colors"
                 >
@@ -954,6 +955,7 @@ export function TicketQueue({
         {status !== 'Done' && (
           <div className="shrink-0 border-t border-border/60 px-3 py-2 flex items-center gap-2 bg-card">
             <button
+              id="tour-upload-proof-btn"
               onClick={handleFileUpload}
               aria-label="Upload file"
               className="w-7 h-7 flex items-center justify-center rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"

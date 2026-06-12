@@ -51,7 +51,7 @@ const inputClasses =
 const labelClasses =
   'text-[10px] font-medium uppercase tracking-wide text-muted-foreground block';
 
-interface RobloxModerationProps {
+interface RobloxModerationTabProps {
   robloxTargetUser: string;
   setRobloxTargetUser: (value: string) => void;
   robloxModerationReason: string;
@@ -69,7 +69,7 @@ interface RobloxModerationProps {
   handleRobloxAction: (action: RobloxAction, customTarget?: string) => void | Promise<unknown>;
 }
 
-export function RobloxModeration({
+export function RobloxModerationTab({
   robloxTargetUser,
   setRobloxTargetUser,
   robloxModerationReason,
@@ -85,7 +85,7 @@ export function RobloxModeration({
   isSubmittingRoblox,
   fetchActiveBans,
   handleRobloxAction,
-}: RobloxModerationProps) {
+}: RobloxModerationTabProps) {
   // Presentation-only tracking of which action is in flight, so only the
   // active button shows a spinner while every action button is disabled.
   const [pendingAction, setPendingAction] = useState<RobloxAction | null>(null);

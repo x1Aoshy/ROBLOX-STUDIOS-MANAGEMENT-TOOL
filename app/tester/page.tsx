@@ -30,7 +30,7 @@ import { Sparkline, DonutChart } from "@/components/ui/charts";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { ChatSystem } from "@/components/features/ChatSystem";
 import { BugTicketQueue } from "@/components/features/BugTicketQueue";
-import { OnboardingTutorial } from "@/components/features/OnboardingTutorial";
+import { InteractiveTutorial } from "@/components/features/InteractiveTutorial";
 import { BackupPasswordPrompt } from "@/components/features/BackupPasswordPrompt";
 
 const getInitials = (name: string) => {
@@ -583,7 +583,11 @@ export default function TesterDashboard() {
         <AppVersionFooter />
       </div>
       {showTutorial && (
-        <OnboardingTutorial role="Tester" onClose={() => setShowTutorial(false)} />
+        <InteractiveTutorial
+          role="Tester"
+          onClose={() => setShowTutorial(false)}
+          onNavigateToTab={(t) => setActiveTab(t as any)}
+        />
       )}
     </div>
   );

@@ -380,6 +380,7 @@ export function BugTicketQueue({
           </button>
           {!isAdmin && createBugReport && (
             <button
+              id="tour-report-bug-btn"
               onClick={() => setIsCreating(true)}
               className="w-6 h-6 flex items-center justify-center rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               title="Report bug"
@@ -1002,6 +1003,7 @@ export function BugTicketQueue({
               Cancel
             </Button>
             <Button
+              id="tour-submit-bug-btn"
               onClick={submitNewReport}
               disabled={isSubmittingReport || isAttachingFile}
               className="h-8 px-3 text-xs font-medium rounded bg-foreground text-background hover:bg-foreground/90"

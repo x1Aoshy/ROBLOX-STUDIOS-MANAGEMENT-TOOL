@@ -217,3 +217,84 @@ body::before {
   opacity: 0.4;
   mask-image: radial-gradient(ellipse 80% 70% at 50% 0%, black 20%, transparent 80%);
 }
+
+/* ── driver.js tour popover: match the warm earth/stone palette ──
+   Scoped with .devhub-tour-popover so these rules outrank the vendor
+   driver.css regardless of bundle order. No gradients: flat tokens only. */
+.driver-popover.devhub-tour-popover {
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  padding: 16px;
+}
+.driver-popover.devhub-tour-popover .driver-popover-title {
+  font-size: 0.875rem; /* text-sm */
+  font-weight: 600;    /* semibold */
+  color: var(--popover-foreground);
+}
+.driver-popover.devhub-tour-popover .driver-popover-description {
+  font-size: 0.75rem;  /* text-xs */
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+.driver-popover.devhub-tour-popover .driver-popover-progress-text {
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+}
+.driver-popover.devhub-tour-popover .driver-popover-footer button {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  padding: 5px 10px;
+  border-radius: calc(var(--radius) * 0.8);
+  text-shadow: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+/* Sober primary "next/done" button */
+.driver-popover.devhub-tour-popover .driver-popover-next-btn {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border: 1px solid transparent;
+}
+.driver-popover.devhub-tour-popover .driver-popover-next-btn:hover,
+.driver-popover.devhub-tour-popover .driver-popover-next-btn:focus {
+  background: color-mix(in srgb, var(--primary) 90%, transparent);
+  color: var(--primary-foreground);
+}
+/* Ghost prev / skip buttons */
+.driver-popover.devhub-tour-popover .driver-popover-prev-btn,
+.driver-popover.devhub-tour-popover .driver-popover-skip-btn {
+  background: transparent;
+  color: var(--muted-foreground);
+  border: 1px solid transparent;
+}
+.driver-popover.devhub-tour-popover .driver-popover-prev-btn:hover,
+.driver-popover.devhub-tour-popover .driver-popover-prev-btn:focus,
+.driver-popover.devhub-tour-popover .driver-popover-skip-btn:hover,
+.driver-popover.devhub-tour-popover .driver-popover-skip-btn:focus {
+  background: var(--accent);
+  color: var(--foreground);
+}
+/* Corner close (skip) icon button */
+.driver-popover.devhub-tour-popover .driver-popover-close-btn {
+  color: var(--muted-foreground);
+}
+.driver-popover.devhub-tour-popover .driver-popover-close-btn:hover,
+.driver-popover.devhub-tour-popover .driver-popover-close-btn:focus {
+  color: var(--popover-foreground);
+}
+/* Arrow tinted like the popover surface, one rule per facing side */
+.driver-popover.devhub-tour-popover .driver-popover-arrow-side-left {
+  border-left-color: var(--popover);
+}
+.driver-popover.devhub-tour-popover .driver-popover-arrow-side-right {
+  border-right-color: var(--popover);
+}
+.driver-popover.devhub-tour-popover .driver-popover-arrow-side-top {
+  border-top-color: var(--popover);
+}
+.driver-popover.devhub-tour-popover .driver-popover-arrow-side-bottom {
+  border-bottom-color: var(--popover);
+}
