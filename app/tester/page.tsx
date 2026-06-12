@@ -5,10 +5,10 @@ export const dynamic = 'force-dynamic';
 import React, { useState, useEffect } from 'react';
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { 
-  LogOut, Settings, MessageSquare, Bug, 
+import {
+  LogOut, Settings, MessageSquare, Bug,
   Bell, User, Camera, ShieldAlert,
-  Home, Activity, Menu, X
+  Home, Activity
 } from 'lucide-react';
 
 import { 
@@ -20,6 +20,7 @@ import {
 } from "@/lib/db";
 import { createClient } from "@/lib/supabase/client";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { AppSidebar } from "@/components/AppSidebar";
 
 // central hook & custom components
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
@@ -41,7 +42,6 @@ export default function TesterDashboard() {
   const [currentUser, setCurrentUser] = useState<any>(null);
   
   const [activeTab, setActiveTab] = useState<'home' | 'tester_center' | 'chat' | 'settings'>('home');
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
 
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -226,97 +226,22 @@ export default function TesterDashboard() {
       <BackupPasswordPrompt currentUser={currentUser} onPasswordSet={(p) => setCurrentUser({ ...currentUser, password: p })} />
       {isProfileOpen && <div className="fixed inset-0 z-40" onClick={() => setIsProfileOpen(false)}></div>}
       
-      {/* Mobile Drawer */}
-      {isMobileMenuOpen && (
-        <>
-          <div
-            onClick={() => setIsMobileMenuOpen(false)}
-            className="fixed inset-0 bg-black/50 z-50 md:hidden"
-          />
-          <div className="fixed inset-y-0 left-0 w-56 bg-background border-r border-border z-50 md:hidden flex flex-col">
-            <div className="h-14 flex items-center justify-between px-4 border-b border-border shrink-0">
-              <div className="flex items-center gap-2">
-                <div className="bg-foreground h-7 w-7 rounded flex items-center justify-center">
-                  <span className="text-background font-bold text-xs">ZD</span>
-                </div>
-                <span className="font-semibold text-sm text-foreground">ZeroDown</span>
-              </div>
-              <button onClick={() => setIsMobileMenuOpen(false)} className="text-muted-foreground hover:text-foreground">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <nav className="flex-1 py-2 px-2 flex flex-col gap-0.5">
-              {navItems.map(item => (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    setActiveTab(item.id as any);
-                    setIsMobileMenuOpen(false);
-                  }}
-                  className={`flex items-center h-9 px-3 rounded text-xs transition-colors ${
-                    activeTab === item.id 
-                      ? 'bg-accent text-foreground font-medium' 
-                      : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
-                  }`}
-                >
-                  <item.icon className="w-4 h-4 shrink-0 mr-2.5" />
-                  <span className="flex-1 text-left">{item.label}</span>
-                  {(item.badge ?? 0) > 0 && (
-                    <span className="min-w-[18px] h-[18px] px-1 flex items-center justify-center text-[10px] font-semibold rounded bg-foreground/10 text-foreground">
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </nav>
-          </div>
-        </>
-      )}
-
-      {/* Desktop Sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-50 bg-background border-r border-border w-14 hover:w-52 group overflow-hidden hidden md:flex flex-col transition-all duration-200">
-        <div className="h-14 flex items-center px-3.5 border-b border-border shrink-0">
-          <div className="bg-foreground h-7 w-7 rounded flex items-center justify-center shrink-0">
-            <span className="text-background font-bold text-xs">ZD</span>
-          </div>
-          <span className="ml-2.5 font-semibold text-sm text-foreground whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200">ZeroDown</span>
-        </div>
-        <nav className="flex-1 py-3 flex flex-col gap-0.5 px-2">
-          {navItems.map(item => (
-            <button 
-              key={item.id} 
-              onClick={() => setActiveTab(item.id as any)} 
-              className={`flex items-center w-full overflow-hidden h-9 px-2 rounded relative transition-colors ${
-                activeTab === item.id ? 'bg-accent text-foreground font-medium' : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
-              }`}
-            >
-              {activeTab === item.id && <div className="absolute left-0 w-0.5 h-4 bg-foreground rounded-r-sm" />}
-              <div className="relative flex items-center justify-center ml-0.5 shrink-0">
-                <item.icon className="w-4 h-4" />
-                {(item.badge ?? 0) > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 flex items-center justify-center min-w-[14px] h-[14px] px-0.5 text-[8px] font-bold rounded-full bg-foreground/10 text-foreground z-10 group-hover:opacity-0 transition-opacity duration-200">
-                    {item.badge}
-                  </span>
-                )}
-              </div>
-              <span className="ml-3 text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200">{item.label}</span>
-              {(item.badge ?? 0) > 0 && (
-                <span className="absolute right-2 hidden group-hover:flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-semibold rounded bg-foreground/10 text-foreground">
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          ))}
-        </nav>
-      </aside>
+      {/* Static icon rail navigation */}
+      <AppSidebar
+        tabs={navItems}
+        activeTab={activeTab}
+        onTabChange={(tab) => setActiveTab(tab as any)}
+        onLogout={handleLogout}
+        onOpenSettings={() => setActiveTab('settings')}
+        settingsActive={activeTab === 'settings'}
+        avatarUrl={currentUser.avatarUrl}
+        username={currentUser.username}
+      />
 
       {/* Main Container */}
-      <div className="flex-1 ml-0 md:ml-14 flex flex-col min-w-0">
+      <div className="flex-1 ml-14 flex flex-col min-w-0">
         <header className="h-12 flex items-center justify-between px-4 md:px-6 border-b border-border bg-background sticky top-0 z-40">
           <div className="flex items-center gap-2">
-            <button onClick={() => setIsMobileMenuOpen(true)} className="md:hidden p-1.5 -ml-1 text-muted-foreground hover:text-foreground">
-              <Menu className="w-4 h-4" />
-            </button>
             <h1 className="text-sm font-semibold text-foreground">
               {activeTab === 'home' ? 'Overview' : 
                activeTab === 'chat' ? 'Chat' : 

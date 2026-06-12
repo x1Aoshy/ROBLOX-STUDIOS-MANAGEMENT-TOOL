@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { 
   Users, CheckCircle, LogOut, Settings, Bell, Camera, ShieldAlert,
   Home, Activity, Gamepad2, MessageCircle, ListTodo, Edit2, Trash2,
-  Plus, Send, Menu, ArrowLeft, ImagePlus, User
+  Plus
 } from 'lucide-react';
 
 import { 
@@ -27,6 +27,7 @@ import {
 } from "@/lib/db";
 import { createClient } from "@/lib/supabase/client";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { AppSidebar } from "@/components/AppSidebar";
 
 // central hook & custom components
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
@@ -34,6 +35,7 @@ import { ChatSystem } from "@/components/features/ChatSystem";
 import { TicketQueue } from "@/components/features/TicketQueue";
 import { BugTicketQueue } from "@/components/features/BugTicketQueue";
 import { BackupPasswordPrompt } from "@/components/features/BackupPasswordPrompt";
+import { RobloxModeration } from "@/components/features/RobloxModeration";
 
 const getInitials = (name: string) => {
   if (!name) return "U";
@@ -48,7 +50,6 @@ export default function AdminDashboard() {
   const [currentUser, setCurrentUser] = useState<any>(null);
   
   const [activeTab, setActiveTab] = useState<'home' | 'tasks' | 'team' | 'tester_center' | 'roblox' | 'chat' | 'settings'>('home');
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
   
   const [showRecentActivity, setShowRecentActivity] = useState(false);
@@ -568,112 +569,29 @@ export default function AdminDashboard() {
       <BackupPasswordPrompt currentUser={currentUser} onPasswordSet={(p) => setCurrentUser({ ...currentUser, password: p })} />
       {isProfileOpen && <div className="fixed inset-0 z-40" onClick={() => setIsProfileOpen(false)}></div>}
       
-      {/* Mobile Drawer */}
-      
-        {isMobileMenuOpen && (
-          <>
-            <div
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="fixed inset-0 bg-black/60 z-50 md:hidden"
-            />
-            <div
-              className="fixed inset-y-0 left-0 w-64 bg-background border-r border-border z-50 md:hidden flex flex-col p-4"
-            >
-              <div className="h-16 flex items-center justify-between px-2 border-b border-border shrink-0 mb-4">
-                <div className="flex items-center">
-                  <div className="bg-foreground h-7 w-7 rounded flex items-center justify-center shrink-0">
-                    <span className="text-background font-bold text-sm">ZD</span>
-                  </div>
-                  <span className="ml-3 font-bold text-foreground">ZeroDown Hub</span>
-                </div>
-              </div>
-              <nav className="flex-1 flex flex-col gap-1">
-                {[
-                  { id: 'home', icon: Home, label: 'Overview' },
-                  { id: 'tasks', icon: ListTodo, label: 'Task Management' },
-                  { id: 'team', icon: Users, label: 'Manage Team' },
-                  { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount, badgeColor: 'bg-red-400 text-white font-bold' },
-                  { id: 'roblox', icon: Gamepad2, label: 'Game Moderation' },
-                  { id: 'chat', icon: MessageCircle, label: 'Team Chat' }
-                ].map(item => (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      setActiveTab(item.id as any);
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`flex items-center h-11 px-3 rounded-md transition-all duration-200 ${
-                      activeTab === item.id 
-                        ? 'bg-card text-foreground' 
-                        : 'text-muted-foreground hover:text-foreground/80 hover:bg-card'
-                    }`}
-                  >
-                    <item.icon className="w-5 h-5 shrink-0 mr-3" />
-                    <span className="text-sm font-medium flex-1 text-left">{item.label}</span>
-                    {(item.badge ?? 0) > 0 ? (
-                      <span className={`min-w-[20px] h-5 px-1.5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 shadow-sm ${item.badgeColor}`}>
-                        {item.badge}
-                      </span>
-                    ) : null}
-                  </button>
-                ))}
-              </nav>
-            </div>
-          </>
-        )}
-      
-
-      {/* Desktop Sidebar (Hover Expandable) */}
-      <aside className="fixed inset-y-0 left-0 z-50 bg-background border-r border-border w-14 hover:w-52 group overflow-hidden hidden md:flex flex-col transition-all duration-300">
-        <div className="h-20 flex items-center px-4 border-b border-border shrink-0">
-          <div className="bg-foreground h-7 w-7 rounded flex items-center justify-center shrink-0">
-            <span className="text-background font-bold text-sm">ZD</span>
-          </div>
-          <span className="ml-3 font-bold text-foreground whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300">ZeroDown Hub</span>
-        </div>
-        <nav className="flex-1 py-6 flex flex-col gap-1 px-2">
-          {[
-            { id: 'home', icon: Home, label: 'Overview' },
-            { id: 'tasks', icon: ListTodo, label: 'Task Management' },
-            { id: 'team', icon: Users, label: 'Manage Team' },
-            { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount, badgeColor: 'bg-red-400 text-white font-bold' },
-            { id: 'roblox', icon: Gamepad2, label: 'Game Moderation' },
-            { id: 'chat', icon: MessageCircle, label: 'Team Chat' }
-          ].map(item => (
-            <button 
-              key={item.id} 
-              onClick={() => { setActiveTab(item.id as any); }} 
-              className={`flex items-center w-full h-11 px-2.5 rounded-md relative transition-all duration-200 overflow-hidden ${
-                activeTab === item.id ? 'bg-card text-foreground font-semibold shadow-sm' : 'text-muted-foreground hover:text-foreground/80 hover:bg-card'
-              }`}
-            >
-              {activeTab === item.id && <div className="absolute left-0 w-0.5 h-5 bg-foreground rounded-r-sm" />}
-              <div className="relative flex items-center justify-center shrink-0">
-                <item.icon className="w-5 h-5" />
-                {(item.badge ?? 0) > 0 && (
-                  <span className={`absolute -top-1.5 -right-1.5 flex items-center justify-center min-w-[16px] h-[16px] px-1 text-[9px] font-bold rounded-full z-10 transition-all duration-300 group-hover:opacity-0 group-hover:scale-50 shadow-sm ${item.badgeColor}`}>
-                    {item.badge}
-                  </span>
-                )}
-              </div>
-              <span className="ml-3 text-sm font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300">{item.label}</span>
-              {(item.badge ?? 0) > 0 && (
-                <span className={`absolute right-2 hidden group-hover:flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[9.5px] font-bold rounded-full shadow-sm ${item.badgeColor}`}>
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          ))}
-        </nav>
-      </aside>
+      {/* Static icon rail navigation */}
+      <AppSidebar
+        tabs={[
+          { id: 'home', icon: Home, label: 'Overview' },
+          { id: 'tasks', icon: ListTodo, label: 'Task Management' },
+          { id: 'team', icon: Users, label: 'Manage Team' },
+          { id: 'tester_center', icon: ShieldAlert, label: 'Tester Center', badge: bugReportsCount },
+          { id: 'roblox', icon: Gamepad2, label: 'Game Moderation' },
+          { id: 'chat', icon: MessageCircle, label: 'Team Chat' },
+        ]}
+        activeTab={activeTab}
+        onTabChange={(tab) => setActiveTab(tab as any)}
+        onLogout={handleLogout}
+        onOpenSettings={() => setActiveTab('settings')}
+        settingsActive={activeTab === 'settings'}
+        avatarUrl={currentUser.avatarUrl}
+        username={currentUser.username}
+      />
 
       {/* Main Container */}
-      <div className="flex-1 ml-0 md:ml-14 flex flex-col min-w-0">
+      <div className="flex-1 ml-14 flex flex-col min-w-0">
         <header className="h-12 flex items-center justify-between px-4 md:px-6 border-b border-border bg-background sticky top-0 z-40">
           <div className="flex items-center gap-3">
-            <button onClick={() => setIsMobileMenuOpen(true)} className="md:hidden p-2 -ml-2 text-muted-foreground hover:text-foreground">
-              <Menu className="w-5 h-5" />
-            </button>
             <h1 className="text-sm font-semibold text-foreground">
               {activeTab === 'home' ? 'Overview' : 
                activeTab === 'chat' ? 'Chat' : 
@@ -1295,280 +1213,23 @@ export default function AdminDashboard() {
 
               {/* TAB 5: Game Moderation (Roblox API panel) */}
               {activeTab === 'roblox' && (
-                <div className="max-w-[1600px] mx-auto space-y-8 select-none">
-                  
-                  {/* Sync Status Header */}
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-card border border-border/60 p-5 rounded-lg">
-                    <div className="flex items-start gap-4">
-                      <div className="w-12 h-12 rounded-lg bg-accent flex items-center justify-center border border-border/60 shrink-0">
-                        <Gamepad2 className="w-6 h-6 text-foreground" />
-                      </div>
-                      <div>
-                        <h2 className="text-base font-semibold text-foreground">Zero Downuniverse Moderation</h2>
-                        <p className="text-xs text-muted-foreground mt-0.5">Universe Live Cloud Synced and Broadcast Console.</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <span className="flex items-center gap-1.5 bg-green-500/10 text-green-500 border border-green-500/20 rounded-full text-[11px] font-medium px-3 py-1">
-                        <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-                        Open Cloud Synced
-                      </span>
-                      <button 
-                        onClick={fetchActiveBans} 
-                        disabled={isLoadingRobloxBans} 
-                        className="bg-transparent border border-border/60 hover:bg-accent text-foreground font-medium rounded-lg text-xs h-9 px-4 transition-colors disabled:opacity-50"
-                      >
-                        Refresh Bans Registry
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Actions Grid */}
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                    
-                    {/* Announce */}
-                    <div className="bg-card border border-border/60 rounded-lg p-5 flex flex-col justify-between space-y-6">
-                      <div>
-                        <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                          <Send className="w-4 h-4 text-muted-foreground" />
-                          Global Announcement
-                        </h3>
-                        <p className="text-xs text-muted-foreground mt-1">Broadcast an emergency message to all active server nodes inside the game.</p>
-                      </div>
-
-                      <div className="space-y-4">
-                        <div className="space-y-1.5">
-                          <label className="text-[11px] font-medium text-muted-foreground">Announcement Text</label>
-                          <input
-                            value={robloxBroadcastMessage}
-                            onChange={(e) => setRobloxBroadcastMessage(e.target.value)}
-                            placeholder="Announcement message..."
-                            disabled={isSubmittingRoblox}
-                            className="w-full bg-background border border-border text-foreground rounded-lg text-xs h-10 px-3 focus:outline-none focus:ring-1 focus:ring-ring"
-                          />
-                        </div>
-
-                        <div className="space-y-2">
-                          <span className="text-[11px] font-medium text-muted-foreground block">Quick Templates</span>
-                          <div className="flex flex-wrap gap-2">
-                            {[
-                              "Maintenance starting soon! Please save your progress.",
-                              "A new update has been released! Rejoin to get the latest features.",
-                              "Admin alert: Please follow the community rules.",
-                              "Special event active! Double XP is now enabled."
-                            ].map((tpl) => (
-                              <button
-                                key={tpl}
-                                onClick={() => setRobloxBroadcastMessage(tpl)}
-                                type="button"
-                                className="text-[11px] bg-accent/50 hover:bg-accent text-foreground rounded-lg font-medium h-8 px-3 transition-colors max-w-full truncate text-left"
-                              >
-                                {tpl}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-
-                      <button
-                        onClick={() => handleRobloxAction('global_message')}
-                        disabled={isSubmittingRoblox || !robloxBroadcastMessage.trim()}
-                        className="w-full bg-foreground hover:bg-foreground/90 text-background font-semibold h-10 rounded-lg text-xs transition-colors disabled:opacity-50"
-                      >
-                        Send Universe Announcement
-                      </button>
-                    </div>
-
-                    {/* Global Weather Control */}
-                    <div className="bg-card border border-border/60 rounded-lg p-5 flex flex-col justify-between space-y-6">
-                      <div>
-                        <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-[#3b82f6]">
-                            <path d="M17.5 19C19.9853 19 22 16.9853 22 14.5C22 12.1382 20.1873 10.2036 17.8824 10.021C17.4093 6.61111 14.4764 4 11 4C7.13401 4 4 7.13401 4 11C4 11.2383 4.01188 11.4739 4.035 11.706C1.72753 12.0151 0 14.0416 0 16.5C0 19.5376 2.46243 22 5.5 22H17.5Z"/>
-                          </svg>
-                          Global Weather Control
-                        </h3>
-                        <p className="text-xs text-muted-foreground mt-1">Change the weather dynamically across the entire active game universe.</p>
-                      </div>
-
-                      <div className="space-y-4 flex-1">
-                        <div className="space-y-2">
-                          <label className="text-[11px] font-medium text-muted-foreground">Select Weather Condition</label>
-                          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
-                            {[
-                              { id: 'Clear', label: 'Clear', icon: '☀️' },
-                              { id: 'Rain', label: 'Rain', icon: '🌧️' },
-                              { id: 'Wind', label: 'Wind', icon: '💨' },
-                              { id: 'Storm', label: 'Storm', icon: '⛈️' },
-                              { id: 'Blizzard', label: 'Blizzard', icon: '❄️' }
-                            ].map((w) => (
-                              <button
-                                key={w.id}
-                                onClick={() => setRobloxGlobalWeather(w.id)}
-                                disabled={isSubmittingRoblox}
-                                className={`flex items-center gap-2 rounded-lg h-10 px-3 text-xs font-medium transition-colors text-left ${
-                                  robloxGlobalWeather === w.id 
-                                    ? 'bg-primary text-primary-foreground' 
-                                    : 'bg-card border border-border/40 text-muted-foreground hover:bg-accent hover:text-foreground'
-                                }`}
-                              >
-                                <span className="text-base">{w.icon}</span>
-                                {w.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-
-                      <button
-                        onClick={() => handleRobloxAction('global_weather')}
-                        disabled={isSubmittingRoblox || !robloxGlobalWeather}
-                        className="w-full bg-foreground hover:bg-foreground/90 text-background font-semibold h-10 rounded-lg text-xs transition-colors disabled:opacity-50"
-                      >
-                        Apply Weather Override
-                      </button>
-                    </div>
-
-                    {/* Ban / Kick Player */}
-                    <div className="bg-card border border-border/60 rounded-lg p-5 flex flex-col justify-between space-y-6">
-                      <div>
-                        <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                          <ShieldAlert className="w-4 h-4 text-red-400" />
-                          Player Moderation Desk
-                        </h3>
-                        <p className="text-xs text-muted-foreground mt-1">Kick active players or apply permanent/temporary bans to restrict game access.</p>
-                      </div>
-
-                      <div className="space-y-4">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div className="space-y-1.5">
-                            <label className="text-[11px] font-medium text-muted-foreground">Roblox Username / UserId</label>
-                            <input
-                              value={robloxTargetUser}
-                              onChange={(e) => setRobloxTargetUser(e.target.value)}
-                              placeholder="Username or User ID"
-                              disabled={isSubmittingRoblox}
-                              className="w-full bg-background border border-border text-foreground rounded-lg text-xs h-10 px-3 focus:outline-none focus:ring-1 focus:ring-ring"
-                            />
-                          </div>
-                          <div className="space-y-1.5">
-                            <label className="text-[11px] font-medium text-muted-foreground">Ban Length (Only for Ban)</label>
-                            <select
-                              value={robloxBanDuration}
-                              onChange={(e) => setRobloxBanDuration(e.target.value)}
-                              disabled={isSubmittingRoblox}
-                              className="w-full h-10 bg-background border border-border rounded-lg px-3 text-xs text-foreground focus:outline-none"
-                            >
-                              <option value="-1s">Permanent Ban</option>
-                              <option value="3600s">1 Hour</option>
-                              <option value="43200s">12 Hours</option>
-                              <option value="86400s">1 Day (24h)</option>
-                              <option value="604800s">1 Week</option>
-                              <option value="2592000s">30 Days</option>
-                            </select>
-                          </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <label className="text-[11px] font-medium text-muted-foreground">Reason for Ban / Kick (Visible to Player)</label>
-                          <input
-                            value={robloxModerationReason}
-                            onChange={(e) => setRobloxModerationReason(e.target.value)}
-                            placeholder="Reason for ban/kick..."
-                            disabled={isSubmittingRoblox}
-                            className="w-full bg-background border border-border text-foreground rounded-lg text-xs h-10 px-3 focus:outline-none focus:ring-1 focus:ring-ring"
-                          />
-                        </div>
-                      </div>
-                      <div className="flex gap-4">
-                        <button
-                          onClick={() => handleRobloxAction('kick')}
-                          disabled={isSubmittingRoblox || !robloxTargetUser.trim()}
-                          className="flex-1 bg-card border border-border/60 hover:bg-accent text-foreground font-semibold h-10 rounded-lg text-xs transition-colors disabled:opacity-50"
-                        >
-                          Kick Active Player
-                        </button>
-                        <button
-                          onClick={() => handleRobloxAction('ban')}
-                          disabled={isSubmittingRoblox || !robloxTargetUser.trim()}
-                          className="flex-1 bg-red-500/10 border border-red-500/20 hover:bg-red-500/20 text-red-500 font-semibold h-10 rounded-lg text-xs transition-colors disabled:opacity-50"
-                        >
-                          Apply Universe Ban
-                        </button>
-                      </div>
-                    </div>
-
-                  </div>
-
-                  {/* Ban Registry Table */}
-                  <div className="bg-card border border-border/60 rounded-lg p-5">
-                    <div className="mb-6">
-                      <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                        <Users className="w-4 h-4 text-blue-400" />
-                        Active Bans Registry
-                      </h3>
-                      <p className="text-xs text-muted-foreground mt-0.5">Restrictions configured in Roblox universe on Creator Hub.</p>
-                    </div>
-
-                    {isLoadingRobloxBans ? (
-                      <div className="py-12 flex flex-col items-center justify-center space-y-3">
-                        <div className="w-6 h-6 border-2 border-foreground border-t-transparent rounded-full animate-spin" />
-                        <span className="text-xs text-muted-foreground">Syncing restrictions with Roblox server...</span>
-                      </div>
-                    ) : robloxActiveBans.length > 0 ? (
-                      <div className="overflow-x-auto border border-border/60 rounded-lg">
-                        <table className="w-full text-left text-xs border-collapse">
-                          <thead>
-                            <tr className="bg-background border-b border-border/60">
-                              <th className="p-4 text-[11px] font-medium text-muted-foreground pb-3">User (UserId)</th>
-                              <th className="p-4 text-[11px] font-medium text-muted-foreground pb-3">Display Reason</th>
-                              <th className="p-4 text-[11px] font-medium text-muted-foreground pb-3">Private Note</th>
-                              <th className="p-4 text-[11px] font-medium text-muted-foreground pb-3 text-center">Alt Prevention</th>
-                              <th className="p-4 text-[11px] font-medium text-muted-foreground pb-3 text-right">Actions</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-border/40">
-                            {robloxActiveBans.map((ban: any, idx: number) => {
-                              const userPath = ban.user || "";
-                              const userId = userPath.split("/").pop() || "Unknown";
-                              const restriction = ban.gameJoinRestriction || {};
-                              
-                              return (
-                                <tr key={idx} className="hover:bg-accent/30 transition-colors">
-                                  <td className="p-4 font-mono font-semibold text-foreground">{userId}</td>
-                                  <td className="p-4 text-muted-foreground max-w-xs truncate" title={restriction.displayReason}>{restriction.displayReason || <span className="italic opacity-50">None</span>}</td>
-                                  <td className="p-4 text-muted-foreground max-w-xs truncate" title={restriction.privateReason}>{restriction.privateReason || <span className="italic opacity-50">None</span>}</td>
-                                  <td className="p-4 text-center">
-                                    <span className={`inline-block px-2.5 py-0.5 rounded-lg text-[10px] font-medium ${
-                                      !restriction.excludeAltAccounts
-                                        ? 'bg-green-500/10 text-green-500 border border-green-500/20'
-                                        : 'bg-zinc-500/10 text-zinc-500 border border-zinc-500/20'
-                                    }`}>
-                                      {!restriction.excludeAltAccounts ? "Active" : "Disabled"}
-                                    </span>
-                                  </td>
-                                  <td className="p-4 text-right">
-                                    <button
-                                      onClick={() => handleRobloxAction('unban', userId)}
-                                      disabled={isSubmittingRoblox}
-                                      className="bg-card border border-border/60 hover:bg-accent text-foreground font-medium rounded-lg text-[11px] h-8 px-3 transition-colors disabled:opacity-50"
-                                    >
-                                      Lift Restriction
-                                    </button>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    ) : (
-                      <div className="py-12 text-center border border-dashed border-border/40 rounded-lg bg-background/50">
-                        <p className="text-xs text-muted-foreground italic">No universe player restrictions active.</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                <RobloxModeration
+                  robloxTargetUser={robloxTargetUser}
+                  setRobloxTargetUser={setRobloxTargetUser}
+                  robloxModerationReason={robloxModerationReason}
+                  setRobloxModerationReason={setRobloxModerationReason}
+                  robloxBanDuration={robloxBanDuration}
+                  setRobloxBanDuration={setRobloxBanDuration}
+                  robloxBroadcastMessage={robloxBroadcastMessage}
+                  setRobloxBroadcastMessage={setRobloxBroadcastMessage}
+                  robloxGlobalWeather={robloxGlobalWeather}
+                  setRobloxGlobalWeather={setRobloxGlobalWeather}
+                  robloxActiveBans={robloxActiveBans}
+                  isLoadingRobloxBans={isLoadingRobloxBans}
+                  isSubmittingRoblox={isSubmittingRoblox}
+                  fetchActiveBans={fetchActiveBans}
+                  handleRobloxAction={handleRobloxAction}
+                />
               )}
 
               {/* TAB 6: Team Chat */}
