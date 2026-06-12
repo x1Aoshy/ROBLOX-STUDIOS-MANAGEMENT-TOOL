@@ -882,24 +882,68 @@ export default function AdminDashboard() {
                         </div>
                       </div>
 
-                      {/* Pending Tester Reviews */}
+                      {/* Pending Tester Reviews: bugs fixed by devs awaiting tester verification */}
                       <div className="bg-card border border-border rounded-md p-6">
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground mb-5 flex items-center gap-2">
-                          <ShieldAlert className="w-4 h-4 text-red-400" /> Pending Tester Reviews
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground mb-5 flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-2">
+                            <ShieldAlert className="w-4 h-4 text-amber-500" /> Pending Tester Reviews
+                          </span>
+                          {pendingBugCount > 0 && (
+                            <span className="text-[10px] font-semibold tabular-nums bg-amber-500/15 text-amber-500 px-2 py-0.5 rounded-full">
+                              {pendingBugCount}
+                            </span>
+                          )}
                         </h3>
-                        <div className="space-y-3.5">
-                          {sync.tasks.filter(t => t.status === 'In Review').slice(0, 3).map((task, i) => (
-                            <div key={i} className="flex items-start gap-3 p-3 rounded-md bg-background/50 border border-border/50 hover:border-border transition-colors cursor-pointer" onClick={() => { setActiveTab('tasks'); }}>
-                              <div className="w-8 h-8 rounded-md flex items-center justify-center shrink-0 bg-foreground/10 text-muted-foreground">
-                                <CheckCircle className="w-4 h-4" />
+                        <div className="space-y-2.5">
+                          {sync.bugReports
+                            .filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test')
+                            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+                            .slice(0, 4)
+                            .map(bug => (
+                              <button
+                                key={bug.id}
+                                onClick={() => setActiveTab('tester_center')}
+                                className="w-full text-left flex items-start gap-3 p-3 rounded-md bg-background/50 border border-border/50 hover:border-border hover:bg-accent/30 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                              >
+                                <span className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${
+                                  bug.severity === 'Critical' ? 'bg-red-500' :
+                                  bug.severity === 'High' ? 'bg-orange-400' :
+                                  bug.severity === 'Low' ? 'bg-zinc-600' : 'bg-zinc-400'
+                                }`} aria-hidden="true" />
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-baseline justify-between gap-2">
+                                    <p className="text-xs font-semibold text-foreground/90 truncate">{bug.title}</p>
+                                    <span className="text-[10px] text-muted-foreground shrink-0 tabular-nums">
+                                      {bug.createdAt ? new Date(bug.createdAt).toLocaleDateString() : ''}
+                                    </span>
+                                  </div>
+                                  <p className="text-[10px] text-muted-foreground truncate mt-0.5">
+                                    #{bug.id} · {sync.users.find(u => u.id === bug.reporterId)?.username || 'Unknown'}
+                                    {bug.severity ? ` · ${bug.severity}` : ''}
+                                  </p>
+                                </div>
+                                <span className="text-[9px] font-semibold uppercase tracking-wide text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded shrink-0 mt-0.5">
+                                  Awaiting test
+                                </span>
+                              </button>
+                            ))}
+                          {pendingBugCount === 0 && (
+                            <div className="flex flex-col items-center py-6 text-center select-none">
+                              <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-lg border border-border/60 bg-background">
+                                <CheckCircle className="w-4.5 h-4.5 stroke-[1.4] text-muted-foreground" aria-hidden="true" />
                               </div>
-                              <div className="flex-1 min-w-0">
-                                <p className="text-xs font-bold text-foreground/90 truncate">{task.title}</p>
-                                <p className="text-[10px] text-muted-foreground truncate mt-0.5">Developer: {sync.users.find(u => u.id === task.devId)?.username || 'Unknown'}</p>
-                              </div>
+                              <p className="text-xs font-semibold text-foreground">Nothing awaiting verification</p>
+                              <p className="text-[11px] text-muted-foreground mt-0.5">Fixes marked by developers will show up here.</p>
                             </div>
-                          ))}
-                          {sync.tasks.filter(t => t.status === 'In Review').length === 0 && <p className="text-xs text-muted-foreground text-center py-4">No reviews awaiting evaluation.</p>}
+                          )}
+                          {pendingBugCount > 4 && (
+                            <button
+                              onClick={() => setActiveTab('tester_center')}
+                              className="w-full text-center text-[10px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground py-1.5 transition-colors"
+                            >
+                              View all {pendingBugCount} in Tester Center
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>

@@ -121,10 +121,15 @@ export function BugTicketQueue({
 }: BugTicketQueueProps) {
   const isTester = currentUser.role === 'Tester';
   const isAdmin = currentUser.role === 'Admin';
-  const isDev = !isTester && !isAdmin;
+  // Scripters own the fix workflow: they manage bug states with the same
+  // controls as an admin. Every other non-admin role (plain devs included)
+  // verifies bugs exactly like a tester.
+  const isScripter = !isAdmin && !isTester && (currentUser.role || '').toLowerCase().includes('script');
+  const actsAsTester = isTester || (!isAdmin && !isScripter);
+  const hasWorkflowControls = isAdmin || isScripter;
 
   // State
-  const [activeQueue, setActiveQueue] = useState<BugQueueType>(isAdmin ? 'new' : 'my_reports');
+  const [activeQueue, setActiveQueue] = useState<BugQueueType>(hasWorkflowControls ? 'new' : 'my_reports');
   const [selectedBugId, setSelectedBugId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [commentInput, setCommentInput] = useState('');
@@ -539,7 +544,7 @@ export function BugTicketQueue({
           <span className="text-green-600 font-semibold tabular-nums">{reactions.yes.length} confirmations</span> ·{' '}
           <span className="text-red-500 font-semibold tabular-nums">{reactions.deny.length} denials</span>
         </p>
-        {isTester ? (
+        {actsAsTester ? (
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => handleVote(selectedBug, 'yes')}
@@ -635,29 +640,8 @@ export function BugTicketQueue({
 
             {/* Actions */}
             <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-              {/* Dev: Accept & Fix */}
-              {isDev && isBugActive && bugStatus !== 'In Progress' && (
-                <Button
-                  onClick={() => submitComment(selectedBug.id, 'In Progress')}
-                  disabled={isSendingComment}
-                  className="h-8 px-3.5 text-xs font-semibold rounded-md bg-foreground text-background hover:bg-foreground/90 transition-colors"
-                >
-                  Accept & Fix
-                </Button>
-              )}
-              {/* Dev: Mark Fixed */}
-              {isDev && isBugActive && (
-                <Button
-                  onClick={() => submitComment(selectedBug.id, 'Fixed Pending to test')}
-                  disabled={isSendingComment}
-                  className="h-8 px-3.5 text-xs font-semibold rounded-md bg-green-600 hover:bg-green-600/90 text-white transition-colors"
-                >
-                  Mark Fixed
-                </Button>
-              )}
-
-              {/* Tester: Verify */}
-              {isTester && bugStatus === 'Fixed Pending to test' && (
+              {/* Testers and plain devs: Verify */}
+              {actsAsTester && bugStatus === 'Fixed Pending to test' && (
                 <>
                   <Button
                     onClick={() => {
@@ -698,8 +682,8 @@ export function BugTicketQueue({
                 </Button>
               )}
 
-              {/* Admin: Override */}
-              {isAdmin && isBugActive && (
+              {/* Admin & Scripter: workflow override */}
+              {hasWorkflowControls && isBugActive && (
                 <Select onValueChange={(v) => {
                   if (v === 'Verified Fixed') {
                     const r = getBugReactions(selectedBug.adminComment || '');
