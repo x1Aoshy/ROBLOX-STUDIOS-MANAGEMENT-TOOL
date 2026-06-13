@@ -21,6 +21,16 @@ import { Button } from '@/components/ui/button';
 
 type RobloxAction = 'global_message' | 'kick' | 'ban' | 'unban' | 'global_weather';
 
+/** Ban entry as returned by the Roblox Open Cloud user-restrictions API. */
+interface RobloxBan {
+  user?: string;
+  gameJoinRestriction?: {
+    displayReason?: string;
+    privateReason?: string;
+    excludeAltAccounts?: boolean;
+  };
+}
+
 const BAN_DURATIONS = [
   { value: '-1s', label: 'Permanent' },
   { value: '3600s', label: '1 hour' },
@@ -62,7 +72,7 @@ interface RobloxModerationTabProps {
   setRobloxBroadcastMessage: (value: string) => void;
   robloxGlobalWeather: string;
   setRobloxGlobalWeather: (value: string) => void;
-  robloxActiveBans: any[];
+  robloxActiveBans: RobloxBan[];
   isLoadingRobloxBans: boolean;
   isSubmittingRoblox: boolean;
   fetchActiveBans: () => void | Promise<void>;
@@ -384,7 +394,7 @@ export function RobloxModerationTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/40">
-                {robloxActiveBans.map((ban: any, idx: number) => {
+                {robloxActiveBans.map((ban, idx) => {
                   const userPath = ban.user || '';
                   const userId = userPath.split('/').pop() || 'Unknown';
                   const restriction = ban.gameJoinRestriction || {};

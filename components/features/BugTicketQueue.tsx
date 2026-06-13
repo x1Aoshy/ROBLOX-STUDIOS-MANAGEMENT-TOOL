@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { parseComments, appendComment, getBugReactions, saveBugReaction } from '@/lib/comments';
+import type { BugReport, UserProfile, TaskFile } from '@/lib/types';
 import {
   deleteBugReport as deleteBugReportDb,
   deleteFilesFromStorage,
@@ -83,6 +84,9 @@ const getInitials = (name: string) => {
   return name.substring(0, 2).toUpperCase();
 };
 
+// legacy shape: looks up a snake_case `avatar_url` field that UserProfile
+// doesn't declare, and the (possibly null) result feeds <img src> directly,
+// so this helper stays untyped on purpose.
 const getAvatar = (name: string, usersList: any[]) => {
   const u = usersList.find((x: any) => x.username === name);
   return u?.avatar_url || null;
@@ -93,13 +97,15 @@ type BugQueueType = 'new' | 'my_reports' | 'in_progress' | 'pending_test' | 'clo
 // --- Component Props ---
 
 interface BugTicketQueueProps {
-  currentUser: any;
-  users: any[];
-  bugReports: any[];
-  setBugReports: React.Dispatch<React.SetStateAction<any[]>>;
-  updateBugReport: (id: number, updates: any) => Promise<any>;
-  createBugReport?: (reportObj: any) => Promise<any>;
-  deleteBugReport?: (id: number) => Promise<any>;
+  currentUser: UserProfile;
+  users: UserProfile[];
+  bugReports: BugReport[];
+  setBugReports: React.Dispatch<React.SetStateAction<BugReport[]>>;
+  updateBugReport: (id: number, updates: Partial<BugReport>) => Promise<void>;
+  createBugReport?: (reportObj: Partial<BugReport>) => Promise<BugReport | null>;
+  deleteBugReport?: (id: number) => Promise<void>;
+  // legacy shape: the pages build this with an untyped `new Promise(...)`, so
+  // its resolved value types as `unknown`; keeping `any` avoids fighting them.
   handleAttachReportFile?: (type: 'video' | 'file') => Promise<any>;
   onNavigateToTab?: (tab: string) => void;
   uploadFileToStorage?: (file: File, folder: string) => Promise<string | null>;
@@ -145,7 +151,7 @@ export function BugTicketQueue({
   // Create report form
   const [newReport, setNewReport] = useState({
     title: '', description: '', severity: 'Moderate', platform: 'Desktop',
-    type: 'Bug' as 'Bug', files: [] as any[],
+    type: 'Bug' as 'Bug', files: [] as TaskFile[],
   });
 
   // Deny modal
@@ -166,7 +172,7 @@ export function BugTicketQueue({
   }, [selectedBugId, bugReports]);
 
   // Derived
-  const getReporterName = (reporterId: string) => {
+  const getReporterName = (reporterId: string | null | undefined) => {
     const u = users.find(x => x.id === reporterId);
     return u ? u.username : 'Unknown';
   };
@@ -258,7 +264,7 @@ export function BugTicketQueue({
     }
   };
 
-  const handleVote = async (bug: any, voteType: 'yes' | 'deny', denyText?: string) => {
+  const handleVote = async (bug: BugReport, voteType: 'yes' | 'deny', denyText?: string) => {
     let updated = saveBugReaction(bug.adminComment, currentUser.username, voteType);
     const parsedReactions = getBugReactions(updated);
     const isFixedState = ['Fixed Pending to test', 'Fixed'].includes(bug.status || '');
@@ -271,7 +277,7 @@ export function BugTicketQueue({
     if (voteType === 'yes' && isFixedState && parsedReactions.yes.length >= 3) {
       toast.loading('Bug verified! Removing...');
       if (bug.files?.length) {
-        const urls = bug.files.filter((f: any) => f.url).map((f: any) => f.url);
+        const urls = bug.files.filter((f) => f.url).map((f) => f.url);
         if (urls.length) try { await deleteFilesFromStorage(urls); } catch {}
       }
       const del = deleteBugReport || deleteBugReportDb;
@@ -754,7 +760,7 @@ export function BugTicketQueue({
           )}
 
           {/* Attachments / Files (videos & images preview inline, others download) */}
-          {selectedBug.files?.length > 0 && (
+          {selectedBug.files && selectedBug.files.length > 0 && (
             <div className="space-y-1.5">
               <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide block">Attached Evidence</span>
               <AttachmentChips key={selectedBug.id} files={selectedBug.files} />
@@ -775,6 +781,9 @@ export function BugTicketQueue({
               <div className="space-y-3.5">
                 {(() => {
                   // Filter and Group Logic
+                  // legacy shape: persisted comments mix CommentObj with older
+                  // entries carrying `author`/`timestamp` fields, plus the
+                  // synthetic status_group wrappers, so `any` stays here.
                   const filtered = parsedCommentsList.filter((c: any) => {
                     if (c.user === 'Reactions' && c.role === 'System') return false;
                     return true;
@@ -1200,7 +1209,7 @@ export function BugTicketQueue({
               <Button 
                 onClick={async () => {
                   if (pendingReopenBugId && reopenCommentInput.trim()) {
-                    const b = bugReports.find((x: any) => x.id === pendingReopenBugId);
+                    const b = bugReports.find((x) => x.id === pendingReopenBugId);
                     if (!b) return;
                     let updatedComments = b.adminComment || '';
                     updatedComments = appendComment(updatedComments, reopenCommentInput.trim(), currentUser.username, currentUser.role);
@@ -1210,7 +1219,7 @@ export function BugTicketQueue({
                       adminComment: updatedComments,
                       adminId: currentUser.id
                     });
-                    setBugReports((prev: any[]) => prev.map(x => x.id === pendingReopenBugId ? { ...x, status: 'Reopened', adminComment: updatedComments, adminId: currentUser.id } : x));
+                    setBugReports((prev) => prev.map(x => x.id === pendingReopenBugId ? { ...x, status: 'Reopened', adminComment: updatedComments, adminId: currentUser.id } : x));
                   }
                   setShowReopenWarning(false);
                   setPendingReopenBugId(null);

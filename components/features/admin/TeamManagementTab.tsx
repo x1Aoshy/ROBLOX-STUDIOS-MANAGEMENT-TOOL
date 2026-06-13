@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Edit2, Trash2, Plus } from 'lucide-react';
 
 import { createUserDB, deleteUserDB, updateUserDB } from "@/lib/db";
+import type { UserProfile } from "@/lib/types";
 
 const getInitials = (name: string) => {
   if (!name) return "U";
@@ -14,9 +15,9 @@ const getInitials = (name: string) => {
 };
 
 interface TeamManagementTabProps {
-  currentUser: any;
-  users: any[];
-  setUsers: React.Dispatch<React.SetStateAction<any[]>>;
+  currentUser: UserProfile;
+  users: UserProfile[];
+  setUsers: React.Dispatch<React.SetStateAction<UserProfile[]>>;
 }
 
 export function TeamManagementTab({ currentUser, users, setUsers }: TeamManagementTabProps) {

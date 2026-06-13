@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   type TicketStatus, type TimelineEvent, type QueueType,
+  type Task, type BugReport, type UserProfile, type TaskFile,
   mapLegacyStatus, createTimelineId
 } from '@/lib/types';
 import { MediaPreviewPanel, getMediaKind } from './MediaPreview';
@@ -32,11 +33,11 @@ function timeAgo(dateStr: string): string {
   return `${Math.floor(days / 30)}mo`;
 }
 
-function getStatus(task: any): TicketStatus {
+function getStatus(task: Task): TicketStatus {
   return mapLegacyStatus(task.status);
 }
 
-function getTimeline(task: any): TimelineEvent[] {
+function getTimeline(task: Task): TimelineEvent[] {
   if (task.progressMessage) {
     try {
       const parsed = JSON.parse(task.progressMessage);
@@ -71,7 +72,7 @@ function getTimeline(task: any): TimelineEvent[] {
     });
   }
   if (task.devFiles?.length) {
-    task.devFiles.forEach((f: any, i: number) => {
+    task.devFiles.forEach((f, i) => {
       legacy.push({
         id: `legacy_devfile_${i}`,
         type: 'file_upload',
@@ -87,7 +88,7 @@ function getTimeline(task: any): TimelineEvent[] {
   return legacy;
 }
 
-function getSnoozedUntil(task: any): string | null {
+function getSnoozedUntil(task: Task): string | null {
   if (task.status !== 'Snoozed' && getStatus(task) !== 'Snoozed') return null;
   const tl = getTimeline(task);
   const snoozes = tl.filter(e => e.type === 'status_change' && e.metadata?.newStatus === 'Snoozed');
@@ -96,7 +97,7 @@ function getSnoozedUntil(task: any): string | null {
   return new Date(new Date(lastSnooze.createdAt).getTime() + 24 * 60 * 60 * 1000).toISOString();
 }
 
-function priorityDot(p: string) {
+function priorityDot(p: string | undefined) {
   switch (p) {
     case 'Critical': return 'bg-red-500';
     case 'High': return 'bg-orange-400';
@@ -126,6 +127,9 @@ function statusIcon(s: TicketStatus) {
   }
 }
 
+// legacy shape: looks up a snake_case `avatar_url` field that UserProfile
+// doesn't declare, and the (possibly null) result feeds <img src> directly,
+// so this helper stays untyped on purpose.
 const getAvatar = (name: string, usersList: any[]) => {
   const u = usersList.find((x: any) => x.username === name);
   return u?.avatar_url || null;
@@ -140,14 +144,14 @@ const getInitials = (name: string) => {
 // --- Component Props ---
 
 interface TicketQueueProps {
-  currentUser: any;
-  users: any[];
-  tasks: any[];
-  setTasks: React.Dispatch<React.SetStateAction<any[]>>;
-  updateSingleTask: (id: number, updates: any) => Promise<any>;
-  handleCreateTask?: (taskObj: any) => Promise<any>;
+  currentUser: UserProfile;
+  users: UserProfile[];
+  tasks: Task[];
+  setTasks: React.Dispatch<React.SetStateAction<Task[]>>;
+  updateSingleTask: (id: number, updates: Partial<Task>) => Promise<void>;
+  handleCreateTask?: (taskObj: Partial<Task>) => Promise<void>;
   onNavigateToTab?: (tab: string) => void;
-  bugReports?: any[];
+  bugReports?: BugReport[];
   uploadFileToStorage?: (file: File, folder: string) => Promise<string | null>;
 }
 
@@ -226,7 +230,7 @@ export function TicketQueue({
   }, [selectedTicketId, tasks]);
 
   // Derived data
-  const getDevName = (devId: string) => {
+  const getDevName = (devId: string | null | undefined) => {
     const dev = users.find(u => u.id === devId);
     return dev ? dev.username : 'Unassigned';
   };
@@ -278,7 +282,7 @@ export function TicketQueue({
     }
     // Sort by priority, then by newest
     const pw: Record<string, number> = { Critical: 4, High: 3, Medium: 2, Low: 1 };
-    list.sort((a, b) => (pw[b.priority] || 2) - (pw[a.priority] || 2) || b.id - a.id);
+    list.sort((a, b) => (pw[b.priority!] || 2) - (pw[a.priority!] || 2) || b.id - a.id);
     return list;
   }, [normalizedTasks, activeQueue, currentUser.id, searchQuery]);
 
@@ -286,7 +290,7 @@ export function TicketQueue({
 
   // --- Handlers ---
 
-  const handleClaim = async (task: any) => {
+  const handleClaim = async (task: Task) => {
     const tl = getTimeline(task);
     const evt: TimelineEvent = {
       id: createTimelineId(),
@@ -305,7 +309,7 @@ export function TicketQueue({
     toast.success('Ticket claimed');
   };
 
-  const handleStatusChange = async (task: any, newStatus: TicketStatus) => {
+  const handleStatusChange = async (task: Task, newStatus: TicketStatus) => {
     const tl = getTimeline(task);
     const oldStatus = getStatus(task);
     if (oldStatus === newStatus) return;
@@ -321,7 +325,7 @@ export function TicketQueue({
       createdAt: new Date().toISOString(),
     };
     const updated = [...tl, evt];
-    const taskUpdates: any = { status: newStatus, progressMessage: JSON.stringify(updated) };
+    const taskUpdates: Partial<Task> = { status: newStatus, progressMessage: JSON.stringify(updated) };
     await updateSingleTask(task.id, taskUpdates);
     setTasks(prev => prev.map(t =>
       t.id === task.id ? { ...t, ...taskUpdates } : t
@@ -353,8 +357,8 @@ export function TicketQueue({
     if (!selectedTicket) return;
     const input = document.createElement('input');
     input.type = 'file';
-    input.onchange = async (e: any) => {
-      const file = e.target.files[0];
+    input.onchange = async (e: Event) => {
+      const file = (e.target as HTMLInputElement).files![0];
       if (!file) return;
       if (file.size > 300 * 1024 * 1024) {
         toast.error('File too large (max 300MB)');
@@ -388,7 +392,7 @@ export function TicketQueue({
         };
         const updated = [...tl, evt];
         // Also append to devFiles for backwards compat
-        const devFiles = [...(selectedTicket.devFiles || []), {
+        const devFiles: TaskFile[] = [...(selectedTicket.devFiles || []), {
           name: file.name,
           type: file.type.includes('video') ? 'video' : 'file',
           url,
@@ -406,7 +410,7 @@ export function TicketQueue({
     input.click();
   };
 
-  const handleReassign = async (task: any, newDevId: string) => {
+  const handleReassign = async (task: Task, newDevId: string) => {
     const tl = getTimeline(task);
     const newDevName = getDevName(newDevId);
     const evt: TimelineEvent = {
@@ -546,7 +550,7 @@ export function TicketQueue({
               <button
                 key={dq.id}
                 onClick={() => {
-                  setActiveQueue(`dev_${dq.id}` as any);
+                  setActiveQueue(`dev_${dq.id}`);
                   setSelectedTicketId(null);
                   setMobileView('list');
                 }}

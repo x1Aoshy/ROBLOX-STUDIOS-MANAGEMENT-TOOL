@@ -2,12 +2,13 @@ import React, { useState } from 'react';
 import { Lightbulb, Plus, CheckCircle, XCircle, Send, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import type { BugReport, UserProfile } from '@/lib/types';
 
 interface FeedbackPanelProps {
-  currentUser: any;
-  bugReports: any[];
-  createBugReport?: (reportObj: any) => Promise<any>;
-  updateBugReport: (id: number, updates: any) => Promise<any>;
+  currentUser: UserProfile;
+  bugReports: BugReport[];
+  createBugReport?: (reportObj: Partial<BugReport>) => Promise<BugReport | null>;
+  updateBugReport: (id: number, updates: Partial<BugReport>) => Promise<void>;
   onClose?: () => void;
 }
 

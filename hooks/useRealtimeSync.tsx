@@ -1,39 +1,60 @@
 import React, { useState, useEffect, useRef } from 'react';
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
-import { 
-  fetchUsers, 
-  fetchTasks, 
-  fetchMessages, 
-  fetchBugReports, 
-  sendMessageDB, 
-  deleteMessageDB 
+import {
+  fetchUsers,
+  fetchTasks,
+  fetchMessages,
+  fetchBugReports,
+  sendMessageDB,
+  deleteMessageDB
 } from '@/lib/db';
 import { playNotificationSound } from '@/lib/sound';
+import type {
+  UserProfile, Task, BugReport, ChatMessage, PresenceStatus,
+} from '@/lib/types';
 
-export function useRealtimeSync(currentUser: any) {
+/** Simplified shape of a supabase postgres_changes payload for our tables. */
+export interface RealtimePayload<T> {
+  eventType: 'INSERT' | 'UPDATE' | 'DELETE';
+  new: T;
+  old: Partial<T>;
+}
+
+/** System notification persisted per-user in localStorage. */
+export interface SyncNotification {
+  id: string | number;
+  title: string;
+  description: string;
+  createdAt: string;
+  read: boolean;
+  msgId?: string | number;
+}
+
+export function useRealtimeSync(currentUser: UserProfile | null) {
   const supabase = createClient();
 
-  const [users, setUsers] = useState<any[]>([]);
-  const [tasks, setTasks] = useState<any[]>([]);
-  const [bugReports, setBugReports] = useState<any[]>([]);
-  const [messages, setMessages] = useState<any[]>([]);
-  
+  const [users, setUsers] = useState<UserProfile[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [bugReports, setBugReports] = useState<BugReport[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+
   // Presence & Chat states
-  const [myStatus, setMyStatus] = useState<'online' | 'dnd' | 'snooze'>('online');
+  const [myStatus, setMyStatus] = useState<PresenceStatus>('online');
   const [userStatuses, setUserStatuses] = useState<{ [key: string]: string }>({});
   const [typingUsers, setTypingUsers] = useState<{ [key: string]: string }>({});
   const [activeChat, setActiveChat] = useState<string>('global');
   const [unreadMessages, setUnreadMessages] = useState<{ [key: string]: boolean }>({});
-  const [notifications, setNotifications] = useState<any[]>([]);
-  
+  const [notifications, setNotifications] = useState<SyncNotification[]>([]);
+
   // Refs to avoid closing over stale state in subscriptions
-  const currentUserRef = useRef(currentUser);
-  const activeChatRef = useRef(activeChat);
-  const tasksRef = useRef(tasks);
-  const usersRef = useRef(users);
-  const bugReportsRef = useRef(bugReports);
-  const myStatusRef = useRef(myStatus);
+  const currentUserRef = useRef<UserProfile | null>(currentUser);
+  const activeChatRef = useRef<string>(activeChat);
+  const tasksRef = useRef<Task[]>(tasks);
+  const usersRef = useRef<UserProfile[]>(users);
+  const bugReportsRef = useRef<BugReport[]>(bugReports);
+  const myStatusRef = useRef<PresenceStatus>(myStatus);
 
   useEffect(() => { currentUserRef.current = currentUser; }, [currentUser]);
   useEffect(() => { activeChatRef.current = activeChat; }, [activeChat]);
@@ -42,16 +63,16 @@ export function useRealtimeSync(currentUser: any) {
   useEffect(() => { bugReportsRef.current = bugReports; }, [bugReports]);
   useEffect(() => { myStatusRef.current = myStatus; }, [myStatus]);
 
-  const broadcastChannelRef = useRef<any>(null);
-  const statusChannelRef = useRef<any>(null);
-  const typingTimeoutRef = useRef<any>(null);
+  const broadcastChannelRef = useRef<RealtimeChannel | null>(null);
+  const statusChannelRef = useRef<RealtimeChannel | null>(null);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // 1. Initial Data Fetching on mount/user load
   useEffect(() => {
     if (!currentUser) return;
 
     // Load initial local storage status if present
-    const savedStatus = localStorage.getItem('myStatus') as any;
+    const savedStatus = localStorage.getItem('myStatus') as PresenceStatus | null;
     if (savedStatus) {
       setMyStatus(savedStatus);
     }
@@ -82,12 +103,18 @@ export function useRealtimeSync(currentUser: any) {
 
     // A. Real-time Messages
     const msgChannel = supabase.channel('realtime_sync_msgs')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (payload: any) => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (rawPayload) => {
+        // Cast: supabase's RealtimePostgresChangesPayload union ({} for `new`
+        // on DELETE) doesn't unify with our simpler per-table shape.
+        const payload = rawPayload as unknown as RealtimePayload<ChatMessage>;
+        // The subscriptions only exist while currentUser is set (guard above),
+        // so the ref is non-null inside these callbacks.
+        const me = currentUserRef.current!;
         if (payload.eventType === 'INSERT') {
           setMessages(prev => prev.some(m => m.id === payload.new.id) ? prev : [...prev, payload.new]);
-          
-          const isMyDM = payload.new.senderId !== currentUserRef.current.id && payload.new.receiverId === currentUserRef.current.id;
-          
+
+          const isMyDM = payload.new.senderId !== me.id && payload.new.receiverId === me.id;
+
           // Custom system chime & notification logic
           if (isMyDM) {
             const isSystemNotification = payload.new.text && (
@@ -100,14 +127,14 @@ export function useRealtimeSync(currentUser: any) {
             );
 
             if (isSystemNotification) {
-              const localData = localStorage.getItem(`notifications_${currentUserRef.current.id}`);
-              let list: any[] = [];
+              const localData = localStorage.getItem(`notifications_${me.id}`);
+              let list: SyncNotification[] = [];
               if (localData) {
                 try { list = JSON.parse(localData); } catch (e) {}
               }
-              
-              const parts = payload.new.text.split(":");
-              const newNotif = {
+
+              const parts = payload.new.text!.split(":");
+              const newNotif: SyncNotification = {
                 id: `system_msg_${payload.new.id}`,
                 title: parts[0].trim(),
                 description: parts.slice(1).join(":").trim(),
@@ -115,10 +142,10 @@ export function useRealtimeSync(currentUser: any) {
                 read: false,
                 msgId: payload.new.id
               };
-              
+
               if (!list.some(n => n.id === newNotif.id)) {
                 list.unshift(newNotif);
-                localStorage.setItem(`notifications_${currentUserRef.current.id}`, JSON.stringify(list));
+                localStorage.setItem(`notifications_${me.id}`, JSON.stringify(list));
                 setNotifications(list);
                 
                 playNotificationSound(myStatusRef.current);
@@ -158,7 +185,7 @@ export function useRealtimeSync(currentUser: any) {
             }
           }
           
-          if ((payload.new.receiverId === 'global' || !payload.new.receiverId) && activeChatRef.current !== 'global' && payload.new.senderId !== currentUserRef.current.id) {
+          if ((payload.new.receiverId === 'global' || !payload.new.receiverId) && activeChatRef.current !== 'global' && payload.new.senderId !== me.id) {
             setUnreadMessages(prev => ({ ...prev, 'global': true }));
           }
         } else if (payload.eventType === 'UPDATE') {
@@ -170,8 +197,9 @@ export function useRealtimeSync(currentUser: any) {
 
     // B. Real-time Tasks
     const taskChannel = supabase.channel('realtime_sync_tasks')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, (payload: any) => {
-        const getDevName = (devId: string) => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, (rawPayload) => {
+        const payload = rawPayload as unknown as RealtimePayload<Task>;
+        const getDevName = (devId: string | null | undefined) => {
           const dev = usersRef.current.find(u => u.id === devId);
           return dev ? dev.username : 'A developer';
         };
@@ -181,10 +209,10 @@ export function useRealtimeSync(currentUser: any) {
         } else if (payload.eventType === 'UPDATE') {
           const oldTask = tasksRef.current.find(t => t.id === payload.new.id);
           if (oldTask && oldTask.status !== payload.new.status) {
-            if ((payload.new.status === 'In Review' || payload.new.status === 'Waiting on Test') && currentUserRef.current.role === 'Admin') {
+            if ((payload.new.status === 'In Review' || payload.new.status === 'Waiting on Test') && currentUserRef.current!.role === 'Admin') {
               toast.info(`${getDevName(payload.new.devId)} submitted task for review: ${payload.new.title}`);
             }
-            if ((payload.new.status === 'In Progress' || payload.new.status === 'Open') && oldTask.status !== 'Needs Revision' && currentUserRef.current.role === 'Admin') {
+            if ((payload.new.status === 'In Progress' || payload.new.status === 'Open') && oldTask.status !== 'Needs Revision' && currentUserRef.current!.role === 'Admin') {
               toast.info(`${getDevName(payload.new.devId)} started task: ${payload.new.title}`);
             }
           }
@@ -196,15 +224,16 @@ export function useRealtimeSync(currentUser: any) {
 
     // C. Real-time Bug Reports
     const bugChannel = supabase.channel('realtime_sync_bugs')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'bug_reports' }, (payload: any) => {
-        const mapBug = (b: any) => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'bug_reports' }, (rawPayload) => {
+        const payload = rawPayload as unknown as RealtimePayload<BugReport>;
+        const mapBug = (b: BugReport): BugReport => {
           if (!b) return b;
           return {
             ...b,
             reporterId: b.reporterId !== undefined ? b.reporterId : b.reporterid,
             adminComment: b.adminComment !== undefined ? b.adminComment : b.admincomment,
             adminId: b.adminId !== undefined ? b.adminId : b.adminid,
-            createdAt: b.createdAt !== undefined ? b.createdAt : b.createdat
+            createdAt: (b.createdAt !== undefined ? b.createdAt : b.createdat) as string
           };
         };
 
@@ -236,7 +265,8 @@ export function useRealtimeSync(currentUser: any) {
 
     // D. Real-time Users
     const userChannel = supabase.channel('realtime_sync_users')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, (payload: any) => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, (rawPayload) => {
+        const payload = rawPayload as unknown as RealtimePayload<UserProfile>;
         if (payload.eventType === 'INSERT') {
           setUsers(prev => prev.some(u => u.id === payload.new.id) ? prev : [...prev, payload.new]);
         } else if (payload.eventType === 'UPDATE') {
@@ -248,6 +278,8 @@ export function useRealtimeSync(currentUser: any) {
 
     // E. Broadcast channels for Typing Events
     const typingChannel = supabase.channel('typing_events', { config: { broadcast: { self: false } } });
+    // `any` stays here: supabase-js types broadcast payloads as an untyped
+    // `{ [key: string]: any }` bag, there is no useful exported type for them.
     typingChannel.on('broadcast', { event: 'typing' }, (payload: any) => {
       const { userId, username, chatId, isTyping } = payload.payload;
       if (chatId === activeChatRef.current) {
@@ -262,6 +294,8 @@ export function useRealtimeSync(currentUser: any) {
     broadcastChannelRef.current = typingChannel;
 
     // F. Broadcast channels for User Statuses
+    // `any` stays here: supabase-js types broadcast payloads as an untyped
+    // `{ [key: string]: any }` bag, there is no useful exported type for them.
     const sChannel = supabase.channel('status_events', { config: { broadcast: { self: false } } });
     sChannel.on('broadcast', { event: 'status_update' }, (payload: any) => {
       const { userId, status } = payload.payload;
@@ -271,16 +305,16 @@ export function useRealtimeSync(currentUser: any) {
       sChannel.send({
         type: 'broadcast',
         event: 'status_update',
-        payload: { userId: currentUserRef.current.id, status: saved }
+        payload: { userId: currentUserRef.current!.id, status: saved }
       });
-    }).subscribe((status: any) => {
+    }).subscribe((status: string) => {
       if (status === 'SUBSCRIBED') {
         const saved = localStorage.getItem('myStatus') || 'online';
         sChannel.send({ type: 'broadcast', event: 'request_status', payload: {} });
         sChannel.send({
           type: 'broadcast',
           event: 'status_update',
-          payload: { userId: currentUserRef.current.id, status: saved }
+          payload: { userId: currentUserRef.current!.id, status: saved }
         });
       }
     });
@@ -310,26 +344,28 @@ export function useRealtimeSync(currentUser: any) {
   }, [currentUser?.id, myStatus]);
 
   // 3. Helper Actions and Handlers
-  const handleUpdateStatus = (newStatus: 'online' | 'dnd' | 'snooze') => {
+  // The pages only invoke these once a user session exists, hence the
+  // non-null assertions on currentUser (type-only, no behavior change).
+  const handleUpdateStatus = (newStatus: PresenceStatus): void => {
     setMyStatus(newStatus);
     localStorage.setItem('myStatus', newStatus);
     if (statusChannelRef.current) {
       statusChannelRef.current.send({
         type: 'broadcast',
         event: 'status_update',
-        payload: { userId: currentUser.id, status: newStatus }
+        payload: { userId: currentUser!.id, status: newStatus }
       });
     }
   };
 
-  const handleTyping = (text: string) => {
+  const handleTyping = (text: string): void => {
     if (broadcastChannelRef.current) {
       broadcastChannelRef.current.send({
         type: 'broadcast',
         event: 'typing',
         payload: {
-          userId: currentUser.id,
-          username: currentUser.username,
+          userId: currentUser!.id,
+          username: currentUser!.username,
           chatId: activeChat,
           isTyping: text.trim().length > 0
         }
@@ -337,12 +373,12 @@ export function useRealtimeSync(currentUser: any) {
 
       clearTimeout(typingTimeoutRef.current);
       typingTimeoutRef.current = setTimeout(() => {
-        broadcastChannelRef.current.send({
+        broadcastChannelRef.current!.send({
           type: 'broadcast',
           event: 'typing',
           payload: {
-            userId: currentUser.id,
-            username: currentUser.username,
+            userId: currentUser!.id,
+            username: currentUser!.username,
             chatId: activeChat,
             isTyping: false
           }
@@ -351,13 +387,13 @@ export function useRealtimeSync(currentUser: any) {
     }
   };
 
-  const handleSendMessage = async (text: string, imageUrl: string | null = null) => {
+  const handleSendMessage = async (text: string, imageUrl: string | null = null): Promise<ChatMessage | null> => {
     if (!text.trim() && !imageUrl) return null;
-    
-    const msgObj = {
-      senderId: currentUser.id,
-      senderName: currentUser.username,
-      senderRole: currentUser.role,
+
+    const msgObj: Partial<ChatMessage> = {
+      senderId: currentUser!.id,
+      senderName: currentUser!.username,
+      senderRole: currentUser!.role,
       text: text,
       receiverId: activeChat,
       imageUrl: imageUrl
@@ -369,8 +405,8 @@ export function useRealtimeSync(currentUser: any) {
         type: 'broadcast',
         event: 'typing',
         payload: {
-          userId: currentUser.id,
-          username: currentUser.username,
+          userId: currentUser!.id,
+          username: currentUser!.username,
           chatId: activeChat,
           isTyping: false
         }
@@ -384,18 +420,22 @@ export function useRealtimeSync(currentUser: any) {
     return sentMsg;
   };
 
-  const handleDeleteMessage = async (msgId: string | number) => {
+  const handleDeleteMessage = async (msgId: string | number): Promise<void> => {
     await deleteMessageDB(msgId);
   };
 
-  const handleAddReaction = async (msgId: number, emoji: string, currentReactions: any) => {
+  const handleAddReaction = async (
+    msgId: number,
+    emoji: string,
+    currentReactions: Record<string, number> | null | undefined
+  ): Promise<void> => {
     const reactions = currentReactions || {};
     const count = reactions[emoji] || 0;
     const newReactions = { ...reactions, [emoji]: count + 1 };
     await supabase.from('messages').update({ reactions: newReactions }).eq('id', msgId);
   };
 
-  const switchChat = (chatId: string) => {
+  const switchChat = (chatId: string): void => {
     setActiveChat(chatId);
     setTypingUsers({});
     setUnreadMessages(prev => {
@@ -406,7 +446,7 @@ export function useRealtimeSync(currentUser: any) {
   };
 
   // Synced state loaders for components
-  const loadNotifications = () => {
+  const loadNotifications = (): SyncNotification[] => {
     if (!currentUser) return [];
     const localData = localStorage.getItem(`notifications_${currentUser.id}`);
     if (localData) {
