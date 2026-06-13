@@ -1,9 +1,8 @@
 "use client"
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Check, LogOut, Moon, Settings, Sun } from 'lucide-react';
+import { Bell, Check, HelpCircle, LogOut, Settings } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useTheme } from 'next-themes';
 import type { PresenceStatus } from '@/lib/types';
 
 export type BadgeVariant = 'red' | 'amber' | 'split';
@@ -49,6 +48,12 @@ interface AppSidebarProps {
   notifications?: RailNotification[];
   onMarkAllNotificationsRead?: () => void;
   onNotificationClick?: (id: RailNotification['id']) => void;
+  /**
+   * Launches the role-specific interactive tutorial. When provided, a help
+   * button is shown in the rail (replacing the old theme toggle, which now
+   * lives in Settings). Omit it for roles without a tour (e.g. Admin).
+   */
+  onStartTutorial?: () => void;
 }
 
 const getInitials = (name: string) => {
@@ -120,8 +125,8 @@ export function AppSidebar({
   notifications = [],
   onMarkAllNotificationsRead,
   onNotificationClick,
+  onStartTutorial,
 }: AppSidebarProps) {
-  const { theme, setTheme } = useTheme();
   const [openPopover, setOpenPopover] = useState<'notifications' | 'profile' | null>(null);
   const bellRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -188,19 +193,20 @@ export function AppSidebar({
 
       {/* Bottom actions */}
       <div className="flex shrink-0 flex-col items-center gap-1 border-t border-border/60 py-3">
-        {/* Theme toggle */}
-        <div className="relative group flex w-full justify-center">
-          <button
-            type="button"
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-            aria-label="Toggle theme"
-            className={`flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground ${focusRing}`}
-          >
-            <Sun className="h-5 w-5 dark:hidden" />
-            <Moon className="hidden h-5 w-5 dark:block" />
-          </button>
-          <RailTooltip label="Toggle theme" />
-        </div>
+        {/* Interactive tutorial (only for roles that have a tour) */}
+        {onStartTutorial && (
+          <div className="relative group flex w-full justify-center">
+            <button
+              type="button"
+              onClick={onStartTutorial}
+              aria-label="Start tutorial"
+              className={`flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground ${focusRing}`}
+            >
+              <HelpCircle className="h-5 w-5" />
+            </button>
+            <RailTooltip label="Start tutorial" />
+          </div>
+        )}
 
         {/* Notifications */}
         <div ref={bellRef} className="relative group flex w-full justify-center">

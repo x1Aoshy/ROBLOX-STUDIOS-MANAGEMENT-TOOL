@@ -304,6 +304,7 @@ export default function TesterDashboard() {
         notifications={sync.notifications}
         onMarkAllNotificationsRead={markAllNotificationsRead}
         onNotificationClick={markNotificationRead}
+        onStartTutorial={() => setShowTutorial(true)}
       />
 
       {/* Main Container */}
