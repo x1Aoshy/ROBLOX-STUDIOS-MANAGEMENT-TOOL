@@ -24,7 +24,7 @@ import { roleHome, syncRoleMetadata, resolveProfile } from "@/lib/supabase/sync-
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AppSidebar } from "@/components/AppSidebar";
 import { AppVersionFooter } from "@/components/AppVersionFooter";
-import { Sparkline, DonutChart } from "@/components/ui/charts";
+import { DonutChart } from "@/components/ui/charts";
 
 // central hook & custom components
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
@@ -220,7 +220,6 @@ export default function TesterDashboard() {
     input.click();
   };
 
-  const myBugs = sync.bugReports.filter(b => b.reporterId === currentUser.id);
   const pendingConfirmCount = sync.bugReports.filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test').length;
   const newBugCount = sync.bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened'].includes(b.status)).length;
   const activeBugCount = sync.bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened', 'In Progress', 'Fixed Pending to test'].includes(b.status)).length;
@@ -248,14 +247,6 @@ export default function TesterDashboard() {
     { label: 'Verified', className: 'stroke-green-500', dotClassName: 'bg-green-500', value: bugsOnly.filter(b => ['Verified Fixed', 'Fixed'].includes(b.status)).length },
     { label: 'Rejected', className: 'stroke-foreground/25', dotClassName: 'bg-foreground/25', value: bugsOnly.filter(b => ['Not a Bug', 'Rejected'].includes(b.status)).length },
   ];
-
-  const reportsSparkline = Array.from({ length: 14 }, (_, i) => {
-    const day = new Date();
-    day.setDate(day.getDate() - (13 - i));
-    const key = day.toDateString();
-    return sync.bugReports.filter(b => b.createdAt && new Date(b.createdAt).toDateString() === key).length;
-  });
-  const reportsSparklineTotal = reportsSparkline.reduce((a, b) => a + b, 0);
 
   const latestReports = [...sync.bugReports]
     .sort((a, b) => {
@@ -329,7 +320,7 @@ export default function TesterDashboard() {
               <div className="relative grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
 
               {/* Left Column */}
-              <div className="lg:col-span-3 space-y-8">
+              <div className="lg:col-span-3 space-y-10">
                 <div>
                   <h2 className="text-base font-semibold text-foreground">{currentUser.username}</h2>
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -337,64 +328,53 @@ export default function TesterDashboard() {
                   </p>
                 </div>
 
-                {/* Stats grid */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  <div className="bg-card border border-border/60 rounded-lg p-4 hover:bg-accent/30 transition-colors">
-                    <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Active Bugs</p>
-                    <p className="text-2xl font-semibold tabular-nums text-foreground mt-1">{activeBugCount}</p>
-                  </div>
-                  <div className="bg-card border border-border/60 rounded-lg p-4 hover:bg-accent/30 transition-colors">
+                {/* Stats — Pending Verification leads as the primary action */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="sm:col-span-1 bg-card border border-yellow-500/30 rounded-lg p-5 flex flex-col justify-between">
                     <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Pending Verification</p>
-                    <p className="text-2xl font-semibold tabular-nums text-yellow-500 mt-1">{pendingConfirmCount}</p>
+                    <div className="mt-3 flex items-end justify-between">
+                      <p className="text-3xl font-semibold tabular-nums text-yellow-500 leading-none">{pendingConfirmCount}</p>
+                      <button
+                        onClick={() => setActiveTab('tester_center')}
+                        className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground transition-colors"
+                      >
+                        Verify <ArrowRight className="w-3 h-3" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="bg-card border border-border/60 rounded-lg p-4 hover:bg-accent/30 transition-colors">
-                    <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">My Submissions</p>
-                    <p className="text-2xl font-semibold tabular-nums text-foreground mt-1">{myBugs.length}</p>
+                  <div className="bg-card border border-border/60 rounded-lg p-5 hover:bg-accent/30 transition-colors">
+                    <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Active Bugs</p>
+                    <p className="text-3xl font-semibold tabular-nums text-foreground mt-3 leading-none">{activeBugCount}</p>
                   </div>
-                  <div className="bg-card border border-border/60 rounded-lg p-4 hover:bg-accent/30 transition-colors">
+                  <div className="bg-card border border-border/60 rounded-lg p-5 hover:bg-accent/30 transition-colors">
                     <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Verified This Week</p>
-                    <p className="text-2xl font-semibold tabular-nums text-green-500 mt-1">{verifiedThisWeek}</p>
+                    <p className="text-3xl font-semibold tabular-nums text-green-500 mt-3 leading-none">{verifiedThisWeek}</p>
                   </div>
                 </div>
 
-                {/* Synthesis charts */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* Status distribution */}
-                  <div className="bg-card border border-border/60 rounded-lg p-4">
-                    <h3 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Status Distribution</h3>
-                    <div className="mt-4 flex items-center gap-5">
-                      <DonutChart
-                        segments={bugStatusDonut}
-                        centerLabel={String(bugsOnly.length)}
-                        centerSub="bugs"
-                      />
-                      <div className="flex-1 min-w-0 space-y-1.5">
-                        {bugStatusDonut.map(seg => (
-                          <div key={seg.label} className="flex items-center gap-1.5">
-                            <span className={`w-2 h-2 rounded-full shrink-0 ${seg.dotClassName}`} />
-                            <span className="text-[10px] uppercase tracking-wide text-muted-foreground truncate">{seg.label}</span>
-                            <span className="ml-auto text-[11px] font-semibold tabular-nums text-foreground">{seg.value}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Reports per day */}
-                  <div className="bg-card border border-border/60 rounded-lg p-4 flex flex-col">
-                    <h3 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Reports · 14 Days</h3>
-                    <div className="flex-1 flex items-end justify-between gap-4 mt-4">
-                      <div>
-                        <p className="text-2xl font-semibold tabular-nums text-foreground">{reportsSparklineTotal}</p>
-                        <p className="text-[10px] uppercase tracking-wide text-muted-foreground mt-0.5">Reports filed</p>
-                      </div>
-                      <Sparkline data={reportsSparkline} width={160} height={48} />
+                {/* Status distribution — single key visualization */}
+                <div className="bg-card border border-border/60 rounded-lg p-5">
+                  <h3 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Status Distribution</h3>
+                  <div className="mt-5 flex items-center gap-8">
+                    <DonutChart
+                      segments={bugStatusDonut}
+                      centerLabel={String(bugsOnly.length)}
+                      centerSub="bugs"
+                    />
+                    <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">
+                      {bugStatusDonut.map(seg => (
+                        <div key={seg.label} className="flex items-center gap-1.5">
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${seg.dotClassName}`} />
+                          <span className="text-[10px] uppercase tracking-wide text-muted-foreground truncate">{seg.label}</span>
+                          <span className="ml-auto text-[11px] font-semibold tabular-nums text-foreground">{seg.value}</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </div>
 
                 {/* Latest reports (compact) */}
-                <div className="bg-card border border-border/60 rounded-lg p-4">
+                <div className="bg-card border border-border/60 rounded-lg p-5">
                   <div className="flex items-center justify-between mb-3">
                     <h3 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Latest Reports</h3>
                     <button
@@ -405,7 +385,7 @@ export default function TesterDashboard() {
                     </button>
                   </div>
                   <div className="space-y-1">
-                    {latestReports.map(bug => (
+                    {latestReports.slice(0, 4).map(bug => (
                       <button
                         key={bug.id}
                         onClick={() => setActiveTab('tester_center')}

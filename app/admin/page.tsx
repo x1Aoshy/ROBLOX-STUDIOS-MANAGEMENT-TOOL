@@ -25,7 +25,7 @@ import { createClient } from "@/lib/supabase/client";
 import { roleHome, syncRoleMetadata, resolveProfile } from "@/lib/supabase/sync-role";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AppSidebar } from "@/components/AppSidebar";
-import { Sparkline, MiniBarChart, DonutChart } from "@/components/ui/charts";
+import { MiniBarChart, DonutChart } from "@/components/ui/charts";
 import { AppVersionFooter } from "@/components/AppVersionFooter";
 
 // central hook & custom components
@@ -51,9 +51,7 @@ export default function AdminDashboard() {
   
   const [activeTab, setActiveTab] = useState<'home' | 'tasks' | 'team' | 'tester_center' | 'roblox' | 'chat' | 'settings'>('home');
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
-  
-  const [showRecentActivity, setShowRecentActivity] = useState(false);
-  const [showWorkflowMetric, setShowWorkflowMetric] = useState(false);
+
   const [presenceFilter, setPresenceFilter] = useState<'devs' | 'testers'>('devs');
 
 
@@ -506,21 +504,6 @@ export default function AdminDashboard() {
     { label: 'Done', value: sync.tasks.filter(t => ['Completed', 'Done', 'Solved'].includes(t.status)).length, barClassName: 'bg-green-600/60' },
   ];
 
-  // Bugs created per day over the last 14 days, oldest -> today (empty days stay 0)
-  const DAY_MS = 86400000;
-  const sparkToday = new Date();
-  sparkToday.setHours(0, 0, 0, 0);
-  const bugSparkData: number[] = new Array(14).fill(0);
-  trackedBugs.forEach(b => {
-    if (!b.createdAt) return;
-    const created = new Date(b.createdAt);
-    if (isNaN(created.getTime())) return;
-    created.setHours(0, 0, 0, 0);
-    const daysAgo = Math.round((sparkToday.getTime() - created.getTime()) / DAY_MS);
-    if (daysAgo >= 0 && daysAgo < 14) bugSparkData[13 - daysAgo] += 1;
-  });
-  const bugsThisWeek = bugSparkData.slice(7).reduce((a, b) => a + b, 0);
-
   const markNotificationRead = (id: string | number) => {
     const updated = sync.notifications.map(n => n.id === id ? { ...n, read: true } : n);
     sync.setNotifications(updated);
@@ -594,8 +577,8 @@ export default function AdminDashboard() {
                 <div className="relative">
                 <div aria-hidden className="surface-grid" />
                 <div className="relative max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
-                  
-                  {/* Left Column Bento Grid */}
+
+                  {/* Left Column */}
                   <div className="lg:col-span-3 space-y-8">
                     <div>
                       <h2 className="text-lg font-semibold text-foreground mb-1">{currentUser.username}</h2>
@@ -604,132 +587,45 @@ export default function AdminDashboard() {
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                      {/* Card 1: System Activity */}
-                      <div className="bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 flex flex-col justify-between hover:bg-accent/30 transition-colors">
-                        <div className="flex justify-between items-start mb-4">
-                          <div>
-                            <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">System Activity</h3>
-                            <p className="text-[11px] text-muted-foreground">{showRecentActivity ? 'Tester Open Reports' : 'Staff Active Tasks'}</p>
-                          </div>
-                          <div className="flex bg-accent/50 border border-border rounded p-0.5 gap-0.5 shrink-0 self-center">
-                            {[
-                              { val: false, label: "Tasks" },
-                              { val: true, label: "Bugs" }
-                            ].map(tab => (
-                              <button
-                                key={String(tab.val)}
-                                onClick={() => setShowRecentActivity(tab.val)}
-                                className={`px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded transition-all duration-300 ${
-                                  showRecentActivity === tab.val 
-                                    ? 'bg-card border border-border shadow-sm text-foreground' 
-                                    : 'text-muted-foreground opacity-65 hover:opacity-100'
-                                }`}
-                              >
-                                {tab.label}
-                              </button>
-                            ))}
-                          </div>
+                    {/* Compact stat row: the four numbers that matter at a glance */}
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                      {[
+                        {
+                          label: 'Active Tasks',
+                          value: sync.tasks.filter(t => ['Todo', 'In Progress', 'Needs Revision'].includes(t.status)).length,
+                        },
+                        {
+                          label: 'Awaiting Approval',
+                          value: sync.tasks.filter(t => t.status === 'In Review').length,
+                        },
+                        {
+                          label: 'Open Bugs',
+                          value: sync.bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened', 'Fixed Pending to test'].includes(b.status)).length,
+                        },
+                        {
+                          label: 'Staff Accounts',
+                          value: sync.users.length,
+                        },
+                      ].map(stat => (
+                        <div key={stat.label} className="bg-card border border-border/60 rounded-lg p-4 flex flex-col gap-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{stat.label}</span>
+                          <span className="text-2xl font-semibold tabular-nums text-foreground leading-none">{stat.value}</span>
                         </div>
-                        
-                        <div className="flex-1 flex flex-col justify-end relative overflow-hidden">
-                          
-                            <div
-                              key={showRecentActivity ? "bugs" : "tasks"}
-                             
-                             
-                             
-                             
-                              className="w-full"
-                            >
-                              <p className="text-[10px] font-bold text-muted-foreground mb-1 uppercase tracking-wide">
-                                {showRecentActivity ? 'Bugs Requiring Fix' : 'Workspace Tasks'}
-                              </p>
-                              <p className="text-2xl font-semibold text-foreground">
-                                {showRecentActivity 
-                                  ? sync.bugReports.filter(b => b.type !== 'Feedback' && ['New', 'Reopened', 'Fixed Pending to test'].includes(b.status)).length 
-                                  : sync.tasks.filter(t => ['Todo', 'In Progress', 'Needs Revision'].includes(t.status)).length}
-                              </p>
-                            </div>
-                          
-                        </div>
-                      </div>
-
-                      {/* Card 2: Registered Members */}
-                      <div className="bg-card border border-border rounded-md p-6 flex flex-col justify-between hover:bg-accent/30 transition-colors">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Staff Accounts</span>
-                          <Users className="w-5 h-5 text-muted-foreground" />
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold text-muted-foreground mb-1 uppercase tracking-wide">Universe Members</p>
-                          <h3 className="text-2xl font-semibold text-foreground">{sync.users.length}</h3>
-                        </div>
-                      </div>
-
-                      {/* Card 3: Workflow Metrics */}
-                      <div className="bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 flex flex-col justify-between hover:bg-accent/30 transition-colors">
-                        <div className="flex justify-between items-start mb-4">
-                          <div>
-                            <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">Workflow Metrics</h3>
-                            <p className="text-[11px] text-muted-foreground">{showWorkflowMetric ? 'In Tester Evaluation' : 'Total System Tasks'}</p>
-                          </div>
-                          <div className="flex bg-accent/50 border border-border rounded p-0.5 gap-0.5 shrink-0 self-center">
-                            {[
-                              { val: false, label: "Total" },
-                              { val: true, label: "Tester Review" }
-                            ].map(tab => (
-                              <button
-                                key={String(tab.val)}
-                                onClick={() => setShowWorkflowMetric(tab.val)}
-                                className={`px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded transition-all duration-300 ${
-                                  showWorkflowMetric === tab.val 
-                                    ? 'bg-card border border-border shadow-sm text-foreground' 
-                                    : 'text-muted-foreground opacity-65 hover:opacity-100'
-                                }`}
-                              >
-                                {tab.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                        
-                        <div className="flex-1 flex flex-col justify-end relative overflow-hidden">
-                          
-                            <div
-                              key={showWorkflowMetric ? "review" : "total"}
-                             
-                             
-                             
-                             
-                              className="w-full"
-                            >
-                              <p className="text-[10px] font-bold text-muted-foreground mb-1 uppercase tracking-wide">
-                                {showWorkflowMetric ? 'Awaiting Approval' : 'Lifetime Assignments'}
-                              </p>
-                              <p className="text-2xl font-semibold text-foreground">
-                                {showWorkflowMetric 
-                                  ? sync.tasks.filter(t => t.status === 'In Review').length 
-                                  : sync.tasks.length}
-                              </p>
-                            </div>
-                          
-                        </div>
-                      </div>
+                      ))}
                     </div>
 
-                    {/* Analytics Row: live charts derived from sync state */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    {/* Key visualizations: one balanced row, no redundant duplicates */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       {/* Bug status distribution donut */}
-                      <div className="bg-card border border-border/60 rounded-lg p-4">
-                        <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-3">Bug Status Distribution</p>
-                        <div className="flex items-center gap-4">
+                      <div className="bg-card border border-border/60 rounded-lg p-5">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-4">Bug Status Distribution</p>
+                        <div className="flex items-center gap-5">
                           <DonutChart
                             segments={bugStatusBreakdown.map(s => ({ value: s.count, className: s.stroke }))}
                             centerLabel={String(activeBugTotal)}
                             centerSub="Active"
                           />
-                          <div className="flex-1 min-w-0 space-y-1.5">
+                          <div className="flex-1 min-w-0 space-y-2">
                             {bugStatusBreakdown.map(s => (
                               <div key={s.label} className="flex items-center justify-between gap-2">
                                 <span className="flex items-center gap-1.5 min-w-0">
@@ -744,115 +640,74 @@ export default function AdminDashboard() {
                       </div>
 
                       {/* Tasks by status bars */}
-                      <div className="bg-card border border-border/60 rounded-lg p-4">
-                        <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-3">Tasks by Status</p>
+                      <div className="bg-card border border-border/60 rounded-lg p-5">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-4">Tasks by Status</p>
                         <MiniBarChart items={taskBarItems} />
-                      </div>
-
-                      {/* Bug intake sparkline */}
-                      <div className="bg-card border border-border/60 rounded-lg p-4 flex flex-col">
-                        <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-3">Bug Reports · Last 14 Days</p>
-                        <div className="flex-1 flex items-end justify-between gap-4">
-                          <Sparkline data={bugSparkData} width={150} height={44} />
-                          <div className="text-right shrink-0">
-                            <p className="text-2xl font-semibold tabular-nums text-foreground leading-none">{bugsThisWeek}</p>
-                            <p className="text-[10px] uppercase tracking-wide text-muted-foreground mt-1">This Week</p>
-                          </div>
-                        </div>
                       </div>
                     </div>
 
-                    {/* Graphs Bento */}
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                      {/* Project Distribution Chart */}
-                      <div className="bg-card border border-border rounded-md p-6">
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground mb-5 flex items-center gap-2">
-                          <Activity className="w-4 h-4 text-muted-foreground" /> Project Status Distribution
-                        </h3>
-                        <div className="space-y-4">
-                          {['Completed', 'In Review', 'In Progress', 'Todo'].map((status, idx) => {
-                            const count = sync.tasks.filter(t => t.status === status).length;
-                            const max = sync.tasks.length || 1;
-                            const percentage = Math.round((count / max) * 100);
-                            const colors = ['bg-green-500', 'bg-blue-400', 'bg-foreground/10', 'bg-zinc-500/40'];
-                            return (
-                              <div key={status} className="space-y-1.5">
-                                <div className="flex justify-between text-xs font-semibold">
-                                  <span className="text-foreground/80">{status}</span>
-                                  <span className="text-muted-foreground">{count} tasks</span>
-                                </div>
-                                <div className="h-2 w-full bg-accent rounded-full overflow-hidden">
-                                  <div style={{ width: `${percentage}%` }} className={`h-full ${colors[idx]} rounded-full`} />
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Pending Tester Reviews: bugs fixed by devs awaiting tester verification */}
-                      <div className="bg-card border border-border rounded-md p-6">
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground mb-5 flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-2">
-                            <ShieldAlert className="w-4 h-4 text-amber-500" /> Pending Tester Reviews
+                    {/* Pending Tester Reviews: bugs fixed by devs awaiting tester verification */}
+                    <div className="bg-card border border-border/60 rounded-lg p-5">
+                      <h3 className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-4 flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2">
+                          <ShieldAlert className="w-3.5 h-3.5 text-amber-500" /> Pending Tester Reviews
+                        </span>
+                        {pendingBugCount > 0 && (
+                          <span className="text-[10px] font-semibold tabular-nums bg-amber-500/15 text-amber-500 px-2 py-0.5 rounded-full">
+                            {pendingBugCount}
                           </span>
-                          {pendingBugCount > 0 && (
-                            <span className="text-[10px] font-semibold tabular-nums bg-amber-500/15 text-amber-500 px-2 py-0.5 rounded-full">
-                              {pendingBugCount}
-                            </span>
-                          )}
-                        </h3>
-                        <div className="space-y-2.5">
-                          {sync.bugReports
-                            .filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test')
-                            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-                            .slice(0, 4)
-                            .map(bug => (
-                              <button
-                                key={bug.id}
-                                onClick={() => setActiveTab('tester_center')}
-                                className="w-full text-left flex items-start gap-3 p-3 rounded-md bg-background/50 border border-border/50 hover:border-border hover:bg-accent/30 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                              >
-                                <span className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${
-                                  bug.severity === 'Critical' ? 'bg-red-500' :
-                                  bug.severity === 'High' ? 'bg-orange-400' :
-                                  bug.severity === 'Low' ? 'bg-zinc-600' : 'bg-zinc-400'
-                                }`} aria-hidden="true" />
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex items-baseline justify-between gap-2">
-                                    <p className="text-xs font-semibold text-foreground/90 truncate">{bug.title}</p>
-                                    <span className="text-[10px] text-muted-foreground shrink-0 tabular-nums">
-                                      {bug.createdAt ? new Date(bug.createdAt).toLocaleDateString() : ''}
-                                    </span>
-                                  </div>
-                                  <p className="text-[10px] text-muted-foreground truncate mt-0.5">
-                                    #{bug.id} · {sync.users.find(u => u.id === bug.reporterId)?.username || 'Unknown'}
-                                    {bug.severity ? ` · ${bug.severity}` : ''}
-                                  </p>
-                                </div>
-                                <span className="text-[9px] font-semibold uppercase tracking-wide text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded shrink-0 mt-0.5">
-                                  Awaiting test
-                                </span>
-                              </button>
-                            ))}
-                          {pendingBugCount === 0 && (
-                            <div className="flex flex-col items-center py-6 text-center select-none">
-                              <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-lg border border-border/60 bg-background">
-                                <CheckCircle className="w-4.5 h-4.5 stroke-[1.4] text-muted-foreground" aria-hidden="true" />
-                              </div>
-                              <p className="text-xs font-semibold text-foreground">Nothing awaiting verification</p>
-                              <p className="text-[11px] text-muted-foreground mt-0.5">Fixes marked by developers will show up here.</p>
-                            </div>
-                          )}
-                          {pendingBugCount > 4 && (
+                        )}
+                      </h3>
+                      <div className="space-y-2">
+                        {sync.bugReports
+                          .filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test')
+                          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+                          .slice(0, 4)
+                          .map(bug => (
                             <button
+                              key={bug.id}
                               onClick={() => setActiveTab('tester_center')}
-                              className="w-full text-center text-[10px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground py-1.5 transition-colors"
+                              className="w-full text-left flex items-start gap-3 p-3 rounded-md bg-background/50 border border-border/50 hover:border-border hover:bg-accent/30 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                             >
-                              View all {pendingBugCount} in Tester Center
+                              <span className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${
+                                bug.severity === 'Critical' ? 'bg-red-500' :
+                                bug.severity === 'High' ? 'bg-orange-400' :
+                                bug.severity === 'Low' ? 'bg-zinc-600' : 'bg-zinc-400'
+                              }`} aria-hidden="true" />
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-baseline justify-between gap-2">
+                                  <p className="text-xs font-semibold text-foreground/90 truncate">{bug.title}</p>
+                                  <span className="text-[10px] text-muted-foreground shrink-0 tabular-nums">
+                                    {bug.createdAt ? new Date(bug.createdAt).toLocaleDateString() : ''}
+                                  </span>
+                                </div>
+                                <p className="text-[10px] text-muted-foreground truncate mt-0.5">
+                                  #{bug.id} · {sync.users.find(u => u.id === bug.reporterId)?.username || 'Unknown'}
+                                  {bug.severity ? ` · ${bug.severity}` : ''}
+                                </p>
+                              </div>
+                              <span className="text-[9px] font-semibold uppercase tracking-wide text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded shrink-0 mt-0.5">
+                                Awaiting test
+                              </span>
                             </button>
-                          )}
-                        </div>
+                          ))}
+                        {pendingBugCount === 0 && (
+                          <div className="flex flex-col items-center py-6 text-center select-none">
+                            <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-lg border border-border/60 bg-background">
+                              <CheckCircle className="w-4.5 h-4.5 stroke-[1.4] text-muted-foreground" aria-hidden="true" />
+                            </div>
+                            <p className="text-xs font-semibold text-foreground">Nothing awaiting verification</p>
+                            <p className="text-[11px] text-muted-foreground mt-0.5">Fixes marked by developers will show up here.</p>
+                          </div>
+                        )}
+                        {pendingBugCount > 4 && (
+                          <button
+                            onClick={() => setActiveTab('tester_center')}
+                            className="w-full text-center text-[10px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground py-1.5 transition-colors"
+                          >
+                            View all {pendingBugCount} in Tester Center
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
