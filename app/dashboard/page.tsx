@@ -324,6 +324,7 @@ export default function DeveloperDashboard() {
         notifications={sync.notifications}
         onMarkAllNotificationsRead={markAllNotificationsRead}
         onNotificationClick={markNotificationRead}
+        onStartTutorial={() => setShowTutorial(true)}
       />
 
       {/* Main Container */}
@@ -715,12 +716,20 @@ export default function DeveloperDashboard() {
                 </div>
 
                 <div className="flex items-center justify-end gap-2 pt-3 border-t border-border/40">
-                  <Button 
-                    onClick={handleSaveProfile} 
+                  <Button
+                    onClick={handleSaveProfile}
                     className="bg-primary text-primary-foreground hover:bg-primary/95 transition-all duration-200 h-10 px-5 text-xs font-semibold rounded"
                   >
                     Save Account Profile
                   </Button>
+                </div>
+
+                <div className="flex items-center justify-between bg-background border border-border rounded-md p-3">
+                  <div>
+                    <h4 className="font-medium text-xs text-foreground">Theme</h4>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">Toggle color mode</p>
+                  </div>
+                  <ThemeToggle />
                 </div>
               </div>
             )}
