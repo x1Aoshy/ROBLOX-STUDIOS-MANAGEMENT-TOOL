@@ -22,6 +22,7 @@ import {
   deleteFilesFromStorage
 } from "@/lib/db";
 import { createClient } from "@/lib/supabase/client";
+import { getBugReactions } from "@/lib/comments";
 import { roleHome, syncRoleMetadata, resolveProfile } from "@/lib/supabase/sync-role";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AppSidebar } from "@/components/AppSidebar";
@@ -647,69 +648,109 @@ export default function AdminDashboard() {
                     </div>
 
                     {/* Pending Tester Reviews: bugs fixed by devs awaiting tester verification */}
-                    <div className="bg-card border border-border/60 rounded-lg p-5">
-                      <h3 className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-4 flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-2">
-                          <ShieldAlert className="w-3.5 h-3.5 text-amber-500" /> Pending Tester Reviews
-                        </span>
-                        {pendingBugCount > 0 && (
-                          <span className="text-[10px] font-semibold tabular-nums bg-amber-500/15 text-amber-500 px-2 py-0.5 rounded-full">
-                            {pendingBugCount}
-                          </span>
-                        )}
-                      </h3>
-                      <div className="space-y-2">
-                        {sync.bugReports
-                          .filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test')
-                          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-                          .slice(0, 4)
-                          .map(bug => (
-                            <button
-                              key={bug.id}
-                              onClick={() => setActiveTab('tester_center')}
-                              className="w-full text-left flex items-start gap-3 p-3 rounded-md bg-background/50 border border-border/50 hover:border-border hover:bg-accent/30 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                            >
-                              <span className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${
-                                bug.severity === 'Critical' ? 'bg-red-500' :
-                                bug.severity === 'High' ? 'bg-orange-400' :
-                                bug.severity === 'Low' ? 'bg-zinc-600' : 'bg-zinc-400'
-                              }`} aria-hidden="true" />
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-baseline justify-between gap-2">
-                                  <p className="text-xs font-semibold text-foreground/90 truncate">{bug.title}</p>
-                                  <span className="text-[10px] text-muted-foreground shrink-0 tabular-nums">
-                                    {bug.createdAt ? new Date(bug.createdAt).toLocaleDateString() : ''}
-                                  </span>
-                                </div>
-                                <p className="text-[10px] text-muted-foreground truncate mt-0.5">
-                                  #{bug.id} · {sync.users.find(u => u.id === bug.reporterId)?.username || 'Unknown'}
-                                  {bug.severity ? ` · ${bug.severity}` : ''}
-                                </p>
+                    {(() => {
+                      // Local, minimal relative-time helper (mirrors BugTicketQueue's timeAgo)
+                      const waitedSince = (dateStr: string | null | undefined) => {
+                        if (!dateStr) return '';
+                        const then = new Date(dateStr).getTime();
+                        if (Number.isNaN(then)) return '';
+                        const mins = Math.floor((Date.now() - then) / 60000);
+                        if (mins < 1) return 'just now';
+                        if (mins < 60) return `${mins}m`;
+                        const hours = Math.floor(mins / 60);
+                        if (hours < 24) return `${hours}h`;
+                        const days = Math.floor(hours / 24);
+                        if (days < 30) return `${days}d`;
+                        return `${Math.floor(days / 30)}mo`;
+                      };
+                      const CONFIRM_THRESHOLD = 3;
+                      const VISIBLE_LIMIT = 5;
+                      const pending = sync.bugReports
+                        .filter(b => b.type !== 'Feedback' && b.status === 'Fixed Pending to test')
+                        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+                      return (
+                        <div className="bg-card border border-border/60 rounded-lg p-5">
+                          <div className="mb-4 flex items-start justify-between gap-3">
+                            <div className="flex items-start gap-2 min-w-0">
+                              <ShieldAlert className="w-3.5 h-3.5 text-amber-500 mt-0.5 shrink-0" aria-hidden="true" />
+                              <div className="min-w-0">
+                                <h3 className="text-[10px] font-bold uppercase tracking-wide text-foreground">Pending Tester Reviews</h3>
+                                <p className="text-[11px] text-muted-foreground mt-0.5 truncate">Fixes awaiting tester verification</p>
                               </div>
-                              <span className="text-[9px] font-semibold uppercase tracking-wide text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded shrink-0 mt-0.5">
-                                Awaiting test
-                              </span>
-                            </button>
-                          ))}
-                        {pendingBugCount === 0 && (
-                          <div className="flex flex-col items-center py-6 text-center select-none">
-                            <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-lg border border-border/60 bg-background">
-                              <CheckCircle className="w-4.5 h-4.5 stroke-[1.4] text-muted-foreground" aria-hidden="true" />
                             </div>
-                            <p className="text-xs font-semibold text-foreground">Nothing awaiting verification</p>
-                            <p className="text-[11px] text-muted-foreground mt-0.5">Fixes marked by developers will show up here.</p>
+                            {pending.length > 0 && (
+                              <span className="text-[10px] font-semibold tabular-nums bg-amber-500/15 text-amber-500 px-2 py-0.5 rounded-full shrink-0">
+                                {pending.length}
+                              </span>
+                            )}
                           </div>
-                        )}
-                        {pendingBugCount > 4 && (
-                          <button
-                            onClick={() => setActiveTab('tester_center')}
-                            className="w-full text-center text-[10px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground py-1.5 transition-colors"
-                          >
-                            View all {pendingBugCount} in Tester Center
-                          </button>
-                        )}
-                      </div>
-                    </div>
+
+                          {pending.length === 0 ? (
+                            <div className="flex flex-col items-center py-8 text-center select-none">
+                              <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-lg border border-border/60 bg-background">
+                                <CheckCircle className="w-4.5 h-4.5 stroke-[1.4] text-muted-foreground" aria-hidden="true" />
+                              </div>
+                              <p className="text-xs font-semibold text-foreground">Nothing awaiting verification</p>
+                              <p className="text-[11px] text-muted-foreground mt-0.5">Fixes marked by developers will show up here.</p>
+                            </div>
+                          ) : (
+                            <div className="space-y-1.5">
+                              {pending.slice(0, VISIBLE_LIMIT).map(bug => {
+                                const reporter = sync.users.find(u => u.id === bug.reporterId)?.username || 'Unknown';
+                                const reactions = getBugReactions(bug.adminComment || '');
+                                const confirmations = Math.min(reactions.yes.length, CONFIRM_THRESHOLD);
+                                const ready = reactions.yes.length >= CONFIRM_THRESHOLD;
+                                const waited = waitedSince(bug.createdAt);
+                                const sevDot =
+                                  bug.severity === 'Critical' ? 'bg-red-500' :
+                                  bug.severity === 'High' ? 'bg-orange-400' :
+                                  bug.severity === 'Low' ? 'bg-zinc-600' : 'bg-zinc-400';
+
+                                return (
+                                  <button
+                                    key={bug.id}
+                                    onClick={() => setActiveTab('tester_center')}
+                                    className="group w-full text-left flex items-center gap-3 p-3 rounded-md bg-background/50 border border-border/50 hover:border-border hover:bg-accent/30 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-0"
+                                  >
+                                    <div className="flex-1 min-w-0">
+                                      <p className="text-xs font-semibold text-foreground truncate">{bug.title}</p>
+                                      <div className="mt-1 flex items-center gap-1.5 text-[10px] text-muted-foreground min-w-0">
+                                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${sevDot}`} aria-hidden="true" />
+                                        {bug.severity && <span className="shrink-0">{bug.severity}</span>}
+                                        <span aria-hidden="true">·</span>
+                                        <span className="truncate">{reporter}</span>
+                                        <span aria-hidden="true">·</span>
+                                        <span className="tabular-nums shrink-0">#{bug.id}</span>
+                                      </div>
+                                    </div>
+                                    <div className="flex flex-col items-end gap-1 shrink-0">
+                                      <span className={`flex items-center gap-1 text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded ${
+                                        ready ? 'bg-green-600/15 text-green-600' : 'bg-amber-500/10 text-amber-500'
+                                      }`}>
+                                        <span className={`w-1.5 h-1.5 rounded-full ${ready ? 'bg-green-600' : 'bg-amber-500'}`} aria-hidden="true" />
+                                        {confirmations}/{CONFIRM_THRESHOLD} confirmations
+                                      </span>
+                                      {waited && (
+                                        <span className="text-[10px] text-muted-foreground tabular-nums">waiting {waited}</span>
+                                      )}
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                              {pending.length > VISIBLE_LIMIT && (
+                                <button
+                                  onClick={() => setActiveTab('tester_center')}
+                                  className="w-full text-center text-[10px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground py-1.5 transition-colors rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                >
+                                  View all {pending.length} in Tester Center
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Right Column Studio Presence */}

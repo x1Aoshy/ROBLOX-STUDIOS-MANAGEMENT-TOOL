@@ -66,14 +66,63 @@ export function InteractiveTutorial({ role, onClose, onNavigateToTab }: Interact
       })
     }
 
+    // ---- TESTER FLOW: the QA cycle, step by step ----
     const testerSteps: DriveStep[] = [
       {
         popover: {
           title: "Welcome to the Tester Center",
           description:
-            "This quick tour shows you how to file bug reports. We will take you to the Tester Center section — you can also reach it any time from the sidebar.",
+            "This is where you verify fixes and file bug reports. We'll walk through the QA cycle on an example ticket — nothing you do here is saved. Let's open the Tester Center.",
           onNextClick: () => {
             onNavigateRef.current?.("tester_center")
+            advanceWhenReady("#tour-bug-row")
+          },
+        },
+      },
+      {
+        element: "#tour-bug-row",
+        popover: {
+          title: "Accessing a ticket",
+          description:
+            "Each row in the queue is a bug report. The dot shows severity, and the label shows its status. Click a row to open the full report, its evidence and its timeline. We've opened an example one for you.",
+          side: "right",
+          align: "start",
+          onNextClick: () => {
+            advanceWhenReady("#tour-verify-pass-btn", () => {
+              document.getElementById("tour-bug-row")?.click()
+            })
+          },
+        },
+      },
+      {
+        element: "#tour-verify-pass-btn",
+        popover: {
+          title: "Understanding the statuses",
+          description:
+            "Bugs move through: New → In Progress → Fixed Pending to test → Verified Fixed. This example sits at \"Fixed Pending to test\" — a developer believes it's fixed and is waiting on you to confirm it actually is.",
+          side: "bottom",
+          align: "end",
+        },
+      },
+      {
+        element: "#tour-verify-pass-btn",
+        popover: {
+          title: "Pass — confirm the fix",
+          description:
+            "Reproduce the original steps. If the bug is gone, press Pass (Confirm). Once enough testers agree, the report is marked Verified Fixed and closed.",
+          side: "bottom",
+          align: "end",
+        },
+      },
+      {
+        element: "#tour-verify-fail-btn",
+        popover: {
+          title: "Fail — send it back",
+          description:
+            "If the bug still happens, press Fail (Deny) and describe what's still broken. That reopens the report and bounces it back to the developer.",
+          side: "bottom",
+          align: "end",
+          onNextClick: () => {
             advanceWhenReady("#tour-report-bug-btn")
           },
         },
@@ -81,9 +130,9 @@ export function InteractiveTutorial({ role, onClose, onNavigateToTab }: Interact
       {
         element: "#tour-report-bug-btn",
         popover: {
-          title: "Report a bug",
+          title: "Report a new bug",
           description:
-            "Use this button in the Bug Queues sidebar to open the incident report form with severity, repro steps and evidence uploads.",
+            "Found something new? Use this button to open the report form, where you set severity, platform, repro steps and attach evidence.",
           side: "bottom",
           align: "start",
           onNextClick: () => {
@@ -102,19 +151,20 @@ export function InteractiveTutorial({ role, onClose, onNavigateToTab }: Interact
         popover: {
           title: "Submit your report",
           description:
-            "Once the form is filled in, hit Submit to send the report straight to the developer queue.",
+            "Once the form is filled in, hit Submit to send the report straight to the developer queue as a New bug. That's the full QA cycle — you're ready.",
           side: "top",
           align: "end",
         },
       },
     ]
 
+    // ---- DEVELOPER FLOW: practice on a demo task ----
     const developerSteps: DriveStep[] = [
       {
         popover: {
           title: "Welcome to the Task Board",
           description:
-            "This quick tour shows you how to work on tasks. We will take you to the Task Management section — you can also reach it any time from the sidebar.",
+            "This is where you pick up and deliver assigned work. We'll practice the flow on an example task — nothing here is saved. Let's open Task Management.",
           onNextClick: () => {
             onNavigateRef.current?.("tasks")
             advanceWhenReady("#tour-start-task-btn")
@@ -124,9 +174,9 @@ export function InteractiveTutorial({ role, onClose, onNavigateToTab }: Interact
       {
         element: "#tour-start-task-btn",
         popover: {
-          title: "Claim a task",
+          title: "Claim / start the task",
           description:
-            "Open an unassigned ticket and press Claim to take it on. Its status updates for the whole team in real time.",
+            "We've opened an example task for you. Open an assigned ticket and press Claim to start working on it — its status flips to Open and the whole team sees it in real time.",
           side: "bottom",
           align: "end",
         },
@@ -134,9 +184,19 @@ export function InteractiveTutorial({ role, onClose, onNavigateToTab }: Interact
       {
         element: "#tour-upload-proof-btn",
         popover: {
-          title: "Upload your proof",
+          title: "Upload your progress",
           description:
-            "Attach Roblox Studio builds (.rbxm) or gameplay evidence from the ticket composer so testers can verify your fix.",
+            "As you work, attach your progress here — Roblox Studio builds (.rbxm) or gameplay clips. You can also drop a message in the same bar to keep the team updated.",
+          side: "top",
+          align: "start",
+        },
+      },
+      {
+        element: "#tour-upload-proof-btn",
+        popover: {
+          title: "Send it to review",
+          description:
+            "When the work is ready, set the ticket's status to \"Waiting Approval\" using the status selector at the top of the ticket. It then moves to review for a tester or admin to sign off. That's the loop — claim, build, upload, review.",
           side: "top",
           align: "start",
         },

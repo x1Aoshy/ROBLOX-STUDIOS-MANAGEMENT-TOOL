@@ -109,7 +109,16 @@ interface BugTicketQueueProps {
   handleAttachReportFile?: (type: 'video' | 'file') => Promise<any>;
   onNavigateToTab?: (tab: string) => void;
   uploadFileToStorage?: (file: File, folder: string) => Promise<string | null>;
+  /**
+   * When true, prepend a synthetic, non-persisted demo bug in
+   * 'Fixed Pending to test' and auto-select it so the onboarding tour can
+   * spotlight the Pass/Fail verification controls. Never touches the DB.
+   */
+  tourDemo?: boolean;
 }
+
+/** Synthetic id for the tutorial-only demo bug (never persisted). */
+const DEMO_BUG_ID = -1;
 
 // --- Main Component ---
 
@@ -124,6 +133,7 @@ export function BugTicketQueue({
   handleAttachReportFile,
   onNavigateToTab,
   uploadFileToStorage,
+  tourDemo = false,
 }: BugTicketQueueProps) {
   const isTester = currentUser.role === 'Tester';
   const isAdmin = currentUser.role === 'Admin';
@@ -170,6 +180,36 @@ export function BugTicketQueue({
   useEffect(() => {
     commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [selectedBugId, bugReports]);
+
+  // Tutorial-only demo bug: render memory only, never persisted. Sits in
+  // 'Fixed Pending to test' so the Pass/Fail verification controls render for
+  // the tour spotlight.
+  const demoBug: BugReport = useMemo(() => ({
+    id: DEMO_BUG_ID,
+    title: 'Example Bug — Tutorial',
+    description:
+      'Practice report for the walkthrough. A developer marked it "Fixed Pending to test"; your job as a tester is to verify the fix. Nothing here is saved.',
+    type: 'Bug',
+    status: 'Fixed Pending to test',
+    reporterId: currentUser.id,
+    severity: 'Moderate',
+    platform: 'Desktop',
+    files: [],
+    adminComment: null,
+    adminId: null,
+    createdAt: new Date().toISOString(),
+  }), [currentUser.id]);
+
+  // Activate / clean up the demo when the tour flag flips.
+  useEffect(() => {
+    if (tourDemo) {
+      setActiveQueue('pending_test');
+      setSelectedBugId(DEMO_BUG_ID);
+      setMobileView('detail');
+    } else {
+      setSelectedBugId(prev => (prev === DEMO_BUG_ID ? null : prev));
+    }
+  }, [tourDemo]);
 
   // Derived
   const getReporterName = (reporterId: string | null | undefined) => {
@@ -221,15 +261,25 @@ export function BugTicketQueue({
     }
 
     list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    // In tour mode, surface the demo bug at the top (render-only, excluded from
+    // the real queues and counts).
+    if (tourDemo) return [demoBug, ...list];
     return list;
-  }, [bugReports, activeQueue, currentUser.id, searchQuery]);
+  }, [bugReports, activeQueue, currentUser.id, searchQuery, tourDemo, demoBug]);
 
-  const selectedBug = bugReports.find(b => b.id === selectedBugId) || null;
+  const selectedBug = (tourDemo && selectedBugId === DEMO_BUG_ID)
+    ? demoBug
+    : (bugReports.find(b => b.id === selectedBugId) || null);
 
   // --- Handlers ---
 
   const submitComment = async (bugId: number, nextStatus?: string) => {
     if (isSendingComment) return;
+    if (bugId === DEMO_BUG_ID) {
+      setCommentInput('');
+      toast.info('Demo only — changes are not saved in the tutorial');
+      return;
+    }
     const bug = bugReports.find(b => b.id === bugId);
     if (!bug) return;
 
@@ -265,6 +315,10 @@ export function BugTicketQueue({
   };
 
   const handleVote = async (bug: BugReport, voteType: 'yes' | 'deny', denyText?: string) => {
+    if (bug.id === DEMO_BUG_ID) {
+      toast.info('Demo only — votes are not saved in the tutorial');
+      return;
+    }
     let updated = saveBugReaction(bug.adminComment, currentUser.username, voteType);
     const parsedReactions = getBugReactions(updated);
     const isFixedState = ['Fixed Pending to test', 'Fixed'].includes(bug.status || '');
@@ -467,9 +521,10 @@ export function BugTicketQueue({
             </p>
           </div>
         ) : (
-          bugList.map(bug => (
+          bugList.map((bug, idx) => (
             <button
               key={bug.id}
+              id={idx === 0 ? 'tour-bug-row' : undefined}
               onClick={() => {
                 setSelectedBugId(bug.id);
                 setMobileView('detail');
@@ -651,6 +706,7 @@ export function BugTicketQueue({
               {actsAsTester && bugStatus === 'Fixed Pending to test' && (
                 <>
                   <Button
+                    id="tour-verify-pass-btn"
                     onClick={() => {
                       const r = getBugReactions(selectedBug.adminComment || '');
                       if (r.yes.length < 3) {
@@ -666,6 +722,7 @@ export function BugTicketQueue({
                     Pass
                   </Button>
                   <Button
+                    id="tour-verify-fail-btn"
                     onClick={() => submitComment(selectedBug.id, 'Reopened')}
                     variant="outline"
                     className="h-8 px-3.5 text-xs font-semibold rounded-md border-red-500/30 text-red-500 hover:bg-red-500/10 transition-colors"

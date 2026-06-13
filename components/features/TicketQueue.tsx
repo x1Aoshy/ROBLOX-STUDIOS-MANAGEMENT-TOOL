@@ -153,7 +153,16 @@ interface TicketQueueProps {
   onNavigateToTab?: (tab: string) => void;
   bugReports?: BugReport[];
   uploadFileToStorage?: (file: File, folder: string) => Promise<string | null>;
+  /**
+   * When true, prepend a synthetic, non-persisted demo ticket and auto-select
+   * it so the onboarding tour can spotlight the Claim/Upload controls. Never
+   * touches the DB; cleaned up when toggled back to false.
+   */
+  tourDemo?: boolean;
 }
+
+/** Synthetic id for the tutorial-only demo ticket (never persisted). */
+const DEMO_TASK_ID = -1;
 
 // --- Main Component ---
 
@@ -167,6 +176,7 @@ export function TicketQueue({
   onNavigateToTab,
   bugReports = [],
   uploadFileToStorage,
+  tourDemo = false,
 }: TicketQueueProps) {
   const isAdmin = currentUser.role === 'Admin';
 
@@ -185,6 +195,42 @@ export function TicketQueue({
   useEffect(() => {
     setPreviewEventId(null);
   }, [selectedTicketId]);
+
+  // Tutorial-only demo ticket: built in render memory, never persisted. Left
+  // unassigned + Open so the Claim (#tour-start-task-btn) and upload
+  // (#tour-upload-proof-btn) controls both render for the spotlight.
+  const demoTask: Task = useMemo(() => ({
+    id: DEMO_TASK_ID,
+    title: 'Example Task — Tutorial',
+    description:
+      'This is a practice ticket for the walkthrough. Nothing here is saved — feel free to follow along with the steps.',
+    devId: null,
+    priority: 'Medium',
+    status: 'Open',
+    dueDate: null,
+    progressMessage: null,
+    timeline: [{
+      id: 'demo_created',
+      type: 'system',
+      actor: 'system',
+      actorName: 'System',
+      actorRole: 'System',
+      content: 'Demo ticket created for the onboarding tour',
+      createdAt: new Date().toISOString(),
+    }],
+    createdAt: new Date().toISOString(),
+  }), []);
+
+  // Activate / clean up the demo when the tour flag flips.
+  useEffect(() => {
+    if (tourDemo) {
+      setSelectedTicketId(DEMO_TASK_ID);
+      setMobileView('detail');
+    } else {
+      // Leave no trace once the tour ends.
+      setSelectedTicketId(prev => (prev === DEMO_TASK_ID ? null : prev));
+    }
+  }, [tourDemo]);
 
   // Create task form
   const [newTask, setNewTask] = useState({
@@ -286,11 +332,23 @@ export function TicketQueue({
     return list;
   }, [normalizedTasks, activeQueue, currentUser.id, searchQuery]);
 
-  const selectedTicket = normalizedTasks.find(t => t.id === selectedTicketId) || null;
+  const normalizedDemoTask = useMemo(() => ({
+    ...demoTask,
+    _status: getStatus(demoTask),
+    _timeline: getTimeline(demoTask),
+  }), [demoTask]);
+
+  const selectedTicket = (tourDemo && selectedTicketId === DEMO_TASK_ID)
+    ? normalizedDemoTask
+    : (normalizedTasks.find(t => t.id === selectedTicketId) || null);
 
   // --- Handlers ---
 
   const handleClaim = async (task: Task) => {
+    if (task.id === DEMO_TASK_ID) {
+      toast.info('Demo only — claiming is disabled in the tutorial');
+      return;
+    }
     const tl = getTimeline(task);
     const evt: TimelineEvent = {
       id: createTimelineId(),
@@ -310,6 +368,10 @@ export function TicketQueue({
   };
 
   const handleStatusChange = async (task: Task, newStatus: TicketStatus) => {
+    if (task.id === DEMO_TASK_ID) {
+      toast.info('Demo only — status changes are disabled in the tutorial');
+      return;
+    }
     const tl = getTimeline(task);
     const oldStatus = getStatus(task);
     if (oldStatus === newStatus) return;
@@ -335,6 +397,11 @@ export function TicketQueue({
 
   const handleSendMessage = async () => {
     if (!messageInput.trim() || !selectedTicket) return;
+    if (selectedTicket.id === DEMO_TASK_ID) {
+      setMessageInput('');
+      toast.info('Demo only — messages are not saved in the tutorial');
+      return;
+    }
     const tl = getTimeline(selectedTicket);
     const evt: TimelineEvent = {
       id: createTimelineId(),
@@ -355,6 +422,10 @@ export function TicketQueue({
 
   const handleFileUpload = async () => {
     if (!selectedTicket) return;
+    if (selectedTicket.id === DEMO_TASK_ID) {
+      toast.info('Demo only — uploads are disabled in the tutorial');
+      return;
+    }
     const input = document.createElement('input');
     input.type = 'file';
     input.onchange = async (e: Event) => {
@@ -485,7 +556,10 @@ export function TicketQueue({
     return normalizedTasks.filter(t => t.devId === devId && t._status !== 'Done');
   }, [activeQueue, normalizedTasks]);
 
-  const displayList = activeQueue.startsWith('dev_') ? devQueueTickets : ticketList;
+  const baseList = activeQueue.startsWith('dev_') ? devQueueTickets : ticketList;
+  // In tour mode, surface the demo ticket at the top of whatever queue is shown
+  // (it is render-only and excluded from the real queues/counts).
+  const displayList = tourDemo ? [normalizedDemoTask, ...baseList] : baseList;
 
   // --- RENDER ---
 
