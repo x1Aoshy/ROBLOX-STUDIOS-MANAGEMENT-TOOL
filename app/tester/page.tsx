@@ -477,6 +477,7 @@ export default function TesterDashboard() {
               handleAttachReportFile={handleAttachReportFile}
               onNavigateToTab={(tab) => setActiveTab(tab as any)}
               uploadFileToStorage={uploadFileToStorage}
+              tourDemo={showTutorial}
             />
           )}
 

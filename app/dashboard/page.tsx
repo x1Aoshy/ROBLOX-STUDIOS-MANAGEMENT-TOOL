@@ -539,6 +539,7 @@ export default function DeveloperDashboard() {
                 onNavigateToTab={(tab) => setActiveTab(tab)}
                 bugReports={sync.bugReports}
                 uploadFileToStorage={uploadFileToStorage}
+                tourDemo={showTutorial}
               />
             )}
 
