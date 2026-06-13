@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Bell, Check, LogOut, Moon, Settings, Sun } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useTheme } from 'next-themes';
+import type { PresenceStatus } from '@/lib/types';
 
 export type BadgeVariant = 'red' | 'amber' | 'split';
 
@@ -25,7 +26,9 @@ export interface RailNotification {
   read?: boolean;
 }
 
-export type PresenceStatus = 'online' | 'dnd' | 'snooze';
+// Canonical definition now lives in lib/types; re-exported so existing
+// imports from this module keep working.
+export type { PresenceStatus };
 
 interface AppSidebarProps {
   tabs: SidebarTab[];

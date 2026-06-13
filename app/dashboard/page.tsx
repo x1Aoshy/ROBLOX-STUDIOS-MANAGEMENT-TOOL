@@ -37,7 +37,7 @@ import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { ChatSystem } from "@/components/features/ChatSystem";
 import { TicketQueue } from "@/components/features/TicketQueue";
 import { BugTicketQueue } from "@/components/features/BugTicketQueue";
-import { OnboardingTutorial } from "@/components/features/OnboardingTutorial";
+import { InteractiveTutorial } from "@/components/features/InteractiveTutorial";
 import { BackupPasswordPrompt } from "@/components/features/BackupPasswordPrompt";
 
 const getInitials = (name: string) => {
@@ -729,7 +729,11 @@ export default function DeveloperDashboard() {
         <AppVersionFooter />
       </div>
       {showTutorial && (
-        <OnboardingTutorial role="Developer" onClose={() => setShowTutorial(false)} />
+        <InteractiveTutorial
+          role="Developer"
+          onClose={() => setShowTutorial(false)}
+          onNavigateToTab={(t) => setActiveTab(t as any)}
+        />
       )}
     </div>
   );

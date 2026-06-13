@@ -21,6 +21,16 @@ import { Button } from '@/components/ui/button';
 
 type RobloxAction = 'global_message' | 'kick' | 'ban' | 'unban' | 'global_weather';
 
+/** Ban entry as returned by the Roblox Open Cloud user-restrictions API. */
+interface RobloxBan {
+  user?: string;
+  gameJoinRestriction?: {
+    displayReason?: string;
+    privateReason?: string;
+    excludeAltAccounts?: boolean;
+  };
+}
+
 const BAN_DURATIONS = [
   { value: '-1s', label: 'Permanent' },
   { value: '3600s', label: '1 hour' },
@@ -51,7 +61,7 @@ const inputClasses =
 const labelClasses =
   'text-[10px] font-medium uppercase tracking-wide text-muted-foreground block';
 
-interface RobloxModerationProps {
+interface RobloxModerationTabProps {
   robloxTargetUser: string;
   setRobloxTargetUser: (value: string) => void;
   robloxModerationReason: string;
@@ -62,14 +72,14 @@ interface RobloxModerationProps {
   setRobloxBroadcastMessage: (value: string) => void;
   robloxGlobalWeather: string;
   setRobloxGlobalWeather: (value: string) => void;
-  robloxActiveBans: any[];
+  robloxActiveBans: RobloxBan[];
   isLoadingRobloxBans: boolean;
   isSubmittingRoblox: boolean;
   fetchActiveBans: () => void | Promise<void>;
   handleRobloxAction: (action: RobloxAction, customTarget?: string) => void | Promise<unknown>;
 }
 
-export function RobloxModeration({
+export function RobloxModerationTab({
   robloxTargetUser,
   setRobloxTargetUser,
   robloxModerationReason,
@@ -85,7 +95,7 @@ export function RobloxModeration({
   isSubmittingRoblox,
   fetchActiveBans,
   handleRobloxAction,
-}: RobloxModerationProps) {
+}: RobloxModerationTabProps) {
   // Presentation-only tracking of which action is in flight, so only the
   // active button shows a spinner while every action button is disabled.
   const [pendingAction, setPendingAction] = useState<RobloxAction | null>(null);
@@ -384,7 +394,7 @@ export function RobloxModeration({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/40">
-                {robloxActiveBans.map((ban: any, idx: number) => {
+                {robloxActiveBans.map((ban, idx) => {
                   const userPath = ban.user || '';
                   const userId = userPath.split('/').pop() || 'Unknown';
                   const restriction = ban.gameJoinRestriction || {};

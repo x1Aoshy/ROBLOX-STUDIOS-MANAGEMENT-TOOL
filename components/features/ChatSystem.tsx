@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import type { ChatMessage, UserProfile } from '@/lib/types';
 
 const getInitials = (name: string) => {
   if (!name) return 'U';
@@ -38,16 +39,20 @@ const formatFullDate = (iso?: string) => {
 };
 
 interface ChatSystemProps {
-  currentUser: any;
-  messages: any[];
-  users: any[];
+  currentUser: UserProfile;
+  messages: ChatMessage[];
+  users: UserProfile[];
   userStatuses: { [key: string]: string };
   typingUsers: { [key: string]: string };
   activeChat: string;
   unreadMessages: { [key: string]: boolean };
-  handleSendMessage: (text: string, imageUrl: string | null) => Promise<any>;
-  handleDeleteMessage: (msgId: string | number) => Promise<any>;
-  handleAddReaction: (msgId: number, emoji: string, currentReactions: any) => Promise<any>;
+  handleSendMessage: (text: string, imageUrl: string | null) => Promise<ChatMessage | null>;
+  handleDeleteMessage: (msgId: string | number) => Promise<void>;
+  handleAddReaction: (
+    msgId: number,
+    emoji: string,
+    currentReactions: Record<string, number> | null | undefined
+  ) => Promise<void>;
   handleTyping: (text: string) => void;
   switchChat: (chatId: string) => void;
 }
@@ -77,8 +82,8 @@ export function ChatSystem({
     return u ? (u.avatarUrl || u.avatarurl) : null;
   };
 
-  const getStatusKey = (user: any) => {
-    const raw = userStatuses[user?.id] || (user?.auth_id ? userStatuses[user.auth_id] : undefined) || 'offline';
+  const getStatusKey = (user: UserProfile | undefined) => {
+    const raw = (user ? userStatuses[user.id] : undefined) || (user?.auth_id ? userStatuses[user.auth_id] : undefined) || 'offline';
     return STATUS_META[raw] ? raw : 'offline';
   };
 
@@ -103,8 +108,8 @@ export function ChatSystem({
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
-    input.onchange = (e: any) => {
-      const file = e.target.files[0];
+    input.onchange = (e: Event) => {
+      const file = (e.target as HTMLInputElement).files![0];
       if (file) {
         if (file.size > 20 * 1024 * 1024) return toast.error("Maximum image size is 20MB.");
         const reader = new FileReader();
@@ -169,7 +174,7 @@ export function ChatSystem({
   const onlineCount = users.filter(u => getStatusKey(u) === 'online').length;
   const activeStatusKey = activeChatUser ? getStatusKey(activeChatUser) : 'offline';
 
-  const renderUserItem = (user: any) => {
+  const renderUserItem = (user: UserProfile) => {
     const isActive = activeChat === user.id;
     const statusKey = getStatusKey(user);
     const hasUnread = !!unreadMessages[user.id];
@@ -209,7 +214,7 @@ export function ChatSystem({
     );
   };
 
-  const renderSection = (label: string, list: any[]) => {
+  const renderSection = (label: string, list: UserProfile[]) => {
     if (list.length === 0) return null;
     return (
       <div className="space-y-0.5">
@@ -403,7 +408,7 @@ export function ChatSystem({
                       {/* Reactions */}
                       {msg.reactions && Object.keys(msg.reactions).length > 0 && (
                         <div className="mt-1 flex flex-wrap gap-1">
-                          {Object.entries(msg.reactions).map(([emoji, count]: any) => (
+                          {Object.entries(msg.reactions).map(([emoji, count]) => (
                             <button
                               key={emoji}
                               onClick={() => handleAddReaction(msg.id, emoji, msg.reactions)}

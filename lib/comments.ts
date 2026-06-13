@@ -41,7 +41,7 @@ export interface BugReactions {
 
 export const getBugReactions = (adminComment: string | null | undefined): BugReactions => {
   const list = parseComments(adminComment);
-  const reactionLog = list.find((c: any) => c.user === 'Reactions' && c.role === 'System');
+  const reactionLog = list.find((c) => c.user === 'Reactions' && c.role === 'System');
   if (reactionLog) {
     try {
       return JSON.parse(reactionLog.text);
@@ -56,7 +56,7 @@ export const saveBugReaction = (
   type: 'yes' | 'deny'
 ): string => {
   const list = parseComments(adminComment);
-  const reactionIndex = list.findIndex((c: any) => c.user === 'Reactions' && c.role === 'System');
+  const reactionIndex = list.findIndex((c) => c.user === 'Reactions' && c.role === 'System');
   
   let reactions: BugReactions = { yes: [], deny: [] };
   if (reactionIndex > -1) {

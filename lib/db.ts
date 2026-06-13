@@ -1,43 +1,46 @@
 import { supabase } from './supabase';
-import { TimelineEvent, createTimelineId } from './types';
+import {
+  TimelineEvent, createTimelineId,
+  UserProfile, Task, BugReport, ChatMessage,
+} from './types';
 
 // --- SEGURIDAD Y USUARIOS ---
-export const fetchUsers = async () => {
+export const fetchUsers = async (): Promise<UserProfile[]> => {
   const { data } = await supabase.from('users').select('*').order('username', { ascending: true });
   // Never let credential material reach component state / the DOM.
   // NOTE: the real fix is RLS + dropping the plaintext column; see SECURITY.md.
-  return (data || []).map(({ password, ...u }: any) => u);
+  return (data || []).map(({ password, ...u }: UserProfile) => u);
 };
 
-export const createUserDB = async (newUser: any) => {
+export const createUserDB = async (newUser: Partial<UserProfile>): Promise<UserProfile | null> => {
   const { data, error } = await supabase.from('users').insert([newUser]).select();
   if (error) console.error("Error creating user:", error);
   return data ? data[0] : null;
 };
 
-export const updateUserDB = async (id: string, updates: any) => {
+export const updateUserDB = async (id: string, updates: Partial<UserProfile>): Promise<void> => {
   const { error } = await supabase.from('users').update(updates).eq('id', id);
   if (error) console.error("Error updating user:", error);
 };
 
-export const deleteUserDB = async (id: string) => {
+export const deleteUserDB = async (id: string): Promise<void> => {
   await supabase.from('tasks').delete().eq('devId', id);
   const { error } = await supabase.from('users').delete().eq('id', id);
   if (error) console.error("Error deleting user:", error);
 };
 
 // --- TAREAS ---
-export const fetchTasks = async () => {
+export const fetchTasks = async (): Promise<Task[]> => {
   const { data } = await supabase.from('tasks').select('*').order('id', { ascending: false });
   return data || [];
 };
 
-export const updateTaskDB = async (taskId: number, updates: any) => {
+export const updateTaskDB = async (taskId: number, updates: Partial<Task>): Promise<void> => {
   const { error } = await supabase.from('tasks').update(updates).eq('id', taskId);
   if (error) console.error("Error updating task:", error);
 };
 
-export const createTaskDB = async (newTask: any) => {
+export const createTaskDB = async (newTask: Partial<Task>): Promise<Task | null> => {
   const { data, error } = await supabase.from('tasks').insert([newTask]).select();
   if (error) console.error("Error creating task:", error);
   return data ? data[0] : null;
@@ -99,56 +102,58 @@ export const updateTaskStatus = async (
     createdAt: new Date().toISOString(),
   };
   const updated = [...(currentTimeline || []), evt];
-  const taskUpdates: any = { status: newStatus, timeline: updated };
+  const taskUpdates: Partial<Task> = { status: newStatus, timeline: updated };
   await updateTaskDB(taskId, taskUpdates);
   return evt;
 };
 
 // --- CHAT EN TIEMPO REAL (WEBSOCKETS) ---
-export const fetchMessages = async () => {
+export const fetchMessages = async (): Promise<ChatMessage[]> => {
   // Traemos los últimos 50 mensajes del servidor
   const { data } = await supabase.from('messages').select('*').order('createdAt', { ascending: false }).limit(50);
   return data ? data.reverse() : [];
 };
 
-export const sendMessageDB = async (message: any) => {
+export const sendMessageDB = async (message: Partial<ChatMessage>): Promise<ChatMessage | null> => {
   const { data, error } = await supabase.from('messages').insert([message]).select();
   if (error) console.error("Error sending message:", error);
   return data ? data[0] : null;
 };
 
-export const deleteMessageDB = async (messageId: string | number) => {
+export const deleteMessageDB = async (messageId: string | number): Promise<void> => {
   const { error } = await supabase.from('messages').update({ text: 'This message was deleted', imageUrl: null }).eq('id', messageId);
   if (error) console.error("Error deleting message:", error);
 };
 
 // --- BUG REPORTS ---
-export const fetchBugReports = async () => {
+export const fetchBugReports = async (): Promise<BugReport[]> => {
   const { data, error } = await supabase.from('bug_reports').select('*');
   if (error) console.error("Error fetching bugs:", error);
-  const arr = data || [];
-  return arr.map((b: any) => ({
+  const arr: BugReport[] = data || [];
+  return arr.map((b) => ({
     ...b,
     reporterId: b.reporterId || b.reporterid,
     adminComment: b.adminComment || b.admincomment,
     adminId: b.adminId || b.adminid,
-    createdAt: b.createdAt || b.createdat
-  })).sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    // Cast: legacy rows may genuinely lack both columns at runtime, but the
+    // shared type keeps createdAt required for the pages' unguarded Date math.
+    createdAt: (b.createdAt || b.createdat) as string
+  })).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 };
 
-export const createBugReport = async (report: any) => {
+export const createBugReport = async (report: Partial<BugReport>): Promise<BugReport | null> => {
   const payload = { ...report, reporterid: report.reporterId };
   delete payload.reporterId;
   const { data, error } = await supabase.from('bug_reports').insert([payload]).select();
   if (error) console.error("Error creating bug report:", error);
   if (data && data[0]) {
-    const b = data[0];
-    return { ...b, reporterId: b.reporterId || b.reporterid, adminComment: b.adminComment || b.admincomment, createdAt: b.createdAt || b.createdat };
+    const b: BugReport = data[0];
+    return { ...b, reporterId: b.reporterId || b.reporterid, adminComment: b.adminComment || b.admincomment, createdAt: (b.createdAt || b.createdat) as string };
   }
   return null;
 };
 
-export const updateBugReport = async (id: number, updates: any) => {
+export const updateBugReport = async (id: number, updates: Partial<BugReport>): Promise<void> => {
   const payload = { ...updates };
   if (updates.status) payload.status = updates.status;
   if (updates.adminComment !== undefined) {
