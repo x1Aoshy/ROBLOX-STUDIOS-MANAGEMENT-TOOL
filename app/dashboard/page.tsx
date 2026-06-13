@@ -6,7 +6,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { 
-  ListTodo, Clock, CheckCircle, Send, 
+  ListTodo, CheckCircle, Send,
   Video, FileText, Download, UploadCloud, MessageSquare, 
   ChevronDown, ChevronUp, Search, Play, AlertTriangle, User, Settings, 
   MessageCircle, Hash, ImagePlus, Camera, Trash2, Smile, Bug, Lightbulb,
@@ -55,8 +55,6 @@ export default function DeveloperDashboard() {
   const [activeTab, setActiveTab] = useState('home');
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
   
-  const [showRecentActivity, setShowRecentActivity] = useState(false);
-  const [showWorkflowMetric, setShowWorkflowMetric] = useState(false);
   const [presenceFilter, setPresenceFilter] = useState<'devs' | 'testers'>('devs');
 
   // Settings States
@@ -352,8 +350,8 @@ export default function DeveloperDashboard() {
               <div className="relative">
                 <div aria-hidden className="surface-grid" />
                 <div className="relative max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
-                
-                {/* Left Column Bento Grid */}
+
+                {/* Left Column */}
                 <div className="lg:col-span-3 space-y-8">
                   <div>
                     <h2 className="text-base font-semibold text-foreground">{currentUser.username}</h2>
@@ -362,108 +360,48 @@ export default function DeveloperDashboard() {
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {/* Card 1: My Activity */}
-                    <div className="bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 flex flex-col justify-between hover:bg-accent/30 transition-colors">
-                      <div className="flex justify-between items-start mb-4">
-                        <div>
-                          <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">My Tester Contributions</h3>
-                          <p className="text-[11px] text-muted-foreground">{showRecentActivity ? 'This Month' : 'Today'}</p>
+                  {/* Compact stat row — the dev's most actionable numbers */}
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    {[
+                      {
+                        label: 'Active Tasks',
+                        value: activeTasksCount,
+                        dotClassName: 'bg-yellow-500',
+                        onClick: () => setActiveTab('tasks'),
+                      },
+                      {
+                        label: 'In Review',
+                        value: myTasks.filter(t => t.status === 'In Review').length,
+                        dotClassName: 'bg-blue-400',
+                      },
+                      {
+                        label: 'Needs Revision',
+                        value: myTasks.filter(t => t.status === 'Needs Revision').length,
+                        dotClassName: 'bg-red-400',
+                      },
+                      {
+                        label: 'Completed',
+                        value: myTasks.filter(t => t.status === 'Completed').length,
+                        dotClassName: 'bg-green-500',
+                      },
+                    ].map(stat => (
+                      <div
+                        key={stat.label}
+                        onClick={stat.onClick}
+                        className={`bg-card border border-border/60 rounded-lg p-4 flex flex-col gap-2 ${stat.onClick ? 'cursor-pointer hover:bg-accent/30 transition-colors' : ''}`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${stat.dotClassName}`} />
+                          <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground truncate">{stat.label}</span>
                         </div>
-                        <div className="flex bg-accent/50 border border-border rounded p-0.5 gap-0.5 shrink-0 self-center">
-                          {[
-                            { val: false, label: "Today" },
-                            { val: true, label: "Month" }
-                          ].map(tab => (
-                            <button
-                              key={String(tab.val)}
-                              onClick={() => setShowRecentActivity(tab.val)}
-                              className={`px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider rounded transition-all duration-300 ${
-                                showRecentActivity === tab.val 
-                                  ? 'bg-card border border-border text-foreground' 
-                                  : 'text-muted-foreground opacity-65 hover:opacity-100'
-                              }`}
-                            >
-                              {tab.label}
-                            </button>
-                          ))}
-                        </div>
+                        <span className="text-2xl font-semibold tabular-nums text-foreground leading-none">{stat.value}</span>
                       </div>
-                      
-                      <div className="flex-1 flex flex-col justify-end relative overflow-hidden">
-                        <div
-                          key={showRecentActivity ? "month" : "today"}
-                          className="w-full"
-                        >
-                          <p className="text-[10px] font-semibold text-muted-foreground mb-1 uppercase tracking-wide">Tasks Completed</p>
-                          <p className="text-2xl font-semibold text-foreground">
-                            {showRecentActivity 
-                              ? myTasks.filter(t => t.status === 'Completed' && new Date(t.createdAt).getMonth() === new Date().getMonth()).length 
-                              : myTasks.filter(t => t.status === 'Completed' && new Date(t.createdAt).toDateString() === new Date().toDateString()).length}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Card 2: Workspace Tasks */}
-                    <div className="bg-card border border-border rounded-md p-6 relative overflow-hidden transition-all duration-300 flex flex-col justify-between hover:bg-accent/30 transition-colors">
-                      <div className="flex justify-between items-start mb-4">
-                        <div>
-                          <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">Active Workspace</h3>
-                          <p className="text-[11px] text-muted-foreground">{showWorkflowMetric ? 'Assigned tasks' : 'Aggregated tasks'}</p>
-                        </div>
-                        <div className="flex bg-accent/50 border border-border rounded p-0.5 gap-0.5 shrink-0 self-center">
-                          {[
-                            { val: false, label: "Total" },
-                            { val: true, label: "Active" }
-                          ].map(tab => (
-                            <button
-                              key={String(tab.val)}
-                              onClick={() => setShowWorkflowMetric(tab.val)}
-                              className={`px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider rounded transition-all duration-300 ${
-                                showWorkflowMetric === tab.val 
-                                  ? 'bg-card border border-border text-foreground' 
-                                  : 'text-muted-foreground opacity-65 hover:opacity-100'
-                              }`}
-                            >
-                              {tab.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      
-                      <div className="flex-1 flex flex-col justify-end relative overflow-hidden">
-                        <div
-                          key={showWorkflowMetric ? "active" : "total"}
-                          className="w-full"
-                        >
-                          {showWorkflowMetric ? (
-                            <div className="space-y-2 mt-2 max-h-[120px] overflow-y-auto pr-1">
-                              {activeTasksList.slice(0, 2).map((task, i) => (
-                                <div key={i} className="flex items-center gap-2 p-2 rounded bg-background border border-border hover:bg-accent/50 transition-colors cursor-pointer" onClick={() => { setActiveTab('tasks'); }}>
-                                  <Clock className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                                  <div className="flex-1 min-w-0">
-                                    <p className="text-[11px] font-semibold text-foreground truncate">{task.title}</p>
-                                    <p className="text-[9px] text-muted-foreground truncate">{task.status} • {task.priority}</p>
-                                  </div>
-                                </div>
-                              ))}
-                              {activeTasksList.length === 0 && <p className="text-[10px] text-muted-foreground italic">No active tasks assigned.</p>}
-                            </div>
-                          ) : (
-                            <div>
-                              <p className="text-[10px] font-semibold text-muted-foreground mb-1 uppercase tracking-wide">Total Assigned</p>
-                              <p className="text-2xl font-semibold text-foreground">{myTasks.length}</p>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
+                    ))}
                   </div>
 
-                  {/* Overview charts */}
+                  {/* Single visualization row */}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    {/* My tasks by status */}
+                    {/* My tasks by status — replaces the redundant Task Distribution list */}
                     <div className="bg-card border border-border/60 rounded-lg p-4">
                       <h3 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">My Tasks by Status</h3>
                       <div className="mt-4 flex items-center gap-4">
@@ -500,32 +438,6 @@ export default function DeveloperDashboard() {
                     <div className="bg-card border border-border/60 rounded-lg p-4">
                       <h3 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-4">Bugs by Status</h3>
                       <MiniBarChart items={bugStatusBars} />
-                    </div>
-                  </div>
-
-                  {/* Chart list */}
-                  <div className="bg-card border border-border rounded-md p-6">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground mb-5 flex items-center gap-2">
-                      <ListTodo className="w-4 h-4 text-muted-foreground" /> Task Distribution
-                    </h3>
-                    <div className="space-y-4">
-                      {['Completed', 'In Review', 'In Progress', 'Needs Revision'].map((status, idx) => {
-                        const count = myTasks.filter(t => t.status === status).length;
-                        const max = myTasks.length || 1;
-                        const percentage = Math.round((count / max) * 100);
-                        const colors = ['bg-green-500', 'bg-blue-400', 'bg-yellow-500', 'bg-red-400'];
-                        return (
-                          <div key={status} className="space-y-1.5">
-                            <div className="flex justify-between text-xs font-semibold">
-                              <span className="text-foreground/80">{status}</span>
-                              <span className="text-muted-foreground">{count} tasks</span>
-                            </div>
-                            <div className="h-2 w-full bg-accent rounded-full overflow-hidden">
-                              <div style={{ width: `${percentage}%` }} className={`h-full ${colors[idx]} rounded-full transition-all duration-700`} />
-                            </div>
-                          </div>
-                        );
-                      })}
                     </div>
                   </div>
                 </div>
