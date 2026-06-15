@@ -205,10 +205,28 @@ export function BugTicketQueue({
     if (tourDemo) {
       setActiveQueue('pending_test');
       setSelectedBugId(DEMO_BUG_ID);
-      setMobileView('detail');
+      // Start on the list so the first spotlight (#tour-bug-row) is mounted.
+      // Subsequent steps drive the mobile view via the tour bridge below.
+      setMobileView('list');
     } else {
       setSelectedBugId(prev => (prev === DEMO_BUG_ID ? null : prev));
     }
+  }, [tourDemo]);
+
+  // Tour bridge: on mobile, only one column is mounted at a time, so the
+  // InteractiveTutorial tells us which column a given step needs before it
+  // tries to spotlight an element living in it. No-op off-tour / on desktop.
+  useEffect(() => {
+    if (!tourDemo) return;
+    const onSetView = (e: Event) => {
+      const view = (e as CustomEvent<{ view?: 'queues' | 'list' | 'detail' }>).detail?.view;
+      if (view === 'queues' || view === 'list' || view === 'detail') {
+        if (view === 'detail') setSelectedBugId(DEMO_BUG_ID);
+        setMobileView(view);
+      }
+    };
+    window.addEventListener('devhub:tour-mobile-view', onSetView);
+    return () => window.removeEventListener('devhub:tour-mobile-view', onSetView);
   }, [tourDemo]);
 
   // Derived

@@ -25,6 +25,18 @@ function waitForElement(selector: string, timeout = 1500): Promise<Element | nul
   })
 }
 
+type MobileView = "queues" | "list" | "detail"
+
+/**
+ * On mobile the queue components mount one column at a time, so an element a
+ * step wants to spotlight may live in a column that isn't rendered. We ask the
+ * active queue component (TicketQueue / BugTicketQueue) to switch to the column
+ * that holds it. Harmless on desktop, where all columns render at once.
+ */
+function requestMobileView(view: MobileView) {
+  window.dispatchEvent(new CustomEvent("devhub:tour-mobile-view", { detail: { view } }))
+}
+
 export function InteractiveTutorial({ role, onClose, onNavigateToTab }: InteractiveTutorialProps) {
   const onCloseRef = useRef(onClose)
   const onNavigateRef = useRef(onNavigateToTab)
@@ -66,6 +78,21 @@ export function InteractiveTutorial({ role, onClose, onNavigateToTab }: Interact
       })
     }
 
+    /**
+     * Step lifecycle helper for mobile: switch to the column that holds the
+     * step's element, then re-anchor the spotlight once it mounts (the column
+     * swap is an async React state update, so the element isn't there on the
+     * synchronous highlight pass). If it never mounts, driver.js keeps its
+     * centered fallback popover — a clean degrade, never a broken spotlight.
+     */
+    const highlightInView = (view: MobileView, selector: string) => () => {
+      requestMobileView(view)
+      if (document.querySelector(selector)) return
+      waitForElement(selector).then(el => {
+        if (el && driverObj.isActive()) driverObj.refresh()
+      })
+    }
+
     // ---- TESTER FLOW: the QA cycle, step by step ----
     const testerSteps: DriveStep[] = [
       {
@@ -75,6 +102,8 @@ export function InteractiveTutorial({ role, onClose, onNavigateToTab }: Interact
             "This is where you verify fixes and file bug reports. We'll walk through the QA cycle on an example ticket — nothing you do here is saved. Let's open the Tester Center.",
           onNextClick: () => {
             onNavigateRef.current?.("tester_center")
+            // The first spotlight lives in the list column (mobile).
+            requestMobileView("list")
             advanceWhenReady("#tour-bug-row")
           },
         },
@@ -88,11 +117,13 @@ export function InteractiveTutorial({ role, onClose, onNavigateToTab }: Interact
           side: "right",
           align: "start",
           onNextClick: () => {
+            // Opening the row moves mobile to the detail column on its own.
             advanceWhenReady("#tour-verify-pass-btn", () => {
               document.getElementById("tour-bug-row")?.click()
             })
           },
         },
+        onHighlightStarted: highlightInView("list", "#tour-bug-row"),
       },
       {
         element: "#tour-verify-pass-btn",
@@ -103,6 +134,7 @@ export function InteractiveTutorial({ role, onClose, onNavigateToTab }: Interact
           side: "bottom",
           align: "end",
         },
+        onHighlightStarted: highlightInView("detail", "#tour-verify-pass-btn"),
       },
       {
         element: "#tour-verify-pass-btn",
@@ -113,6 +145,7 @@ export function InteractiveTutorial({ role, onClose, onNavigateToTab }: Interact
           side: "bottom",
           align: "end",
         },
+        onHighlightStarted: highlightInView("detail", "#tour-verify-pass-btn"),
       },
       {
         element: "#tour-verify-fail-btn",
@@ -123,9 +156,12 @@ export function InteractiveTutorial({ role, onClose, onNavigateToTab }: Interact
           side: "bottom",
           align: "end",
           onNextClick: () => {
+            // The report button lives in the queues column on mobile.
+            requestMobileView("queues")
             advanceWhenReady("#tour-report-bug-btn")
           },
         },
+        onHighlightStarted: highlightInView("detail", "#tour-verify-fail-btn"),
       },
       {
         element: "#tour-report-bug-btn",
@@ -145,6 +181,7 @@ export function InteractiveTutorial({ role, onClose, onNavigateToTab }: Interact
             })
           },
         },
+        onHighlightStarted: highlightInView("queues", "#tour-report-bug-btn"),
       },
       {
         element: "#tour-submit-bug-btn",
@@ -167,6 +204,8 @@ export function InteractiveTutorial({ role, onClose, onNavigateToTab }: Interact
             "This is where you pick up and deliver assigned work. We'll practice the flow on an example task — nothing here is saved. Let's open Task Management.",
           onNextClick: () => {
             onNavigateRef.current?.("tasks")
+            // The demo task auto-opens; its controls live in the detail column.
+            requestMobileView("detail")
             advanceWhenReady("#tour-start-task-btn")
           },
         },
@@ -180,6 +219,7 @@ export function InteractiveTutorial({ role, onClose, onNavigateToTab }: Interact
           side: "bottom",
           align: "end",
         },
+        onHighlightStarted: highlightInView("detail", "#tour-start-task-btn"),
       },
       {
         element: "#tour-upload-proof-btn",
@@ -190,6 +230,7 @@ export function InteractiveTutorial({ role, onClose, onNavigateToTab }: Interact
           side: "top",
           align: "start",
         },
+        onHighlightStarted: highlightInView("detail", "#tour-upload-proof-btn"),
       },
       {
         element: "#tour-upload-proof-btn",
@@ -200,6 +241,7 @@ export function InteractiveTutorial({ role, onClose, onNavigateToTab }: Interact
           side: "top",
           align: "start",
         },
+        onHighlightStarted: highlightInView("detail", "#tour-upload-proof-btn"),
       },
     ]
 
