@@ -23,7 +23,8 @@ import {
 } from "@/lib/db";
 import { createClient } from "@/lib/supabase/client";
 import { getBugReactions } from "@/lib/comments";
-import { roleHome, syncRoleMetadata, resolveProfile } from "@/lib/supabase/sync-role";
+import { getInitials } from "@/lib/utils";
+import { useRequireRole } from "@/hooks/useRequireRole";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AppSidebar } from "@/components/AppSidebar";
 import { MiniBarChart, DonutChart } from "@/components/ui/charts";
@@ -38,18 +39,9 @@ import { BackupPasswordPrompt } from "@/components/features/BackupPasswordPrompt
 import { RobloxModerationTab } from "@/components/features/roblox/RobloxModerationTab";
 import { TeamManagementTab } from "@/components/features/admin/TeamManagementTab";
 
-const getInitials = (name: string) => {
-  if (!name) return "U";
-  const parts = name.trim().split(/[\s_]+/);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  return name.substring(0, 2).toUpperCase();
-};
-
 export default function AdminDashboard() {
   const router = useRouter();
-  const [mounted, setMounted] = useState(false);
-  const [currentUser, setCurrentUser] = useState<any>(null);
-  
+
   const [activeTab, setActiveTab] = useState<'home' | 'tasks' | 'team' | 'tester_center' | 'roblox' | 'chat' | 'settings'>('home');
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
 
@@ -71,67 +63,17 @@ export default function AdminDashboard() {
   const [isLoadingRobloxBans, setIsLoadingRobloxBans] = useState(false);
   const [isSubmittingRoblox, setIsSubmittingRoblox] = useState(false);
 
-  // 1. Initial Mount: Fetch Supabase Auth User Profile
+  // 1. Initial Mount: Fetch Supabase Auth User Profile (session + role guard)
+  const { currentUser, setCurrentUser, mounted } = useRequireRole('Admin', (profile) => {
+    setEditName(profile.username);
+  });
+
+  // Clock for the overview header
   useEffect(() => {
-    const supabase = createClient();
-    const loadUser = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        router.push('/');
-        return;
-      }
-      
-      // Staged lookup that survives duplicate rows (the old .or().maybeSingle()
-      // errored out on duplicates and the guard below signed the user out)
-      let profile = await resolveProfile(supabase, user);
-
-      if (!profile) {
-        const legacyRole = user.user_metadata?.role;
-        if (!legacyRole) {
-          // No profile row and no metadata role: nothing authorizes this session
-          await supabase.auth.signOut({ scope: 'local' });
-          router.push('/');
-          return;
-        }
-        if (legacyRole !== 'Admin') {
-          // Metadata authorizes another area: go straight to its home instead
-          // of bouncing through '/' (the middleware would ping-pong the user)
-          router.push(roleHome(legacyRole));
-          return;
-        }
-        // Metadata authorizes this area but the row is unreachable: build a
-        // minimal session profile instead of killing the session
-        console.warn('Admin profile row unreachable; falling back to auth metadata');
-        profile = {
-          id: user.user_metadata?.custom_id ?? user.id,
-          auth_id: user.id,
-          username: user.user_metadata?.username || 'Admin',
-          role: 'Admin',
-          avatarUrl: user.user_metadata?.avatar_url || null,
-        };
-      }
-
-      // The profile row is the source of truth. Align auth metadata (used by
-      // proxy.ts) BEFORE any redirect so both guards agree on the role.
-      await syncRoleMetadata(supabase, user, profile);
-
-      if (profile.role !== 'Admin') {
-        // Redirect straight to the correct role home; '/' would let the
-        // middleware bounce the user back here on stale metadata
-        router.push(roleHome(profile.role));
-        return;
-      }
-
-      setCurrentUser(profile);
-      setEditName(profile.username);
-      setMounted(true);
-    };
-    loadUser();
-
     setCurrentTime(new Date());
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
-  }, [router]);
+  }, []);
 
   // 2. Load Unified WebSocket State Sync hook
   const sync = useRealtimeSync(currentUser);
@@ -930,13 +872,13 @@ export default function AdminDashboard() {
                       {(avatarFile ? URL.createObjectURL(avatarFile) : currentUser.avatarUrl) ? (
                         <img src={avatarFile ? URL.createObjectURL(avatarFile) : currentUser.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
                       ) : getInitials(currentUser.username)}
-                      <label className="absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 cursor-pointer transition-opacity">
-                        <Camera className="w-6 h-6 text-foreground" />
-                        <input 
-                          type="file" 
-                          accept="image/*" 
-                          className="hidden" 
-                          onChange={(e) => e.target.files && e.target.files[0] && setAvatarFile(e.target.files[0])} 
+                      <label aria-label="Change avatar" className="absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 cursor-pointer transition-opacity focus-within:opacity-100 focus-within:ring-2 focus-within:ring-ring">
+                        <Camera className="w-6 h-6 text-foreground" aria-hidden="true" />
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => e.target.files && e.target.files[0] && setAvatarFile(e.target.files[0])}
                         />
                       </label>
                     </div>

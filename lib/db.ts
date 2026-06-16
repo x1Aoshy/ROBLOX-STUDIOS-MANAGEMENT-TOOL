@@ -12,18 +12,64 @@ export const fetchUsers = async (): Promise<UserProfile[]> => {
   return (data || []).map(({ password, ...u }: UserProfile) => u);
 };
 
+// Privileged user mutations now route through /api/admin/users, which verifies
+// the caller is an Admin server-side and executes with the service role (so RLS
+// can lock these tables down — see SECURITY.md #2 and supabase/migrations).
+// If the route is not configured (no SUPABASE_SERVICE_ROLE_KEY -> 503) or it
+// fails, we fall back to the legacy direct anon path so the app keeps working
+// PRE-migration. Signatures are unchanged; only the implementations moved.
+
+// Returns true if the server route handled it, false to signal "use fallback".
+const adminUsersRequest = async (
+  method: 'POST' | 'PATCH' | 'DELETE',
+  payload: unknown
+): Promise<{ handled: boolean; json: any }> => {
+  try {
+    const res = await fetch('/api/admin/users', {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.status === 503) {
+      // not_configured -> degrade to the anon path
+      return { handled: false, json: null };
+    }
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      console.error(`admin users ${method} failed (${res.status}):`, json?.error);
+      return { handled: false, json: null };
+    }
+    return { handled: true, json };
+  } catch (err) {
+    console.warn(`admin users ${method} request errored, falling back:`, err);
+    return { handled: false, json: null };
+  }
+};
+
 export const createUserDB = async (newUser: Partial<UserProfile>): Promise<UserProfile | null> => {
+  const { handled, json } = await adminUsersRequest('POST', { user: newUser });
+  if (handled) return (json?.user as UserProfile) ?? null;
+
+  // Fallback (pre-RLS): direct anon insert.
   const { data, error } = await supabase.from('users').insert([newUser]).select();
   if (error) console.error("Error creating user:", error);
   return data ? data[0] : null;
 };
 
 export const updateUserDB = async (id: string, updates: Partial<UserProfile>): Promise<void> => {
+  const { handled } = await adminUsersRequest('PATCH', { id, updates });
+  if (handled) return;
+
+  // Fallback (pre-RLS): direct anon update.
   const { error } = await supabase.from('users').update(updates).eq('id', id);
   if (error) console.error("Error updating user:", error);
 };
 
 export const deleteUserDB = async (id: string): Promise<void> => {
+  const { handled } = await adminUsersRequest('DELETE', { id });
+  if (handled) return;
+
+  // Fallback (pre-RLS): direct anon delete (tasks first, then the user row).
   await supabase.from('tasks').delete().eq('devId', id);
   const { error } = await supabase.from('users').delete().eq('id', id);
   if (error) console.error("Error deleting user:", error);

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { toast } from 'sonner';
+import { Dialog as DialogPrimitive } from 'radix-ui';
 import {
   Inbox, Search, Plus, ChevronLeft, UploadCloud, Send,
   Clock, AlertCircle, CheckCircle, Pause, FileText, Video,
@@ -10,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { getInitials, timeAgo, getAvatar } from '@/lib/utils';
 import {
   type TicketStatus, type TimelineEvent, type QueueType,
   type Task, type BugReport, type UserProfile, type TaskFile,
@@ -18,20 +20,6 @@ import {
 import { MediaPreviewPanel, getMediaKind } from './MediaPreview';
 
 // --- Helpers ---
-
-function timeAgo(dateStr: string): string {
-  const now = Date.now();
-  const then = new Date(dateStr).getTime();
-  const diff = now - then;
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'now';
-  if (mins < 60) return `${mins}m`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d`;
-  return `${Math.floor(days / 30)}mo`;
-}
 
 function getStatus(task: Task): TicketStatus {
   return mapLegacyStatus(task.status);
@@ -126,20 +114,6 @@ function statusIcon(s: TicketStatus) {
     default: return <AlertCircle className="w-3 h-3" />;
   }
 }
-
-// legacy shape: looks up a snake_case `avatar_url` field that UserProfile
-// doesn't declare, and the (possibly null) result feeds <img src> directly,
-// so this helper stays untyped on purpose.
-const getAvatar = (name: string, usersList: any[]) => {
-  const u = usersList.find((x: any) => x.username === name);
-  return u?.avatar_url || null;
-};
-const getInitials = (name: string) => {
-  if (!name) return '?';
-  const parts = name.trim().split(/[\s_]+/);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  return name.substring(0, 2).toUpperCase();
-};
 
 // --- Component Props ---
 
@@ -967,7 +941,7 @@ export function TicketQueue({
                   return (
                     <div className="flex items-start gap-3">
                       {getAvatar(evt.actorName, users) ? (
-                        <img src={getAvatar(evt.actorName, users)} alt={evt.actorName} className="w-8 h-8 rounded-full object-cover shrink-0 border border-border/40" />
+                        <img src={getAvatar(evt.actorName, users) || undefined} alt={evt.actorName} className="w-8 h-8 rounded-full object-cover shrink-0 border border-border/40" />
                       ) : (
                         <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-[10px] font-semibold text-foreground shrink-0 border border-border/40">
                           {getInitials(evt.actorName)}
@@ -1023,7 +997,7 @@ export function TicketQueue({
                 /* Message bubble */
                 <div className="flex items-start gap-3">
                   {getAvatar(evt.actorName, users) ? (
-                    <img src={getAvatar(evt.actorName, users)} alt={evt.actorName} className="w-8 h-8 rounded-full object-cover shrink-0 border border-border/40" />
+                    <img src={getAvatar(evt.actorName, users) || undefined} alt={evt.actorName} className="w-8 h-8 rounded-full object-cover shrink-0 border border-border/40" />
                   ) : (
                     <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-[10px] font-semibold text-foreground shrink-0 border border-border/40">
                       {getInitials(evt.actorName)}
@@ -1081,97 +1055,105 @@ export function TicketQueue({
 
   // ====== CREATE TICKET MODAL ======
   const renderCreateModal = () => {
-    if (!isCreating) return null;
     return (
-      <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-        <div className="bg-card border border-border rounded max-w-md w-full overflow-hidden">
-          <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-foreground">Create Ticket</h3>
-            <button onClick={() => setIsCreating(false)} className="text-muted-foreground hover:text-foreground">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="p-4 space-y-3">
-            <div className="space-y-1">
-              <Label className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Title</Label>
-              <Input
-                value={newTask.title}
-                onChange={e => setNewTask({ ...newTask, title: e.target.value })}
-                placeholder="Short title"
-                className="h-8 text-xs bg-background border-border rounded"
-              />
+      <DialogPrimitive.Root open={isCreating} onOpenChange={setIsCreating}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className="fixed inset-0 bg-black/50 z-50" />
+          <DialogPrimitive.Content
+            aria-describedby={undefined}
+            className="fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 bg-card border border-border rounded max-w-md w-[calc(100%-2rem)] overflow-hidden focus:outline-none"
+          >
+            <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+              <DialogPrimitive.Title className="text-sm font-semibold text-foreground">Create Ticket</DialogPrimitive.Title>
+              <DialogPrimitive.Close aria-label="Close" className="text-muted-foreground hover:text-foreground">
+                <X className="w-4 h-4" />
+              </DialogPrimitive.Close>
             </div>
 
-            <div className="space-y-1">
-              <Label className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Description</Label>
-              <textarea
-                value={newTask.description}
-                onChange={e => setNewTask({ ...newTask, description: e.target.value })}
-                placeholder="Details..."
-                className="w-full bg-background border border-border text-xs p-2.5 h-20 rounded focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50 resize-none text-foreground"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
+            <div className="p-4 space-y-3">
               <div className="space-y-1">
-                <Label className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Assignee</Label>
-                <Select value={newTask.devId} onValueChange={v => setNewTask({ ...newTask, devId: v })}>
-                  <SelectTrigger className="h-8 text-xs bg-background border-border rounded">
-                    <SelectValue placeholder="Unassigned" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Unassigned</SelectItem>
-                    {users.filter(u => u.role !== 'Admin' && u.role !== 'Tester').map(u => (
-                      <SelectItem key={u.id} value={u.id}>{u.username}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label htmlFor="create-ticket-title" className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Title</Label>
+                <Input
+                  id="create-ticket-title"
+                  value={newTask.title}
+                  onChange={e => setNewTask({ ...newTask, title: e.target.value })}
+                  placeholder="Short title"
+                  className="h-8 text-xs bg-background border-border rounded"
+                />
               </div>
+
               <div className="space-y-1">
-                <Label className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Priority</Label>
-                <Select value={newTask.priority} onValueChange={v => setNewTask({ ...newTask, priority: v })}>
-                  <SelectTrigger className="h-8 text-xs bg-background border-border rounded">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Critical">Critical</SelectItem>
-                    <SelectItem value="High">High</SelectItem>
-                    <SelectItem value="Medium">Medium</SelectItem>
-                    <SelectItem value="Low">Low</SelectItem>
-                  </SelectContent>
-                </Select>
+                <Label htmlFor="create-ticket-description" className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Description</Label>
+                <textarea
+                  id="create-ticket-description"
+                  value={newTask.description}
+                  onChange={e => setNewTask({ ...newTask, description: e.target.value })}
+                  placeholder="Details..."
+                  className="w-full bg-background border border-border text-xs p-2.5 h-20 rounded focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50 resize-none text-foreground"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label htmlFor="create-ticket-assignee" className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Assignee</Label>
+                  <Select value={newTask.devId} onValueChange={v => setNewTask({ ...newTask, devId: v })}>
+                    <SelectTrigger id="create-ticket-assignee" className="h-8 text-xs bg-background border-border rounded">
+                      <SelectValue placeholder="Unassigned" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Unassigned</SelectItem>
+                      {users.filter(u => u.role !== 'Admin' && u.role !== 'Tester').map(u => (
+                        <SelectItem key={u.id} value={u.id}>{u.username}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="create-ticket-priority" className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Priority</Label>
+                  <Select value={newTask.priority} onValueChange={v => setNewTask({ ...newTask, priority: v })}>
+                    <SelectTrigger id="create-ticket-priority" className="h-8 text-xs bg-background border-border rounded">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Critical">Critical</SelectItem>
+                      <SelectItem value="High">High</SelectItem>
+                      <SelectItem value="Medium">Medium</SelectItem>
+                      <SelectItem value="Low">Low</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="create-ticket-duedate" className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Due Date</Label>
+                <Input
+                  id="create-ticket-duedate"
+                  type="date"
+                  value={newTask.dueDate}
+                  onChange={e => setNewTask({ ...newTask, dueDate: e.target.value })}
+                  className="h-8 text-xs bg-background border-border rounded"
+                />
               </div>
             </div>
 
-            <div className="space-y-1">
-              <Label className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Due Date</Label>
-              <Input
-                type="date"
-                value={newTask.dueDate}
-                onChange={e => setNewTask({ ...newTask, dueDate: e.target.value })}
-                className="h-8 text-xs bg-background border-border rounded"
-              />
+            <div className="px-4 py-3 border-t border-border flex justify-end gap-2">
+              <Button
+                onClick={() => setIsCreating(false)}
+                variant="outline"
+                className="h-8 px-3 text-xs font-medium rounded border-border"
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={submitNewTask}
+                className="h-8 px-3 text-xs font-medium rounded bg-foreground text-background hover:bg-foreground/90"
+              >
+                Create
+              </Button>
             </div>
-          </div>
-
-          <div className="px-4 py-3 border-t border-border flex justify-end gap-2">
-            <Button
-              onClick={() => setIsCreating(false)}
-              variant="outline"
-              className="h-8 px-3 text-xs font-medium rounded border-border"
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={submitNewTask}
-              className="h-8 px-3 text-xs font-medium rounded bg-foreground text-background hover:bg-foreground/90"
-            >
-              Create
-            </Button>
-          </div>
-        </div>
-      </div>
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
     );
   };
 

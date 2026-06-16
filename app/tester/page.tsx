@@ -20,7 +20,8 @@ import {
 } from "@/lib/db";
 import { parseComments } from "@/lib/comments";
 import { createClient } from "@/lib/supabase/client";
-import { roleHome, syncRoleMetadata, resolveProfile } from "@/lib/supabase/sync-role";
+import { getInitials } from "@/lib/utils";
+import { useRequireRole } from "@/hooks/useRequireRole";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AppSidebar } from "@/components/AppSidebar";
 import { AppVersionFooter } from "@/components/AppVersionFooter";
@@ -33,18 +34,9 @@ import { BugTicketQueue } from "@/components/features/BugTicketQueue";
 import { InteractiveTutorial } from "@/components/features/InteractiveTutorial";
 import { BackupPasswordPrompt } from "@/components/features/BackupPasswordPrompt";
 
-const getInitials = (name: string) => {
-  if (!name) return "U";
-  const parts = name.trim().split(/[\s_]+/);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  return name.substring(0, 2).toUpperCase();
-};
-
 export default function TesterDashboard() {
   const router = useRouter();
-  const [mounted, setMounted] = useState(false);
-  const [currentUser, setCurrentUser] = useState<any>(null);
-  
+
   const [activeTab, setActiveTab] = useState<'home' | 'tester_center' | 'chat' | 'settings'>('home');
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
 
@@ -54,72 +46,22 @@ export default function TesterDashboard() {
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [showTutorial, setShowTutorial] = useState(false);
 
-  // 1. Initial Mount
+  // 1. Initial Mount (session + role guard)
+  const { currentUser, setCurrentUser, mounted } = useRequireRole('Tester', (profile) => {
+    setEditName(profile.username);
+
+    const tutorialDone = localStorage.getItem("tutorial_completed");
+    if (!tutorialDone) {
+      setShowTutorial(true);
+    }
+  });
+
+  // Clock for the overview header
   useEffect(() => {
-    const supabase = createClient();
-    const loadUser = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        router.push('/');
-        return;
-      }
-      
-      // Staged lookup that survives duplicate rows (the old .or().maybeSingle()
-      // errored out on duplicates and the guard below signed the user out)
-      let profile = await resolveProfile(supabase, user);
-
-      if (!profile) {
-        const legacyRole = user.user_metadata?.role;
-        if (!legacyRole) {
-          // No profile row and no metadata role: nothing authorizes this session
-          await supabase.auth.signOut({ scope: 'local' });
-          router.push('/');
-          return;
-        }
-        if (legacyRole !== 'Tester') {
-          // Metadata authorizes another area: go straight to its home instead
-          // of bouncing through '/' (the middleware would ping-pong the user)
-          router.push(roleHome(legacyRole));
-          return;
-        }
-        // Metadata authorizes this area but the row is unreachable: build a
-        // minimal session profile instead of killing the session
-        console.warn('Tester profile row unreachable; falling back to auth metadata');
-        profile = {
-          id: user.user_metadata?.custom_id ?? user.id,
-          auth_id: user.id,
-          username: user.user_metadata?.username || 'Tester',
-          role: 'Tester',
-          avatarUrl: user.user_metadata?.avatar_url || null,
-        };
-      }
-
-      // The profile row is the source of truth. Align auth metadata (used by
-      // proxy.ts) BEFORE any redirect so both guards agree on the role.
-      await syncRoleMetadata(supabase, user, profile);
-
-      if (profile.role !== 'Tester') {
-        // Redirect straight to the correct role home; '/' would let the
-        // middleware bounce the user back here on stale metadata
-        router.push(roleHome(profile.role));
-        return;
-      }
-
-      setCurrentUser(profile);
-      setEditName(profile.username);
-      
-      const tutorialDone = localStorage.getItem("tutorial_completed");
-      if (!tutorialDone) {
-        setShowTutorial(true);
-      }
-      setMounted(true);
-    };
-    loadUser();
-
     setCurrentTime(new Date());
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
-  }, [router]);
+  }, []);
 
   // 2. Load Unified WebSocket State Sync hook
   const sync = useRealtimeSync(currentUser);
@@ -511,8 +453,8 @@ export default function TesterDashboard() {
                       <img src={avatarFile ? URL.createObjectURL(avatarFile) : currentUser.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
                     ) : getInitials(currentUser.username)}
                   </div>
-                  <button onClick={handleChangeAvatar} className="absolute -bottom-1 -right-1 bg-foreground text-background p-1 rounded hover:bg-foreground/90">
-                    <Camera className="w-3 h-3" />
+                  <button onClick={handleChangeAvatar} aria-label="Change avatar" className="absolute -bottom-1 -right-1 bg-foreground text-background p-1 rounded hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1">
+                    <Camera className="w-3 h-3" aria-hidden="true" />
                   </button>
                 </div>
                 <div>
