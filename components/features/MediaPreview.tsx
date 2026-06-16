@@ -42,7 +42,7 @@ export function MediaPreviewPanel({ file, onClose, className = '' }: MediaPrevie
   if (!file.url || kind === 'other') return null;
 
   return (
-    <div className={`w-full max-w-xl space-y-1.5 ${className}`}>
+    <div className={`w-full max-w-full sm:max-w-xl space-y-1.5 ${className}`}>
       <div className="flex items-center gap-2 min-w-0">
         <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide shrink-0">
           {kind === 'video' ? 'Video Preview' : 'Image Preview'}
@@ -72,8 +72,9 @@ export function MediaPreviewPanel({ file, onClose, className = '' }: MediaPrevie
           key={file.url}
           src={file.url}
           controls
+          playsInline
           preload="metadata"
-          className="max-h-64 w-full rounded-md border border-border/60 bg-black/90"
+          className="max-h-64 w-full object-contain rounded-md border border-border/60 bg-black/90"
         />
       ) : (
         <img

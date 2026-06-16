@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Dev-only scratch scripts (never ship; may contain secrets)
+scratch/

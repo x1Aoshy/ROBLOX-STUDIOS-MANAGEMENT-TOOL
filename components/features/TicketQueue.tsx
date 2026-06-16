@@ -232,6 +232,22 @@ export function TicketQueue({
     }
   }, [tourDemo]);
 
+  // Tour bridge: on mobile only one column is mounted at a time, so the
+  // InteractiveTutorial tells us which column the current step needs before it
+  // spotlights an element living in it. No-op off-tour / on desktop.
+  useEffect(() => {
+    if (!tourDemo) return;
+    const onSetView = (e: Event) => {
+      const view = (e as CustomEvent<{ view?: 'queues' | 'list' | 'detail' }>).detail?.view;
+      if (view === 'queues' || view === 'list' || view === 'detail') {
+        if (view === 'detail') setSelectedTicketId(DEMO_TASK_ID);
+        setMobileView(view);
+      }
+    };
+    window.addEventListener('devhub:tour-mobile-view', onSetView);
+    return () => window.removeEventListener('devhub:tour-mobile-view', onSetView);
+  }, [tourDemo]);
+
   // Create task form
   const [newTask, setNewTask] = useState({
     title: '', description: '', devId: 'none', priority: 'Medium', dueDate: '',
