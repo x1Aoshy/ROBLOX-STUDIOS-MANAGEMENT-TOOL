@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { toast } from 'sonner';
+import { Dialog as DialogPrimitive } from 'radix-ui';
 import {
   Inbox, Search, Plus, ChevronLeft, Send,
   Clock, AlertCircle, CheckCircle, Bug, FileText, Video,
@@ -10,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { getInitials, timeAgo, getAvatar } from '@/lib/utils';
 import { parseComments, appendComment, getBugReactions, saveBugReaction } from '@/lib/comments';
 import type { BugReport, UserProfile, TaskFile } from '@/lib/types';
 import {
@@ -21,21 +23,6 @@ import { FeedbackPanel } from './FeedbackPanel';
 import { AttachmentChips } from './MediaPreview';
 
 // --- Helpers ---
-
-function timeAgo(dateStr: string): string {
-  if (!dateStr) return '';
-  const now = Date.now();
-  const then = new Date(dateStr).getTime();
-  const diff = now - then;
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'now';
-  if (mins < 60) return `${mins}m`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d`;
-  return `${Math.floor(days / 30)}mo`;
-}
 
 function severityDot(sev: string) {
   switch (sev) {
@@ -76,21 +63,6 @@ function statusIcon(status: string) {
     default: return <AlertCircle className="w-3 h-3" />;
   }
 }
-
-const getInitials = (name: string) => {
-  if (!name) return '?';
-  const parts = name.trim().split(/[\s_]+/);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  return name.substring(0, 2).toUpperCase();
-};
-
-// legacy shape: looks up a snake_case `avatar_url` field that UserProfile
-// doesn't declare, and the (possibly null) result feeds <img src> directly,
-// so this helper stays untyped on purpose.
-const getAvatar = (name: string, usersList: any[]) => {
-  const u = usersList.find((x: any) => x.username === name);
-  return u?.avatar_url || null;
-};
 
 type BugQueueType = 'new' | 'my_reports' | 'in_progress' | 'pending_test' | 'closed';
 
@@ -944,7 +916,7 @@ export function BugTicketQueue({
                     return (
                       <div key={`c-${gIndex}`} className="flex gap-3 items-start">
                         {getAvatar(c.author || c.user, users) ? (
-                          <img src={getAvatar(c.author || c.user, users)} alt={c.author || c.user} className="w-8 h-8 rounded-full object-cover shrink-0 border border-border/40" />
+                          <img src={getAvatar(c.author || c.user, users) || undefined} alt={c.author || c.user} className="w-8 h-8 rounded-full object-cover shrink-0 border border-border/40" />
                         ) : (
                           <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-[10px] font-semibold text-foreground shrink-0 border border-border/40">
                             {getInitials(c.author || c.user)}
@@ -996,43 +968,49 @@ export function BugTicketQueue({
 
   // ====== CREATE BUG MODAL ======
   const renderCreateModal = () => {
-    if (!isCreating) return null;
     return (
-      <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-        <div className="bg-card border border-border rounded max-w-md w-full overflow-hidden">
-          <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-foreground">Report Bug</h3>
-            <button onClick={() => setIsCreating(false)} aria-label="Close" className="text-muted-foreground hover:text-foreground">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="p-4 space-y-3">
-            <div className="space-y-1">
-              <Label className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Title</Label>
-              <Input
-                value={newReport.title}
-                onChange={e => setNewReport({ ...newReport, title: e.target.value })}
-                placeholder="Short description"
-                className="h-8 text-xs bg-background border-border rounded"
-              />
+      <DialogPrimitive.Root open={isCreating} onOpenChange={setIsCreating}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className="fixed inset-0 bg-black/50 z-50" />
+          <DialogPrimitive.Content
+            aria-describedby={undefined}
+            className="fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 bg-card border border-border rounded max-w-md w-[calc(100%-2rem)] overflow-hidden focus:outline-none"
+          >
+            <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+              <DialogPrimitive.Title className="text-sm font-semibold text-foreground">Report Bug</DialogPrimitive.Title>
+              <DialogPrimitive.Close aria-label="Close" className="text-muted-foreground hover:text-foreground">
+                <X className="w-4 h-4" />
+              </DialogPrimitive.Close>
             </div>
 
-            <div className="space-y-1">
-              <Label className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Steps to Reproduce</Label>
-              <textarea
-                value={newReport.description}
-                onChange={e => setNewReport({ ...newReport, description: e.target.value })}
-                placeholder="1. Go to...&#10;2. Click on...&#10;3. Observe..."
-                className="w-full bg-background border border-border text-xs p-2.5 h-24 rounded focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50 resize-none text-foreground"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
+            <div className="p-4 space-y-3">
               <div className="space-y-1">
-                <Label className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Severity</Label>
-                <Select value={newReport.severity} onValueChange={(v) => setNewReport({ ...newReport, severity: v })}>
-                    <SelectTrigger className="h-8 text-xs bg-background border-border rounded">
+                <Label htmlFor="create-bug-title" className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Title</Label>
+                <Input
+                  id="create-bug-title"
+                  value={newReport.title}
+                  onChange={e => setNewReport({ ...newReport, title: e.target.value })}
+                  placeholder="Short description"
+                  className="h-8 text-xs bg-background border-border rounded"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="create-bug-description" className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Steps to Reproduce</Label>
+                <textarea
+                  id="create-bug-description"
+                  value={newReport.description}
+                  onChange={e => setNewReport({ ...newReport, description: e.target.value })}
+                  placeholder="1. Go to...&#10;2. Click on...&#10;3. Observe..."
+                  className="w-full bg-background border border-border text-xs p-2.5 h-24 rounded focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50 resize-none text-foreground"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label htmlFor="create-bug-severity" className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Severity</Label>
+                  <Select value={newReport.severity} onValueChange={(v) => setNewReport({ ...newReport, severity: v })}>
+                    <SelectTrigger id="create-bug-severity" className="h-8 text-xs bg-background border-border rounded">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1044,9 +1022,9 @@ export function BugTicketQueue({
                   </Select>
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Platform</Label>
+                  <Label htmlFor="create-bug-platform" className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Platform</Label>
                   <Select value={newReport.platform} onValueChange={v => setNewReport({ ...newReport, platform: v })}>
-                    <SelectTrigger className="h-8 text-xs bg-background border-border rounded">
+                    <SelectTrigger id="create-bug-platform" className="h-8 text-xs bg-background border-border rounded">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1058,96 +1036,105 @@ export function BugTicketQueue({
                   </Select>
                 </div>
               </div>
-            {/* Attachments */}
-            <div className="space-y-1.5">
-              <Label className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Evidence</Label>
-              <button
-                onClick={() => onAttachFile('video')}
-                disabled={isAttachingFile}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs border border-border rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
-              >
-                {isAttachingFile ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Paperclip className="w-3.5 h-3.5" />}
-                {isAttachingFile ? 'Attaching…' : 'Attach file'}
-              </button>
-              {newReport.files.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 mt-1">
-                  {newReport.files.map((f, i) => (
-                    <span key={i} className="flex items-center gap-1 bg-background border border-border rounded px-2 py-1 text-[10px]">
-                      {f.type === 'video' ? <Video className="w-3 h-3" /> : <FileText className="w-3 h-3" />}
-                      <span className="truncate max-w-[120px]">{f.name}</span>
-                    </span>
-                  ))}
-                </div>
-              )}
+              {/* Attachments */}
+              <div className="space-y-1.5">
+                <Label className="text-[10px] text-muted-foreground uppercase font-semibold tracking-wide">Evidence</Label>
+                <button
+                  onClick={() => onAttachFile('video')}
+                  disabled={isAttachingFile}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs border border-border rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+                >
+                  {isAttachingFile ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Paperclip className="w-3.5 h-3.5" />}
+                  {isAttachingFile ? 'Attaching…' : 'Attach file'}
+                </button>
+                {newReport.files.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mt-1">
+                    {newReport.files.map((f, i) => (
+                      <span key={i} className="flex items-center gap-1 bg-background border border-border rounded px-2 py-1 text-[10px]">
+                        {f.type === 'video' ? <Video className="w-3 h-3" /> : <FileText className="w-3 h-3" />}
+                        <span className="truncate max-w-[120px]">{f.name}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
 
-          <div className="px-4 py-3 border-t border-border flex justify-end gap-2">
-            <Button onClick={() => setIsCreating(false)} variant="outline" className="h-8 px-3 text-xs font-medium rounded border-border">
-              Cancel
-            </Button>
-            <Button
-              id="tour-submit-bug-btn"
-              onClick={submitNewReport}
-              disabled={isSubmittingReport || isAttachingFile}
-              className="h-8 px-3 text-xs font-medium rounded bg-foreground text-background hover:bg-foreground/90"
-            >
-              {isSubmittingReport ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Submit'}
-            </Button>
-          </div>
-        </div>
-      </div>
+            <div className="px-4 py-3 border-t border-border flex justify-end gap-2">
+              <Button onClick={() => setIsCreating(false)} variant="outline" className="h-8 px-3 text-xs font-medium rounded border-border">
+                Cancel
+              </Button>
+              <Button
+                id="tour-submit-bug-btn"
+                onClick={submitNewReport}
+                disabled={isSubmittingReport || isAttachingFile}
+                className="h-8 px-3 text-xs font-medium rounded bg-foreground text-background hover:bg-foreground/90"
+              >
+                {isSubmittingReport ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Submit'}
+              </Button>
+            </div>
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
     );
   };
 
   // ====== DENY MODAL ======
   const renderDenyModal = () => {
-    if (!isDenyModalOpen || !selectedBug) return null;
+    if (!selectedBug) return null;
+    const closeDeny = () => { setIsDenyModalOpen(false); setDenyFeedback(''); };
     return (
-      <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-        <div className="bg-card border border-border rounded max-w-md w-full overflow-hidden">
-          <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-foreground">Deny Verification</h3>
-            <button onClick={() => { setIsDenyModalOpen(false); setDenyFeedback(''); }} aria-label="Close" className="text-muted-foreground hover:text-foreground">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-          <div className="p-4 space-y-3">
-            <p className="text-[11px] text-muted-foreground leading-relaxed">
-              Explain why this fix doesn't resolve the issue. 3 negative votes will automatically reopen the bug.
-            </p>
-            <textarea
-              value={denyFeedback}
-              onChange={e => setDenyFeedback(e.target.value)}
-              placeholder="Describe the remaining issue..."
-              className="w-full bg-background border border-border text-xs p-2.5 h-20 rounded focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50 resize-none text-foreground"
-            />
-          </div>
-          <div className="px-4 py-3 border-t border-border flex justify-end gap-2">
-            <Button onClick={() => { setIsDenyModalOpen(false); setDenyFeedback(''); }} variant="outline" className="h-8 px-3 text-xs rounded border-border">
-              Cancel
-            </Button>
-            <Button
-              onClick={async () => {
-                if (!denyFeedback.trim()) { toast.warning('Provide a reason'); return; }
-                if (isSubmittingDeny) return;
-                setIsSubmittingDeny(true);
-                try {
-                  await handleVote(selectedBug, 'deny', denyFeedback);
-                  setIsDenyModalOpen(false);
-                  setDenyFeedback('');
-                } finally {
-                  setIsSubmittingDeny(false);
-                }
-              }}
-              disabled={isSubmittingDeny}
-              className="h-8 px-3 text-xs font-medium rounded bg-red-500/15 text-red-400 border border-red-500/30 hover:bg-red-500/20"
-            >
-              {isSubmittingDeny ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Submit Denial'}
-            </Button>
-          </div>
-        </div>
-      </div>
+      <DialogPrimitive.Root open={isDenyModalOpen} onOpenChange={(open) => { if (!open) closeDeny(); }}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className="fixed inset-0 bg-black/50 z-50" />
+          <DialogPrimitive.Content
+            aria-describedby={undefined}
+            className="fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 bg-card border border-border rounded max-w-md w-[calc(100%-2rem)] overflow-hidden focus:outline-none"
+          >
+            <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+              <DialogPrimitive.Title className="text-sm font-semibold text-foreground">Deny Verification</DialogPrimitive.Title>
+              <DialogPrimitive.Close aria-label="Close" className="text-muted-foreground hover:text-foreground">
+                <X className="w-4 h-4" />
+              </DialogPrimitive.Close>
+            </div>
+            <div className="p-4 space-y-3">
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                Explain why this fix doesn't resolve the issue. 3 negative votes will automatically reopen the bug.
+              </p>
+              <textarea
+                value={denyFeedback}
+                onChange={e => setDenyFeedback(e.target.value)}
+                aria-label="Reason for denying the fix"
+                placeholder="Describe the remaining issue..."
+                className="w-full bg-background border border-border text-xs p-2.5 h-20 rounded focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50 resize-none text-foreground"
+              />
+            </div>
+            <div className="px-4 py-3 border-t border-border flex justify-end gap-2">
+              <Button onClick={closeDeny} variant="outline" className="h-8 px-3 text-xs rounded border-border">
+                Cancel
+              </Button>
+              <Button
+                onClick={async () => {
+                  if (!denyFeedback.trim()) { toast.warning('Provide a reason'); return; }
+                  if (isSubmittingDeny) return;
+                  setIsSubmittingDeny(true);
+                  try {
+                    await handleVote(selectedBug, 'deny', denyFeedback);
+                    setIsDenyModalOpen(false);
+                    setDenyFeedback('');
+                  } finally {
+                    setIsSubmittingDeny(false);
+                  }
+                }}
+                disabled={isSubmittingDeny}
+                className="h-8 px-3 text-xs font-medium rounded bg-red-500/15 text-red-400 border border-red-500/30 hover:bg-red-500/20"
+              >
+                {isSubmittingDeny ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Submit Denial'}
+              </Button>
+            </div>
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
     );
   };
 
@@ -1207,12 +1194,25 @@ export function BugTicketQueue({
         </div>
       )}
       {/* Fixed Warning Modal */}
-      {showFixedWarning && (
-        <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-card border border-border rounded-xl shadow-2xl max-w-md w-full overflow-hidden scale-in-95">
+      <DialogPrimitive.Root
+        open={showFixedWarning}
+        onOpenChange={(open) => {
+          if (!open) {
+            setShowFixedWarning(false);
+            setPendingFixedBugId(null);
+            setPendingFixedStatus(null);
+          }
+        }}
+      >
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className="fixed inset-0 bg-black/60 z-[100] animate-in fade-in duration-200" />
+          <DialogPrimitive.Content
+            aria-describedby={undefined}
+            className="fixed left-1/2 top-1/2 z-[100] -translate-x-1/2 -translate-y-1/2 bg-card border border-border rounded-xl shadow-2xl max-w-md w-[calc(100%-2rem)] overflow-hidden scale-in-95 focus:outline-none"
+          >
             <div className="px-5 py-4 border-b border-border flex items-center gap-3 bg-red-500/10">
               <AlertCircle className="w-5 h-5 text-red-500" />
-              <h3 className="text-sm font-bold text-foreground">Missing Tester Confirmations</h3>
+              <DialogPrimitive.Title className="text-sm font-bold text-foreground">Missing Tester Confirmations</DialogPrimitive.Title>
             </div>
             <div className="p-5 space-y-4">
               <p className="text-sm text-muted-foreground leading-relaxed">
@@ -1222,8 +1222,8 @@ export function BugTicketQueue({
               </p>
             </div>
             <div className="px-5 py-4 bg-muted/30 border-t border-border flex items-center justify-end gap-3">
-              <Button 
-                variant="outline" 
+              <Button
+                variant="outline"
                 onClick={() => {
                   setShowFixedWarning(false);
                   setPendingFixedBugId(null);
@@ -1233,7 +1233,7 @@ export function BugTicketQueue({
               >
                 Cancel
               </Button>
-              <Button 
+              <Button
                 onClick={() => {
                   if (pendingFixedBugId && pendingFixedStatus) {
                     submitComment(pendingFixedBugId, pendingFixedStatus);
@@ -1247,16 +1247,29 @@ export function BugTicketQueue({
                 Mark as Fixed Anyway
               </Button>
             </div>
-          </div>
-        </div>
-      )}
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
       {/* Reopen Modal */}
-      {showReopenWarning && (
-        <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-card border border-border rounded-xl shadow-2xl max-w-md w-full overflow-hidden scale-in-95">
+      <DialogPrimitive.Root
+        open={showReopenWarning}
+        onOpenChange={(open) => {
+          if (!open) {
+            setShowReopenWarning(false);
+            setPendingReopenBugId(null);
+            setReopenCommentInput('');
+          }
+        }}
+      >
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className="fixed inset-0 bg-black/60 z-[100] animate-in fade-in duration-200" />
+          <DialogPrimitive.Content
+            aria-describedby={undefined}
+            className="fixed left-1/2 top-1/2 z-[100] -translate-x-1/2 -translate-y-1/2 bg-card border border-border rounded-xl shadow-2xl max-w-md w-[calc(100%-2rem)] overflow-hidden scale-in-95 focus:outline-none"
+          >
             <div className="px-5 py-4 border-b border-border flex items-center gap-3 bg-yellow-500/10">
               <AlertCircle className="w-5 h-5 text-yellow-500" />
-              <h3 className="text-sm font-bold text-foreground">Reopen Bug Report</h3>
+              <DialogPrimitive.Title className="text-sm font-bold text-foreground">Reopen Bug Report</DialogPrimitive.Title>
             </div>
             <div className="p-5 space-y-4">
               <p className="text-sm text-muted-foreground leading-relaxed">
@@ -1265,13 +1278,14 @@ export function BugTicketQueue({
               <textarea
                 className="w-full h-24 bg-background border border-border rounded-lg p-3 text-xs text-foreground resize-none focus:outline-none focus:border-yellow-500/50"
                 placeholder="Reason for reopening..."
+                aria-label="Reason for reopening"
                 value={reopenCommentInput}
                 onChange={(e) => setReopenCommentInput(e.target.value)}
               />
             </div>
             <div className="px-5 py-4 bg-muted/30 border-t border-border flex items-center justify-end gap-3">
-              <Button 
-                variant="outline" 
+              <Button
+                variant="outline"
                 onClick={() => {
                   setShowReopenWarning(false);
                   setPendingReopenBugId(null);
@@ -1281,7 +1295,7 @@ export function BugTicketQueue({
               >
                 Cancel
               </Button>
-              <Button 
+              <Button
                 onClick={async () => {
                   if (pendingReopenBugId && reopenCommentInput.trim()) {
                     const b = bugReports.find((x) => x.id === pendingReopenBugId);
@@ -1307,9 +1321,9 @@ export function BugTicketQueue({
                 Confirm Reopen
               </Button>
             </div>
-          </div>
-        </div>
-      )}
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
     </div>
   );
 }

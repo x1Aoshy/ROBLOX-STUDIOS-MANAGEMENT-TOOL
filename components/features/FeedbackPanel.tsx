@@ -59,16 +59,18 @@ export function FeedbackPanel({ currentUser, bugReports, createBugReport, update
         </div>
         <div className="flex items-center gap-2">
           {!isCreating && (
-            <button 
+            <button
               onClick={() => setIsCreating(true)}
+              aria-label="Add feedback"
               className="p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground rounded transition-colors"
             >
               <Plus className="w-4 h-4" />
             </button>
           )}
           {onClose && (
-            <button 
+            <button
               onClick={onClose}
+              aria-label="Close feedback panel"
               className="p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground rounded transition-colors"
             >
               <X className="w-4 h-4" />

@@ -114,16 +114,40 @@ function LoginContent() {
       }
 
       // 2. Legacy fallback: users not yet migrated to Supabase Auth.
-      // SECURITY DEBT: verifies plaintext credentials against the users table from
-      // the browser; must move to a server route + hashed column (see SECURITY.md)
-      const { data: dbUser, error: dbError } = await supabase
-        .from("users")
-        .select("*")
-        .ilike("username", cleanUsername)
-        .eq("password", cleanPassword)
-        .maybeSingle()
+      // Primary path: verify the plaintext credential on the SERVER
+      // (/api/auth/legacy-login) so the password column never reaches the
+      // browser (SECURITY.md #1). If the route is not configured yet (503
+      // not_configured), fall back to the original client-side query so we
+      // don't break logins until the operator sets SUPABASE_SERVICE_ROLE_KEY.
+      let dbUser: any = null
+      try {
+        const res = await fetch("/api/auth/legacy-login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: cleanUsername, password: cleanPassword }),
+        })
+        if (res.status === 503) {
+          // not_configured -> legacy client-side fallback (SECURITY DEBT:
+          // reads the plaintext column from the browser; removed once the
+          // service key is set + RLS is applied).
+          const { data: legacyUser } = await supabase
+            .from("users")
+            .select("*")
+            .ilike("username", cleanUsername)
+            .eq("password", cleanPassword)
+            .maybeSingle()
+          dbUser = legacyUser || null
+        } else if (res.ok) {
+          const json = await res.json().catch(() => null)
+          dbUser = json?.user || null
+        } else {
+          dbUser = null
+        }
+      } catch {
+        dbUser = null
+      }
 
-      if (dbError || !dbUser) {
+      if (!dbUser) {
         failLogin("Invalid username or password", toastId)
         return
       }

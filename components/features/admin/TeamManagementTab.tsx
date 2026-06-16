@@ -6,13 +6,7 @@ import { Edit2, Trash2, Plus } from 'lucide-react';
 
 import { createUserDB, deleteUserDB, updateUserDB } from "@/lib/db";
 import type { UserProfile } from "@/lib/types";
-
-const getInitials = (name: string) => {
-  if (!name) return "U";
-  const parts = name.trim().split(/[\s_]+/);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  return name.substring(0, 2).toUpperCase();
-};
+import { getInitials } from "@/lib/utils";
 
 interface TeamManagementTabProps {
   currentUser: UserProfile;
@@ -265,6 +259,7 @@ export function TeamManagementTab({ currentUser, users, setUsers }: TeamManageme
                         }}
                         className="p-2 text-muted-foreground hover:text-foreground rounded hover:bg-muted"
                         title="Edit user profile"
+                        aria-label={`Edit ${user.username}`}
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
@@ -272,6 +267,7 @@ export function TeamManagementTab({ currentUser, users, setUsers }: TeamManageme
                         onClick={() => handleDeleteUser(user.id, user.username)}
                         className="p-2 text-muted-foreground hover:text-red-400 rounded hover:bg-red-400/10"
                         title="Delete user"
+                        aria-label={`Delete ${user.username}`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

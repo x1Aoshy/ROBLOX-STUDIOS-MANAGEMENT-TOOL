@@ -9,13 +9,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { ChatMessage, UserProfile } from '@/lib/types';
-
-const getInitials = (name: string) => {
-  if (!name) return 'U';
-  const parts = name.trim().split(/[\s_]+/);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  return name.substring(0, 2).toUpperCase();
-};
+import { getInitials } from '@/lib/utils';
 
 const STATUS_META: { [key: string]: { dot: string; label: string } } = {
   online: { dot: 'bg-green-500', label: 'Online' },

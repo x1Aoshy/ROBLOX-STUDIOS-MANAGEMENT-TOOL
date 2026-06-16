@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Bell, Check, HelpCircle, LogOut, Settings } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { PresenceStatus } from '@/lib/types';
+import { getInitials } from '@/lib/utils';
 
 export type BadgeVariant = 'red' | 'amber' | 'split';
 
@@ -55,13 +56,6 @@ interface AppSidebarProps {
    */
   onStartTutorial?: () => void;
 }
-
-const getInitials = (name: string) => {
-  if (!name) return "U";
-  const parts = name.trim().split(/[\s_]+/);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  return name.substring(0, 2).toUpperCase();
-};
 
 const STATUS_OPTIONS: { value: PresenceStatus; label: string; dot: string }[] = [
   { value: 'online', label: 'Online', dot: 'bg-green-500' },
