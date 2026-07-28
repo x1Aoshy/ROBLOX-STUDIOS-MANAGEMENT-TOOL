@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Video, FileText, Image as ImageIcon, Download, X, Play, Eye } from 'lucide-react';
+import { openExternal, safeMediaUrl } from "@/lib/safe-url";
 
 // --- Types & helpers ---
 
@@ -51,7 +52,7 @@ export function MediaPreviewPanel({ file, onClose, className = '' }: MediaPrevie
           {file.name || file.url}
         </span>
         <button
-          onClick={() => window.open(file.url, '_blank')}
+          onClick={() => openExternal(file.url)}
           aria-label={`Download ${file.name || 'file'}`}
           title="Download"
           className="w-6 h-6 flex items-center justify-center rounded-md border border-border/60 text-muted-foreground hover:text-foreground hover:bg-accent transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -70,7 +71,7 @@ export function MediaPreviewPanel({ file, onClose, className = '' }: MediaPrevie
       {kind === 'video' ? (
         <video
           key={file.url}
-          src={file.url}
+          src={safeMediaUrl(file.url)}
           controls
           playsInline
           preload="metadata"
@@ -79,7 +80,7 @@ export function MediaPreviewPanel({ file, onClose, className = '' }: MediaPrevie
       ) : (
         <img
           key={file.url}
-          src={file.url}
+          src={safeMediaUrl(file.url)}
           alt={file.name || 'Image attachment'}
           className="max-h-64 w-full object-contain rounded-md border border-border/60 bg-black/90"
         />
@@ -116,7 +117,7 @@ export function AttachmentChips({ files }: AttachmentChipsProps) {
                 if (isMedia) {
                   setPreviewIndex(isActive ? null : idx);
                 } else if (file.url) {
-                  window.open(file.url, '_blank');
+                  openExternal(file.url);
                 }
               }}
               aria-label={isMedia

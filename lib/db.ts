@@ -220,13 +220,104 @@ export const deleteBugReport = async (id: number) => {
 };
 
 // --- STORAGE ---
+/**
+ * Upload validation (SECURITY.md #6).
+ *
+ * `.svg` and `.html` are deliberately absent. Both are active content: an SVG
+ * can carry <script>, and either one opened in a new tab executes on the storage
+ * origin. Everything here is a format the browser renders inertly.
+ */
+const ALLOWED_UPLOAD_TYPES: Record<string, string[]> = {
+  'image/png': ['png'],
+  'image/jpeg': ['jpg', 'jpeg'],
+  'image/gif': ['gif'],
+  'image/webp': ['webp'],
+  'video/mp4': ['mp4'],
+  'video/webm': ['webm'],
+};
+
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+
+/**
+ * Leading bytes for each accepted format.
+ *
+ * The MIME type and the extension both come from the client and are trivially
+ * spoofed — renaming `payload.html` to `pic.png` defeats a check that trusts
+ * either. Reading the actual header is what makes the allowlist mean something.
+ */
+const MAGIC_BYTES: { type: string; offset: number; bytes: number[] }[] = [
+  { type: 'image/png', offset: 0, bytes: [0x89, 0x50, 0x4e, 0x47] },
+  { type: 'image/jpeg', offset: 0, bytes: [0xff, 0xd8, 0xff] },
+  { type: 'image/gif', offset: 0, bytes: [0x47, 0x49, 0x46, 0x38] },
+  // WEBP and MP4 share a container shape: a fixed tag a few bytes in.
+  { type: 'image/webp', offset: 8, bytes: [0x57, 0x45, 0x42, 0x50] },
+  { type: 'video/mp4', offset: 4, bytes: [0x66, 0x74, 0x79, 0x70] },
+];
+
+async function sniffedTypeMatches(file: File, declaredType: string): Promise<boolean> {
+  // WEBM is a Matroska container; its EBML header is generic enough that the
+  // extension + MIME check carries it.
+  if (declaredType === 'video/webm') return true;
+
+  const header = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+
+  return MAGIC_BYTES.some(
+    (sig) =>
+      sig.type === declaredType &&
+      sig.bytes.every((byte, i) => header[sig.offset + i] === byte)
+  );
+}
+
+/**
+ * Uploads a file to the `task-files` bucket, or returns null with a console
+ * error if it fails validation.
+ *
+ * RESIDUAL RISK: this runs in the browser, so it protects the app's own upload
+ * paths but not a caller that talks to Supabase Storage directly with the anon
+ * key. Closing that needs a Storage policy (or a server route holding the
+ * service role) — tracked in SECURITY.md #6.
+ */
 export const uploadFileToStorage = async (file: File, folder: string = 'uploads') => {
   try {
-    const fileExt = file.name.split('.').pop();
+    if (file.size === 0) {
+      console.error('Upload rejected: empty file.');
+      return null;
+    }
+
+    if (file.size > MAX_UPLOAD_BYTES) {
+      console.error(`Upload rejected: ${file.size} bytes exceeds the ${MAX_UPLOAD_BYTES} byte limit.`);
+      return null;
+    }
+
+    const declaredType = (file.type || '').toLowerCase();
+    const allowedExts = ALLOWED_UPLOAD_TYPES[declaredType];
+    if (!allowedExts) {
+      console.error(`Upload rejected: content type "${file.type}" is not allowed.`);
+      return null;
+    }
+
+    const fileExt = (file.name.split('.').pop() || '').toLowerCase();
+    if (!allowedExts.includes(fileExt)) {
+      console.error(`Upload rejected: extension ".${fileExt}" does not match ${declaredType}.`);
+      return null;
+    }
+
+    if (!(await sniffedTypeMatches(file, declaredType))) {
+      console.error(`Upload rejected: file contents do not look like ${declaredType}.`);
+      return null;
+    }
+
     const fileName = `${Math.random().toString(36).substring(2, 15)}_${Date.now()}.${fileExt}`;
     const filePath = `${folder}/${fileName}`;
 
-    const { error: uploadError } = await supabase.storage.from('task-files').upload(filePath, file);
+    const { error: uploadError } = await supabase.storage
+      .from('task-files')
+      .upload(filePath, file, {
+        // Pin the stored content type instead of letting it be inferred, and
+        // never overwrite an existing object.
+        contentType: declaredType,
+        upsert: false,
+      });
 
     if (uploadError) {
       console.error("Error uploading file:", uploadError.message);

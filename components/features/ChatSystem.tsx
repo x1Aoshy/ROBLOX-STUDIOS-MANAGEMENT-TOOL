@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { ChatMessage, UserProfile } from '@/lib/types';
 import { getInitials } from '@/lib/utils';
+import { safeMediaUrl } from "@/lib/safe-url";
 
 const STATUS_META: { [key: string]: { dot: string; label: string } } = {
   online: { dot: 'bg-green-500', label: 'Online' },
@@ -73,7 +74,7 @@ export function ChatSystem({
 
   const getSenderAvatar = (senderId: string) => {
     const u = users.find(x => x.id === senderId || x.auth_id === senderId);
-    return u ? (u.avatarUrl || u.avatarurl) : null;
+    return u ? safeMediaUrl(u.avatarUrl || u.avatarurl) : null;
   };
 
   const getStatusKey = (user: UserProfile | undefined) => {
@@ -172,7 +173,7 @@ export function ChatSystem({
     const isActive = activeChat === user.id;
     const statusKey = getStatusKey(user);
     const hasUnread = !!unreadMessages[user.id];
-    const avatar = user.avatarUrl || user.avatarurl;
+    const avatar = safeMediaUrl(user.avatarUrl || user.avatarurl);
     return (
       <button
         key={user.id}
@@ -299,7 +300,7 @@ export function ChatSystem({
                 <div className="relative shrink-0">
                   <div className="flex h-7 w-7 items-center justify-center overflow-hidden rounded bg-muted text-[10px] font-bold text-foreground">
                     {(activeChatUser?.avatarUrl || activeChatUser?.avatarurl) ? (
-                      <img src={activeChatUser.avatarUrl || activeChatUser.avatarurl} alt="" className="h-full w-full object-cover" />
+                      <img src={safeMediaUrl(activeChatUser.avatarUrl || activeChatUser.avatarurl)} alt="" className="h-full w-full object-cover" />
                     ) : (
                       getInitials(activeChatUser?.username || 'User')
                     )}
@@ -389,7 +390,7 @@ export function ChatSystem({
 
                       {msg.imageUrl && (
                         <div className="mt-1 max-w-sm overflow-hidden rounded border border-border/60">
-                          <img src={msg.imageUrl} alt="Uploaded attachment" className="max-h-60 w-full bg-black/10 object-contain" />
+                          <img src={safeMediaUrl(msg.imageUrl)} alt="Uploaded attachment" className="max-h-60 w-full bg-black/10 object-contain" />
                         </div>
                       )}
 

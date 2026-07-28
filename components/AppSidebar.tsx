@@ -5,6 +5,7 @@ import { Bell, Check, HelpCircle, LogOut, Settings } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { PresenceStatus } from '@/lib/types';
 import { getInitials } from '@/lib/utils';
+import { safeMediaUrl } from "@/lib/safe-url";
 
 export type BadgeVariant = 'red' | 'amber' | 'split';
 
@@ -295,7 +296,7 @@ export function AppSidebar({
           >
             <span className="flex h-7 w-7 items-center justify-center overflow-hidden rounded bg-accent border border-border text-[10px] font-semibold text-foreground/90">
               {avatarUrl
-                ? <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
+                ? <img src={safeMediaUrl(avatarUrl)} alt="" className="h-full w-full object-cover" />
                 : getInitials(username)}
             </span>
             {/* Current presence dot, pinned to the avatar corner */}

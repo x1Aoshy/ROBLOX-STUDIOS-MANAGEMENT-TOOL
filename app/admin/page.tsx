@@ -38,6 +38,7 @@ import { BugTicketQueue } from "@/components/features/BugTicketQueue";
 import { BackupPasswordPrompt } from "@/components/features/BackupPasswordPrompt";
 import { RobloxModerationTab } from "@/components/features/roblox/RobloxModerationTab";
 import { TeamManagementTab } from "@/components/features/admin/TeamManagementTab";
+import { safeMediaUrl } from "@/lib/safe-url";
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -753,7 +754,7 @@ export default function AdminDashboard() {
                                 <div className="flex items-center gap-2 truncate">
                                   <div className="relative shrink-0">
                                     <div className="w-7 h-7 rounded bg-accent flex items-center justify-center text-[10px] font-medium overflow-hidden border border-border/50">
-                                      {(u.avatarUrl || u.avatarurl) ? <img src={u.avatarUrl || u.avatarurl} alt="" className="w-full h-full object-cover" /> : getInitials(u.username)}
+                                      {(u.avatarUrl || u.avatarurl) ? <img src={safeMediaUrl(u.avatarUrl || u.avatarurl)} alt="" className="w-full h-full object-cover" /> : getInitials(u.username)}
                                     </div>
                                     <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border border-background ${statusColor}`} />
                                   </div>
@@ -870,7 +871,7 @@ export default function AdminDashboard() {
                   <div className="flex flex-col sm:flex-row items-center gap-6 pb-6 border-b border-border">
                     <div className="w-20 h-20 rounded-full bg-accent border border-border flex items-center justify-center text-xl font-bold text-foreground/80 overflow-hidden shrink-0 relative group">
                       {(avatarFile ? URL.createObjectURL(avatarFile) : currentUser.avatarUrl) ? (
-                        <img src={avatarFile ? URL.createObjectURL(avatarFile) : currentUser.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                        <img src={avatarFile ? URL.createObjectURL(avatarFile) : safeMediaUrl(currentUser.avatarUrl)} alt="Avatar" className="w-full h-full object-cover" />
                       ) : getInitials(currentUser.username)}
                       <label aria-label="Change avatar" className="absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 cursor-pointer transition-opacity focus-within:opacity-100 focus-within:ring-2 focus-within:ring-ring">
                         <Camera className="w-6 h-6 text-foreground" aria-hidden="true" />

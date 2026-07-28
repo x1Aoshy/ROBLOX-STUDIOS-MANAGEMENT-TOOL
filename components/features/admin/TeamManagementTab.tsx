@@ -7,6 +7,7 @@ import { Edit2, Trash2, Plus } from 'lucide-react';
 import { createUserDB, deleteUserDB, updateUserDB } from "@/lib/db";
 import type { UserProfile } from "@/lib/types";
 import { getInitials } from "@/lib/utils";
+import { safeMediaUrl } from "@/lib/safe-url";
 
 interface TeamManagementTabProps {
   currentUser: UserProfile;
@@ -239,7 +240,7 @@ export function TeamManagementTab({ currentUser, users, setUsers }: TeamManageme
                   <>
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-full bg-accent border border-border flex items-center justify-center text-xs font-bold overflow-hidden shrink-0">
-                        {user.avatarUrl ? <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" /> : getInitials(user.username)}
+                        {user.avatarUrl ? <img src={safeMediaUrl(user.avatarUrl)} alt="" className="w-full h-full object-cover" /> : getInitials(user.username)}
                       </div>
                       <div className="min-w-0">
                         <p className="font-bold text-sm text-foreground truncate">{user.username}</p>

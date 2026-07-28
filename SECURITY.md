@@ -6,6 +6,31 @@ Issues that client-side code cannot fix. Ordered by severity.
 > open — they need Supabase/server work). Items 6–10 were added by that audit.
 > **None of these block the build, but several block a public production launch.**
 
+> **2026-07-28 hardening pass — items 6–10 are now closed in code.**
+> - **[CODE READY]** #6 uploads: `lib/db.ts uploadFileToStorage` enforces a MIME
+>   allowlist (no `svg`/`html`), a matching extension, a 25 MB cap and a
+>   magic-byte check, and pins `contentType` with `upsert: false`. *Residual:* it
+>   runs in the browser, so a caller hitting Storage directly with the anon key is
+>   still unconstrained — that needs a Storage policy. See the note in the code.
+> - **[CODE READY]** #7 URL schemes: `lib/safe-url.ts` allowlists `http/https/blob`
+>   (a `blob:` must wrap an http(s) origin) and is applied to every DB-backed
+>   `src` plus all three `window.open` call sites, which now also pass
+>   `noopener,noreferrer`. Covered by `lib/safe-url.test.ts`.
+> - **[CODE READY]** #8 moderation hardening: `senderName` is derived from the
+>   authenticated profile instead of the request body (no more attribution
+>   spoofing in Roblox's permanent log), `duration` is validated against
+>   `^(-1|\d{1,9})s$`, broadcast/reason text is capped, admin identity is checked
+>   *before* the body is parsed, there is a per-admin rate limit (20/min), and
+>   upstream Roblox error bodies are logged but never returned to the browser.
+> - **[CODE READY]** #9 headers: `next.config.ts` sets CSP, `nosniff`,
+>   `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy` and HSTS, and
+>   disables `poweredByHeader`. *Deliberately not strict:* `script-src` keeps
+>   `'unsafe-inline'` and `style-src` allows inline styles, because framer-motion
+>   animates through the `style` attribute. The nonce-based upgrade is described
+>   in the file.
+> - **[ACTION]** #0 is still the blocker and still needs a human. Nothing in this
+>   pass touched git history.
+
 > **2026-06-16 backend-security pass — what is now covered by code.**
 > The SQL + server routes below are merged; they DEGRADE gracefully and the app
 > keeps working before the operator acts. Status legend: **[CODE READY]** done in
@@ -33,7 +58,14 @@ Issues that client-side code cannot fix. Ordered by severity.
 >   paths; once RLS is on, those fallbacks are blocked, so apply the migration
 >   and set the key together.
 
-## 0. URGENT — leaked superadmin credential (action required by a human)
+## 0. URGENT — leaked superadmin credential (action required by a human) — STILL OPEN
+
+> **Verified still exploitable on 2026-07-28.** The blobs remain reachable in
+> history (`git show <commit-before-removal>:scratch/test-signin-gekkoh.js`), the
+> repository is public, and the app is live. Removing the files from the working
+> tree did not remove them from history. **This is the only item on this page
+> that no code change can close** — it needs the rotation + purge below.
+
 GekkoH's real password was committed in plaintext (`scratch/test-signin-gekkoh.js`
 and `proyecto_nextjs_unificado.txt`). Those files have been **removed from the
 working tree and `scratch/` is now gitignored**, but the credential REMAINS IN GIT
