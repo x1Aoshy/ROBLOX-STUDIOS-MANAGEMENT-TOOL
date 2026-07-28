@@ -18,6 +18,7 @@ import {
   mapLegacyStatus, createTimelineId
 } from '@/lib/types';
 import { MediaPreviewPanel, getMediaKind } from './MediaPreview';
+import { openExternal, safeMediaUrl } from "@/lib/safe-url";
 
 // --- Helpers ---
 
@@ -974,7 +975,7 @@ export function TicketQueue({
                           )}
                           {file.url && (
                             <button
-                              onClick={() => window.open(file.url!, '_blank')}
+                              onClick={() => openExternal(file.url)}
                               aria-label="Download file"
                               className="text-muted-foreground hover:text-foreground transition-colors shrink-0"
                             >

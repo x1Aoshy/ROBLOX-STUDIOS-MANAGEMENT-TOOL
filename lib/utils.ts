@@ -1,6 +1,8 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 
+import { safeUrl } from "@/lib/safe-url"
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
@@ -31,9 +33,14 @@ export function timeAgo(dateStr?: string | null): string {
 /**
  * Resolve a user's avatar URL by display name. Reads the legacy snake_case
  * `avatar_url` field present on some rows; returns null when absent.
+ *
+ * The value is DB-backed and therefore client-written, so it goes through the
+ * scheme allowlist here rather than at each of the call sites that drop it into
+ * an `src` (SECURITY.md #7). Returning null on a rejected scheme keeps the
+ * existing "no avatar → show initials" fallback working.
  */
 export function getAvatar(name: string, usersList: { username?: string; avatar_url?: string | null; avatarUrl?: string | null }[]): string | null {
   const u = usersList.find(x => x.username === name)
-  return u?.avatar_url || u?.avatarUrl || null
+  return safeUrl(u?.avatar_url || u?.avatarUrl || null)
 }
 

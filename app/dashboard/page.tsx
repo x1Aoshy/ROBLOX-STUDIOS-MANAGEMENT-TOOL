@@ -40,6 +40,7 @@ import { TicketQueue } from "@/components/features/TicketQueue";
 import { BugTicketQueue } from "@/components/features/BugTicketQueue";
 import { InteractiveTutorial } from "@/components/features/InteractiveTutorial";
 import { BackupPasswordPrompt } from "@/components/features/BackupPasswordPrompt";
+import { safeMediaUrl } from "@/lib/safe-url";
 
 export default function DeveloperDashboard() {
   const router = useRouter();
@@ -447,7 +448,7 @@ export default function DeveloperDashboard() {
                               <div className="flex items-center gap-2 truncate">
                                 <div className="relative shrink-0">
                                   <div className="w-7 h-7 rounded bg-accent flex items-center justify-center text-[10px] font-semibold overflow-hidden border border-border/50">
-                                    {(u.avatarUrl || u.avatarurl) ? <img src={u.avatarUrl || u.avatarurl} alt="" className="w-full h-full object-cover" /> : getInitials(u.username)}
+                                    {(u.avatarUrl || u.avatarurl) ? <img src={safeMediaUrl(u.avatarUrl || u.avatarurl)} alt="" className="w-full h-full object-cover" /> : getInitials(u.username)}
                                   </div>
                                   <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border border-background ${statusColor}`} />
                                 </div>
@@ -534,7 +535,7 @@ export default function DeveloperDashboard() {
                 <div className="flex flex-col sm:flex-row items-center gap-6">
                   <div className="relative shrink-0 select-none">
                     <div className="w-20 h-20 rounded bg-accent border border-border flex items-center justify-center text-lg font-semibold overflow-hidden">
-                      {currentUser.avatarUrl ? <img src={currentUser.avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : getInitials(currentUser.username)}
+                      {currentUser.avatarUrl ? <img src={safeMediaUrl(currentUser.avatarUrl)} alt="Avatar" className="w-full h-full object-cover" /> : getInitials(currentUser.username)}
                     </div>
                     <button onClick={handleChangeAvatar} aria-label="Change avatar" className="absolute -bottom-1 -right-1 bg-primary text-primary-foreground p-1.5 rounded hover:opacity-90 border border-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1">
                       <Camera className="w-3.5 h-3.5" aria-hidden="true" />
