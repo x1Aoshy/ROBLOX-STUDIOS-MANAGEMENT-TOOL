@@ -8,8 +8,10 @@ import type { Reply } from './model'
 export const local = process.env.NODE_ENV === 'development'
 export const bugSite = local ? 'http://127.0.0.1:3070' : 'https://bugs.gobigstudios.org'
 export const panelSite = local ? 'http://127.0.0.1:3000' : 'https://panel.gobigstudios.org'
+const accessHint = local ? 'gb-qa-seen-dev' : '__Host-gb-qa-seen'
 const cookieName = local ? 'gb-qa-dev' : '__Host-gb-qa'
 export const bridgeName = local ? 'gb-qa-state-dev' : '__Host-gb-qa-state'
+export const bridgeCookie = (challenge: string) => bridgeName + '-' + challenge.slice(0, 24)
 export const cookieOpts = { path: '/', httpOnly: true, secure: !local, sameSite: 'lax' as const }
 export const privateHeaders = {
   'Cache-Control': 'private, no-store',
@@ -89,8 +91,35 @@ export async function session() {
   if (!value || !secret.safeParse(value).success) throw new IssueError('Sign in to continue.', 401)
   return digest(value)
 }
+// A non-authorizing display hint distinguishes a fresh visit, a deliberate
+// logout, and a missing/expired credential. Testers are never auto-switched.
+type AccessHint = 'staff' | 'tester' | 'out' | 'tester-out'
+export async function priorAccess(): Promise<AccessHint | undefined> {
+  const jar = await cookies()
+  const value = jar.get(accessHint)?.value
+  if (value === 'staff' || value === 'tester' || value === 'out' || value === 'tester-out') return value
+  if (jar.has(cookieName)) return 'staff'
+}
+export async function rememberAccess(role: string) {
+  const jar = await cookies()
+  const hint = role === 'Tester' ? 'tester' : 'staff'
+  if (jar.get(accessHint)?.value !== hint)
+    jar.set(accessHint, hint, { ...cookieOpts, maxAge: 30 * 86400 })
+}
+// Revocation is idempotent, including if a different tab or the expiry timer
+// already revoked this exact credential. Other errors still fail closed.
+export async function revoke(session: string) {
+  try {
+    await rpc('logout', { session })
+  } catch (error) {
+    if (!(error instanceof IssueError) || error.status !== 401) throw error
+  }
+}
 export async function forget() {
-  ;(await cookies()).set(cookieName, '', { ...cookieOpts, maxAge: 0 })
+  const jar = await cookies()
+  const tester = jar.get(accessHint)?.value?.startsWith('tester')
+  jar.set(accessHint, tester ? 'tester-out' : 'out', { ...cookieOpts, maxAge: 30 * 86400 })
+  jar.set(cookieName, '', { ...cookieOpts, maxAge: 0 })
 }
 export async function open(cmd: 'accept' | 'login' | 'activate', args: object) {
   const raw = token()
@@ -100,8 +129,9 @@ export async function open(cmd: 'accept' | 'login' | 'activate', args: object) {
   if (!(remaining > 0)) throw new IssueError('Your session has expired.', 401)
   const jar = await cookies()
   const previous = jar.get(cookieName)?.value
-  if (previous && secret.safeParse(previous).success) await rpc('logout', { session: digest(previous) })
+  if (previous && secret.safeParse(previous).success) await revoke(digest(previous))
   jar.set(cookieName, raw, { ...cookieOpts, maxAge: Math.min(43200, remaining) })
+  await rememberAccess(viewer.role)
   return { viewer, members }
 }
 export function errorResponse(e: unknown) {

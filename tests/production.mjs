@@ -109,19 +109,24 @@ async function start(query = '') {
   const res = await call('/auth/start' + query)
   assert.equal(res.status, 303)
   assert.match(res.headers['cache-control'], /no-store/)
-  const state = cookie(res, bridge)
+  const challengeFromURL = res.headers.location.match(/#bugs=([a-f0-9]{64})/)[1]
+  const key = bridge + '-' + challengeFromURL.slice(0, 24)
+  const state = cookie(res, key)
   assert.match(state, /Max-Age=900\b/)
-  const verifier = decodeURIComponent(pair(state).slice(bridge.length + 1)).split('~')[0]
+  const verifier = decodeURIComponent(pair(state).slice(key.length + 1)).split('~')[0]
   assert.match(verifier, /^[a-f0-9]{64}$/)
   const challenge = hash(verifier)
-  assert.equal(res.headers.location, panel + '/#bugs=' + challenge)
-  return { state: pair(state), code: hash('fixture:' + challenge) }
+  assert.equal(
+    res.headers.location,
+    panel + '/#bugs=' + challenge + (query.includes('method=zoho') ? '&method=zoho' : ''),
+  )
+  return { state: pair(state), challenge, key, code: hash('fixture:' + challenge) }
 }
-function accept({ code, state }, origin = panel) {
+function accept({ code, state, challenge }, origin = panel) {
   return call(
     '/auth/accept',
     { origin, cookie: state, 'content-type': 'application/x-www-form-urlencoded' },
-    'code=' + code,
+    'code=' + code + (challenge ? '&challenge=' + challenge : ''),
   )
 }
 const api = (action, cookie = '', origin = bugs) =>
@@ -137,7 +142,7 @@ for (const destination of ['game=10773445147', 'issue=42']) {
     const response = await accept(handoff)
     assert.equal(response.status, 303)
     assert.equal(response.headers.location, bugs + '/#' + destination)
-    assert.match(cookie(response, bridge), /Max-Age=0\b/)
+    assert.match(cookie(response, handoff.key), /Max-Age=0\b/)
     const login = cookie(response, session)
     assert.match(login, /Max-Age=\d{4}\b/)
     const current = await api('me', pair(login))
@@ -159,9 +164,8 @@ test('handoff requires the panel origin and the matching browser', async () => {
   const absent = await accept({ ...first, state: '' })
   assert.equal(absent.headers.location, bugs + '/?auth=expired')
   const wrongBrowser = await accept({ ...first, state: other.state })
-  assert.equal(wrongBrowser.headers.location, bugs + '/?auth=failed')
-  assert.match(cookie(wrongBrowser, bridge), /Max-Age=0\b/)
-  assert.equal(wrongBrowser.headers['set-cookie'].length, 1)
+  assert.equal(wrongBrowser.headers.location, bugs + '/?auth=expired')
+  assert.equal(wrongBrowser.headers['set-cookie'], undefined)
 })
 
 test('public QA endpoints enforce host, origin and session', async () => {
@@ -208,4 +212,45 @@ test('tester password change validates the old password, rotates the digest and 
   assert.equal(login.status, 200)
   assert.equal(JSON.parse(login.text).viewer.role, 'Tester')
   assert.equal((await api('me', pair(cookie(login, session)))).status, 200)
+})
+test('parallel handoffs each use their own tab verifier and restore the right destination', async () => {
+  const first = await start('?issue=7')
+  const second = await start('?target=%23discussion%3Fgame%3D10773445147&method=zoho')
+  const state = first.state + '; ' + second.state
+  assert.notEqual(first.key, second.key)
+  const ambiguous = await accept({ ...first, state, challenge: undefined })
+  assert.equal(ambiguous.headers.location, bugs + '/?auth=expired')
+  const [a, b] = await Promise.all([accept({ ...first, state }), accept({ ...second, state })])
+  assert.equal(a.headers.location, bugs + '/#issue=7')
+  assert.equal(b.headers.location, bugs + '/#discussion?game=10773445147')
+  assert.match(cookie(a, first.key), /Max-Age=0/)
+  assert.ok(!a.headers['set-cookie'].some((h) => h.startsWith(second.key + '=')))
+  const unsafe = await accept(await start('?target=https://example.test/'))
+  assert.equal(unsafe.headers.location, bugs + '/')
+  const failed = await accept({ ...first, code: 'b'.repeat(64) })
+  assert.equal(failed.headers.location, bugs + '/?auth=failed')
+})
+test('missing credentials, first visit and explicit sign-out have distinct messages', async () => {
+  const login = await accept(await start())
+  const marker = pair(cookie(login, '__Host-gb-qa-seen'))
+  assert.equal(marker, '__Host-gb-qa-seen=staff')
+  const expired = await api('me', marker)
+  assert.equal(expired.status, 401)
+  assert.equal(JSON.parse(expired.text).error, 'You were signed out. Log in again.')
+  assert.equal(JSON.parse((await api('me')).text).prior, undefined)
+  const out = await api('logout', pair(cookie(login, session)) + '; ' + marker)
+  const hint = pair(cookie(out, '__Host-gb-qa-seen'))
+  assert.equal(hint, '__Host-gb-qa-seen=out')
+  assert.equal(JSON.parse((await api('me', hint)).text).prior, 'out')
+})
+test('opening a ticket still works when a previous tab already revoked the old cookie', async () => {
+  const first = await accept(await start())
+  const old = pair(cookie(first, session))
+  assert.equal((await api('logout', old)).status, 200)
+  assert.equal((await api('logout', old)).status, 200)
+  const next = await start('?issue=73')
+  const joined = await accept({ ...next, state: next.state + '; ' + old })
+  assert.equal(joined.headers.location, bugs + '/#issue=73')
+  assert.equal((await api('me', pair(cookie(joined, session)))).status, 200)
+  assert.equal((await api('me', old)).status, 401)
 })

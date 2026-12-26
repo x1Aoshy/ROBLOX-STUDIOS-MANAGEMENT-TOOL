@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from 'next'
 import '@fontsource-variable/archivo/standard.css'
 import '@fontsource-variable/manrope'
 import './globals.css'
+import './color-mode.css'
+import { initialMode } from '@/lib/color-mode'
 import './entry.css'
 import './queue.css'
 import './issue.css'
@@ -16,13 +18,11 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' }
-const themeScript =
-  "try{if(localStorage.getItem('gb-qa-mode')==='dark')document.documentElement.classList.add('dark')}catch{}"
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: initialMode }} />
       </head>
       <body>{children}</body>
     </html>

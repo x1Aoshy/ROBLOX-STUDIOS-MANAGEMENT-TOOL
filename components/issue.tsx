@@ -4,7 +4,11 @@ import { toast } from 'sonner'
 import * as Dialog from '@radix-ui/react-dialog'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type FormEvent } from 'react'
 import {
+  ArrowDown,
+  ArrowLeft,
   ArrowUpRight,
+  CalendarDays,
+  Clock3,
   Bug,
   Check,
   ChevronDown,
@@ -18,6 +22,7 @@ import {
   RefreshCw,
   SendHorizontal,
   SlidersHorizontal,
+  UserRound,
   UserPlus,
   X,
 } from 'lucide-react'
@@ -46,9 +51,16 @@ type Props = {
   game: string
   close: () => void
   changed: (id: number) => void
+  markDirty?: (dirty: boolean) => void
+  markBusy?: (busy: boolean) => void
 }
 type Submit = (form: HTMLFormElement, action: IssueAction) => Promise<boolean>
-type DetailProps = Pick<Props, 'members' | 'viewer'> & { ticket: TicketDetail; submit: Submit }
+type Track = (key: 'create' | 'manage' | 'vote' | 'comment' | 'file', dirty: boolean) => void
+type DetailProps = Pick<Props, 'members' | 'viewer'> & {
+  ticket: TicketDetail
+  submit: Submit
+  track: Track
+}
 const icons = { Bug, Feedback: Lightbulb, Task: ClipboardList }
 const actions = {
   created: 'opened this ticket',
@@ -61,17 +73,19 @@ function text(data: FormData, key: string) {
   return String(data.get(key) ?? '').trim()
 }
 
-function Screenshot() {
+function Screenshot({ track }: { track?: Track }) {
   const input = useRef<HTMLInputElement>(null)
   const [preview, setPreview] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   function clear() {
     if (input.current) input.current.value = ''
+    track?.('file', false)
     setPreview('')
     setError('')
   }
   async function select(file: File) {
+    track?.('file', true)
     setLoading(true)
     setError('')
     setPreview('')
@@ -126,12 +140,15 @@ function Screenshot() {
         <button
           type="button"
           className="qi-attach"
+          aria-label={loading ? 'Checking screenshot' : 'Add screenshot. PNG, JPEG or WebP up to 2 MB'}
+          title="Add screenshot · PNG, JPEG or WebP up to 2 MB"
           disabled={loading}
           data-loading={loading}
           onClick={() => input.current?.click()}
         >
           <ImagePlus />
-          {loading ? 'Checking image…' : 'Add screenshot'} <small>PNG, JPEG or WebP · 2 MB max</small>
+          <span>{loading ? 'Checking image…' : 'Add screenshot'}</span>{' '}
+          <small>PNG, JPEG or WebP · 2 MB max</small>
         </button>
       )}
       {error && (
@@ -146,7 +163,12 @@ function Screenshot() {
   )
 }
 
-function Create({ game, viewer, submit }: Pick<Props, 'game' | 'viewer'> & { submit: Submit }) {
+function Create({
+  game,
+  viewer,
+  submit,
+  track,
+}: Pick<Props, 'game' | 'viewer'> & { submit: Submit; track: Track }) {
   const [kind, setKind] = useState<Kind>('Bug')
   function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -169,7 +191,7 @@ function Create({ game, viewer, submit }: Pick<Props, 'game' | 'viewer'> & { sub
     })
   }
   return (
-    <form className="qi-create" onSubmit={create}>
+    <form className="qi-create" onSubmit={create} onChange={() => track('create', true)}>
       <div className="qi-scroll qi-stack">
         <fieldset className="qi-choices">
           <legend>Ticket type</legend>
@@ -299,57 +321,86 @@ function Create({ game, viewer, submit }: Pick<Props, 'game' | 'viewer'> & { sub
   )
 }
 
-function Manage({ viewer, members, ticket, submit }: DetailProps) {
+type Settings = { status: Stage; priority: Priority; dueDate: string; assignee: string }
+function Manage({ viewer, members, ticket, submit, track }: DetailProps) {
   const admin = viewer.role === 'Admin'
-  const canClaim = !admin && !ticket.assignee
-  const [selected, setSelected] = useState(ticket.assignee?.id ?? '')
+  const current: Settings = {
+    status: ticket.status,
+    priority: ticket.priority,
+    dueDate: ticket.dueDate ?? '',
+    assignee: ticket.assignee?.id ?? '',
+  }
+  const [draft, setDraft] = useState<{ base: Settings; values: Settings }>()
+  const [note, setNote] = useState('')
   const [unchanged, setUnchanged] = useState(false)
+  const values = draft?.values ?? current
+  const conflicts =
+    draft && (Object.keys(current) as (keyof Settings)[]).some((k) => current[k] !== draft.base[k])
+  function update(fields: Partial<Settings>) {
+    const next = { ...values, ...fields }
+    const base = draft?.base ?? current
+    const changed = (Object.keys(base) as (keyof Settings)[]).some((k) => next[k] !== base[k])
+    setDraft(changed ? { base, values: next } : undefined)
+    track('manage', changed || !!note)
+    setUnchanged(false)
+  }
+  function reset(preserveNote = false) {
+    setDraft(undefined)
+    if (!preserveNote) setNote('')
+    setUnchanged(false)
+    track('manage', preserveNote && !!note)
+  }
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    const data = new FormData(e.currentTarget)
-    const status = text(data, 'status') as Stage
-    const priority = text(data, 'priority') as Priority
-    const dueDate = text(data, 'dueDate') || null
-    const assignee = selected || null
-    const note = text(data, 'note')
+    if (conflicts) return
+    if (!draft) {
+      setUnchanged(true)
+      return
+    }
     const changes: Extract<IssueAction, { action: 'change' }> = {
       action: 'change',
       id: ticket.id,
       version: ticket.version,
     }
-    if (status !== ticket.status) changes.status = status
-    if (priority !== ticket.priority) changes.priority = priority
-    if (dueDate !== ticket.dueDate) changes.dueDate = dueDate
-    if (assignee !== (ticket.assignee?.id ?? null)) changes.assignee = assignee
-    if (
-      changes.status === undefined &&
-      changes.priority === undefined &&
-      changes.dueDate === undefined &&
-      changes.assignee === undefined
-    ) {
-      setUnchanged(true)
-      return
-    }
-    if (note) changes.note = note
+    if (values.status !== current.status) changes.status = values.status
+    if (values.priority !== current.priority) changes.priority = values.priority
+    if (values.dueDate !== current.dueDate) changes.dueDate = values.dueDate || null
+    if (values.assignee !== current.assignee) changes.assignee = values.assignee || null
+    if (note.trim()) changes.note = note.trim()
     const panel = e.currentTarget.closest('details')
     void submit(e.currentTarget, changes).then((ok) => {
-      if (ok && panel) panel.open = false
+      if (ok) {
+        reset()
+        if (panel) panel.open = false
+      }
     })
   }
   return (
-    <details className="qi-details">
+    <details className="qi-details qi-manage">
       <summary>
         <SlidersHorizontal />
         Manage ticket
+        {(draft || note) && <small>Unsaved</small>}
         <ChevronDown />
       </summary>
-      <form className="qi-stack" onSubmit={save} onChange={() => setUnchanged(false)}>
+      <form className="qi-stack" onSubmit={save}>
+        {conflicts && (
+          <div className="qi-error" role="alert">
+            Settings changed while you were editing. Load the latest values and reapply your edits. Your
+            note will stay here.
+            <button type="button" onClick={() => reset(true)}>
+              Load latest
+            </button>
+          </div>
+        )}
         <div className="qi-fields qi-two">
           <label>
             Status
-            <select name="status" defaultValue={ticket.status}>
+            <select value={values.status} onChange={(e) => update({ status: e.target.value as Stage })}>
               {statuses
-                .filter((s) => admin || s !== 'Done' || ticket.status === 'Done')
+                .filter(
+                  (s) => admin || s !== 'Done' || ticket.status === 'Done' || values.status === 'Done',
+                )
                 .map((s) => (
                   <option key={s}>{s}</option>
                 ))}
@@ -357,7 +408,10 @@ function Manage({ viewer, members, ticket, submit }: DetailProps) {
           </label>
           <label>
             Priority
-            <select name="priority" defaultValue={ticket.priority}>
+            <select
+              value={values.priority}
+              onChange={(e) => update({ priority: e.target.value as Priority })}
+            >
               {priorities.map((p) => (
                 <option key={p}>{p}</option>
               ))}
@@ -365,12 +419,16 @@ function Manage({ viewer, members, ticket, submit }: DetailProps) {
           </label>
           <label>
             Due date
-            <input type="date" name="dueDate" defaultValue={ticket.dueDate ?? ''} />
+            <input
+              type="date"
+              value={values.dueDate}
+              onChange={(e) => update({ dueDate: e.target.value })}
+            />
           </label>
           {admin ? (
             <label>
               Assignee
-              <select value={selected} onChange={(e) => setSelected(e.target.value)}>
+              <select value={values.assignee} onChange={(e) => update({ assignee: e.target.value })}>
                 <option value="">Unassigned</option>
                 {ticket.assignee && !members.some((m) => m.id === ticket.assignee?.id) && (
                   <option value={ticket.assignee.id}>{ticket.assignee.username}</option>
@@ -385,12 +443,12 @@ function Manage({ viewer, members, ticket, submit }: DetailProps) {
               </select>
             </label>
           ) : (
-            canClaim && (
+            !ticket.assignee && (
               <label className="qi-claim">
                 <input
                   type="checkbox"
-                  checked={!!selected}
-                  onChange={(e) => setSelected(e.target.checked ? viewer.id : '')}
+                  checked={values.assignee === viewer.id}
+                  onChange={(e) => update({ assignee: e.target.checked ? viewer.id : '' })}
                 />
                 <UserPlus />
                 Assign to me
@@ -400,21 +458,55 @@ function Manage({ viewer, members, ticket, submit }: DetailProps) {
         </div>
         <label>
           Change note <small>Optional</small>
-          <textarea name="note" rows={2} maxLength={500} />
+          <textarea
+            name="note"
+            rows={2}
+            maxLength={500}
+            value={note}
+            onChange={(e) => {
+              setNote(e.target.value)
+              track('manage', !!draft || !!e.target.value)
+            }}
+          />
         </label>
         {unchanged && <p role="alert">Change a ticket field first, or post your note as a comment.</p>}
-        <button className="qi-primary">Save changes</button>
+        <div className="qi-actions">
+          {(draft || note) && (
+            <button type="button" onClick={() => reset()}>
+              Reset
+            </button>
+          )}
+          <button className="qi-primary" disabled={!!conflicts}>
+            Save changes
+          </button>
+        </div>
       </form>
     </details>
   )
 }
 
-function Vote({ ticket, submit }: Pick<DetailProps, 'ticket' | 'submit'>) {
-  const [verdict, setVerdict] = useState<'pass' | 'fail'>()
+function Vote({ ticket, submit, track }: Pick<DetailProps, 'ticket' | 'submit' | 'track'>) {
+  const [draft, setDraft] = useState<{ round: number; verdict: 'pass' | 'fail'; note: string }>()
+  const eligible = ticket.status === 'Ready for QA'
+  function clear() {
+    setDraft(undefined)
+    track('vote', false)
+  }
+  if (draft && (!eligible || ticket.vote || draft.round !== ticket.round))
+    return (
+      <section className="qi-vote qi-stack">
+        <h3>Round {draft.round} is no longer available to vote on</h3>
+        {draft.note && <p>{draft.note}</p>}
+        <button type="button" onClick={clear}>
+          Discard unsent vote
+        </button>
+      </section>
+    )
+  if (!eligible) return null
   return (
     <section className="qi-vote qi-stack">
-      <h3>QA round {ticket.round}</h3>
       <div className="qi-score">
+        <h3>QA round {ticket.round}</h3>
         <span>{ticket.yes}/3 passed</span>
         <span>{ticket.no}/3 failed</span>
       </div>
@@ -425,43 +517,65 @@ function Vote({ ticket, submit }: Pick<DetailProps, 'ticket' | 'submit'>) {
           className="qi-stack"
           onSubmit={(e) => {
             e.preventDefault()
-            if (verdict)
+            if (draft)
               void submit(e.currentTarget, {
                 action: 'vote',
                 id: ticket.id,
-                round: ticket.round,
-                verdict,
-                note: text(new FormData(e.currentTarget), 'note'),
+                round: draft.round,
+                verdict: draft.verdict,
+                note: draft.note.trim(),
+              }).then((ok) => {
+                if (ok) clear()
               })
           }}
         >
-          <p>Three passes close the ticket. Three failures reopen it. You can vote once per round.</p>
-          <fieldset className="qi-choices">
-            <legend>Test result</legend>
-            <label>
-              <input type="radio" name="verdict" value="pass" onChange={() => setVerdict('pass')} />
-              <Check />
-              Pass
-            </label>
-            <label>
-              <input type="radio" name="verdict" value="fail" onChange={() => setVerdict('fail')} />
-              <X />
-              Fail
-            </label>
+          <p>Three passes close the ticket. Three failures reopen it. Vote once per round.</p>
+          <fieldset className="qi-choices" aria-label="Test result">
+            {(['pass', 'fail'] as const).map((verdict) => {
+              const Icon = verdict === 'pass' ? Check : X
+              return (
+                <label key={verdict}>
+                  <input
+                    type="radio"
+                    name="verdict"
+                    value={verdict}
+                    checked={draft?.verdict === verdict}
+                    onChange={() => {
+                      setDraft({ round: ticket.round, verdict, note: draft?.note ?? '' })
+                      track('vote', true)
+                    }}
+                  />
+                  <Icon />
+                  {verdict === 'pass' ? 'Pass' : 'Fail'}
+                </label>
+              )
+            })}
           </fieldset>
-          {verdict && (
+          {draft && (
             <>
               <label>
-                {verdict === 'fail' ? (
+                {draft.verdict === 'fail' ? (
                   'What failed?'
                 ) : (
                   <>
                     Test notes <small>Optional</small>
                   </>
                 )}
-                <textarea required={verdict === 'fail'} name="note" rows={2} maxLength={500} />
+                <textarea
+                  required={draft.verdict === 'fail'}
+                  name="note"
+                  rows={2}
+                  maxLength={500}
+                  value={draft.note}
+                  onChange={(e) => setDraft({ ...draft, note: e.target.value })}
+                />
               </label>
-              <button className="qi-primary">Submit {verdict} vote</button>
+              <div className="qi-actions">
+                <button type="button" onClick={clear}>
+                  Cancel
+                </button>
+                <button className="qi-primary">Submit {draft.verdict} vote</button>
+              </div>
             </>
           )}
         </form>
@@ -470,42 +584,42 @@ function Vote({ ticket, submit }: Pick<DetailProps, 'ticket' | 'submit'>) {
   )
 }
 
-function Activity({ ticket, submit }: Pick<DetailProps, 'ticket' | 'submit'>) {
-  const [reset, setReset] = useState(0)
-  const events = [...ticket.activity].sort((a, b) => a.id - b.id)
-  const end = useRef<HTMLDivElement>(null)
-  async function comment(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const data = new FormData(e.currentTarget)
-    const ok = await submit(e.currentTarget, {
-      action: 'comment',
-      id: ticket.id,
-      note: text(data, 'note'),
-      evidence: text(data, 'evidence') || undefined,
-    })
-    if (ok) {
-      setReset((n) => n + 1)
-      requestAnimationFrame(() => end.current?.scrollIntoView({ block: 'nearest' }))
-    }
-  }
+function Stamp({ value }: { value: string }) {
+  const date = new Date(value)
   return (
-    <section className="qi-stack">
+    <time
+      dateTime={value}
+      title={date.toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'long' })}
+    >
+      {date.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+    </time>
+  )
+}
+
+function Activity({ ticket, viewer }: Pick<DetailProps, 'ticket' | 'viewer'>) {
+  const events = [...ticket.activity].sort((a, b) => a.id - b.id)
+  return (
+    <section className="qi-activity">
       <h3>
         <MessageCircle />
-        Activity
+        Activity{' '}
+        <small>
+          {ticket.comments} {ticket.comments === 1 ? 'comment' : 'comments'}
+        </small>
       </h3>
+      {!events.length && <p>No activity yet.</p>}
       <ol className="qi-events">
         {events.map((event) => (
-          <li key={event.id}>
-            <div className="qi-avatar" aria-hidden>
+          <li key={event.id} data-kind={event.action}>
+            <div className="qi-avatar" data-self={event.actor.id === viewer.id} aria-hidden>
               {event.actor.username.slice(0, 1).toUpperCase()}
             </div>
             <div>
               <div className="qi-who">
-                <strong>{event.actor.username}</strong> {actions[event.action]}{' '}
-                <time dateTime={event.at}>
-                  {new Date(event.at).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })}
-                </time>
+                <strong>{event.actor.username}</strong>
+                <span>{event.actor.role}</span>
+                {event.action !== 'comment' && actions[event.action]}
+                <Stamp value={event.at} />
               </div>
               {event.note && <p>{event.note}</p>}
               {event.image && (
@@ -517,114 +631,243 @@ function Activity({ ticket, submit }: Pick<DetailProps, 'ticket' | 'submit'>) {
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element -- private route requires the viewer's session */}
                   <img loading="lazy" alt="Ticket screenshot" src={'/api/evidence/' + event.id} />
+                  <span>
+                    Open screenshot <ArrowUpRight />
+                  </span>
                 </a>
               )}
             </div>
           </li>
         ))}
       </ol>
-      <form className="qi-stack" key={reset} onSubmit={comment}>
-        <label>
-          Add a comment
-          <textarea
-            name="note"
-            rows={3}
-            required
-            maxLength={2000}
-            placeholder="Share an update or ask a question…"
-          />
-        </label>
-        <Screenshot />
-        <button className="qi-primary">
-          <SendHorizontal />
-          Post comment
-        </button>
-      </form>
-      <div ref={end} />
     </section>
+  )
+}
+
+function Composer({
+  ticket,
+  submit,
+  track,
+  jump,
+}: Pick<DetailProps, 'ticket' | 'submit' | 'track'> & { jump: () => void }) {
+  const [reset, setReset] = useState(0)
+  const [note, setNote] = useState('')
+  const input = useRef<HTMLTextAreaElement>(null)
+  async function comment(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const data = new FormData(e.currentTarget)
+    const ok = await submit(e.currentTarget, {
+      action: 'comment',
+      id: ticket.id,
+      note: note.trim(),
+      evidence: text(data, 'evidence') || undefined,
+    })
+    if (!ok) return
+    setReset((n) => n + 1)
+    setNote('')
+    track('comment', false)
+    track('file', false)
+    requestAnimationFrame(() => {
+      jump()
+      input.current?.focus({ preventScroll: true })
+    })
+  }
+  return (
+    <form className="qi-composer" onSubmit={comment}>
+      <Screenshot key={reset} track={track} />
+      <textarea
+        ref={input}
+        name="note"
+        aria-label="Add a comment"
+        rows={1}
+        required
+        maxLength={2000}
+        placeholder="Add a comment…"
+        value={note}
+        onChange={(e) => {
+          setNote(e.target.value)
+          track('comment', !!e.target.value)
+        }}
+      />
+      <button
+        className="qi-primary"
+        aria-label="Post comment"
+        aria-keyshortcuts="Control+Enter Meta+Enter"
+        title="Post comment (Ctrl or ⌘ + Enter)"
+      >
+        <SendHorizontal />
+        <span>Send</span>
+      </button>
+    </form>
   )
 }
 
 function Detail(props: DetailProps) {
   const { ticket: t, viewer } = props
+  const thread = useRef<HTMLDivElement>(null)
+  const follow = useRef(false)
+  const latest = t.activity.at(-1)?.id
+  function jump() {
+    const el = thread.current
+    if (el) el.scrollTop = el.scrollHeight
+  }
+  useEffect(() => {
+    if (follow.current) jump()
+  }, [latest])
   return (
-    <div className="qi-scroll qi-stack qi-view">
-      <div>
-        <div className="qi-kicker">
-          {games.find((g) => g.id === t.game)?.name} · {t.kind}
+    <>
+      <div
+        className="qi-scroll qi-view"
+        ref={thread}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 30
+        }}
+      >
+        <div className="qi-summary">
+          <div className="qi-tags">
+            <span className="qi-game">{games.find((game) => game.id === t.game)?.name ?? t.game}</span>
+            <span className="qi-compact-kind">{t.kind}</span>
+            <span data-stage={t.status}>{t.status}</span>
+            <span data-priority={t.priority}>{t.priority} priority</span>
+            <span>{t.platform}</span>
+            {t.build && <span>Build {t.build}</span>}
+          </div>
+          <h2>{t.title}</h2>
+          <div className="qi-byline">
+            <span>
+              <UserRound />
+              <span>
+                Reported by <strong>{t.reporter.username}</strong>
+              </span>
+            </span>
+            <span>
+              <Clock3 />
+              <Stamp value={t.createdAt} />
+            </span>
+            <button
+              type="button"
+              onClick={jump}
+              title="Jump to latest activity"
+              aria-label="Jump to latest activity"
+            >
+              <MessageCircle />
+              {t.comments}
+              <ArrowDown />
+            </button>
+          </div>
+          <dl className="qi-meta">
+            <div>
+              <dt>
+                <UserPlus />
+                Assignee
+              </dt>
+              <dd>{t.assignee?.username ?? 'Unassigned'}</dd>
+            </div>
+            <div>
+              <dt>
+                <CalendarDays />
+                Due
+              </dt>
+              <dd>
+                {t.dueDate ? (
+                  <time dateTime={t.dueDate}>
+                    {new Date(t.dueDate).toLocaleDateString('en-US', {
+                      dateStyle: 'medium',
+                      timeZone: 'UTC',
+                    })}
+                  </time>
+                ) : (
+                  'None'
+                )}
+              </dd>
+            </div>
+          </dl>
+          {viewer.role !== 'Tester' && <Manage {...props} />}
         </div>
-        <h2>{t.title}</h2>
-        <div className="qi-tags">
-          <span>{t.status}</span>
-          <span>{t.priority} priority</span>
-          <span>{t.platform}</span>
-          {t.build && <span>Build {t.build}</span>}
+        <div className="qi-stream">
+          <article className="qi-report">
+            {(
+              [
+                ['Description', t.description],
+                ['Steps to reproduce', t.steps],
+                ['Expected result', t.expected],
+                ['Actual result', t.actual],
+              ] as const
+            ).map(
+              ([label, value]) =>
+                value && (
+                  <section key={label}>
+                    <h3>{label}</h3>
+                    <p>{value}</p>
+                  </section>
+                ),
+            )}
+          </article>
+          <Vote {...props} />
+          <Activity {...props} />
         </div>
       </div>
-      <dl className="qi-meta">
-        <div>
-          <dt>Reporter</dt>
-          <dd>{t.reporter.username}</dd>
-        </div>
-        <div>
-          <dt>Assignee</dt>
-          <dd>{t.assignee?.username ?? 'Unassigned'}</dd>
-        </div>
-        <div>
-          <dt>Due date</dt>
-          <dd>{t.dueDate ?? 'None'}</dd>
-        </div>
-      </dl>
-      {viewer.role !== 'Tester' && (
-        <Manage {...props} key={[t.status, t.priority, t.dueDate, t.assignee?.id].join(':')} />
-      )}
-      {(
-        [
-          ['Description', t.description],
-          ['Steps to reproduce', t.steps],
-          ['Expected result', t.expected],
-          ['Actual result', t.actual],
-        ] as const
-      ).map(
-        ([label, value]) =>
-          value && (
-            <section key={label}>
-              <h3>{label}</h3>
-              <p>{value}</p>
-            </section>
-          ),
-      )}
-      {t.status === 'Ready for QA' && <Vote {...props} key={t.round} />}
-      <Activity {...props} />
-    </div>
+      <Composer {...props} jump={jump} />
+    </>
   )
 }
 
-function Content(props: Props & { rememberFocus: () => void; restoreFocus: () => void }) {
-  const { id, send, changed, close } = props
+type Presentation = Props & { inline?: boolean; rememberFocus?: () => void; restoreFocus?: () => void }
+function Content(props: Presentation) {
+  const { id, send, changed, close, inline, markBusy, markDirty } = props
   const [ticket, setTicket] = useState<TicketDetail>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [reload, setReload] = useState(0)
+  const [loading, setLoading] = useState(false)
   const content = useRef<HTMLDivElement>(null)
-  const read = useEffectEvent((id: number) => send({ action: 'read', id }))
-  useEffect(() => {
-    if (id === 'new') return
-    let ignore = false
-    read(id)
-      .then((result) => {
-        if (ignore) return
-        if (result.issue) setTicket(result.issue)
-        else setError(result.error || 'Could not load this ticket.')
-      })
-      .catch(() => {
-        if (!ignore) setError('Could not load this ticket. Check your connection.')
-      })
-    return () => {
-      ignore = true
+  const drafts = useRef(new Set<string>())
+  const request = useRef(0)
+  const writing = useRef(false)
+  const track: Track = (key, active) => {
+    if (active) drafts.current.add(key)
+    else drafts.current.delete(key)
+    markDirty?.(drafts.current.size > 0)
+  }
+  const release = useEffectEvent(() => {
+    request.current++
+    markBusy?.(false)
+    markDirty?.(false)
+  })
+  function refresh() {
+    setLoading(true)
+    setError('')
+    void load()
+  }
+  async function load() {
+    if (id === 'new' || writing.current || loading) return
+    const token = ++request.current
+    try {
+      const result = await send({ action: 'read', id })
+      if (token !== request.current) return
+      if (result.issue) setTicket(result.issue)
+      else setError(result.error || 'Could not load this ticket.')
+    } catch {
+      if (token === request.current) setError('Could not load this ticket. Check your connection.')
+    } finally {
+      if (token === request.current) setLoading(false)
     }
-  }, [id, reload])
-
+  }
+  const read = useEffectEvent((initial: boolean) => {
+    if (initial || (!document.hidden && !error)) void load()
+  })
+  useEffect(() => {
+    if (id === 'new') return () => release()
+    read(true)
+    const update = () => read(false)
+    const timer = window.setInterval(update, 45000)
+    window.addEventListener('focus', update)
+    return () => {
+      release()
+      window.clearInterval(timer)
+      window.removeEventListener('focus', update)
+    }
+  }, [id])
   async function copyLink() {
     if (id === 'new') return
     const url = location.origin + '/#issue=' + id
@@ -635,13 +878,14 @@ function Content(props: Props & { rememberFocus: () => void; restoreFocus: () =>
       window.prompt('Copy this ticket link', url)
     }
   }
-  function discard() {
-    return (
-      !content.current?.querySelector('form[data-dirty]') || window.confirm('Discard unsaved changes?')
-    )
+
+  function dismiss() {
+    if (writing.current) return
+    if ((inline && markDirty) || !drafts.current.size || window.confirm('Discard unsaved changes?'))
+      close()
   }
   const submit: Submit = async (form, action) => {
-    if (busy) return false
+    if (writing.current) return false
     if (form.querySelector('[data-loading=true], .qi-error')) {
       setError('Finish attaching the screenshot or dismiss the image error first.')
       return false
@@ -658,28 +902,39 @@ function Content(props: Props & { rememberFocus: () => void; restoreFocus: () =>
         return false
       }
     }
+
+    const token = ++request.current
+    writing.current = true
+    markBusy?.(true)
+    setLoading(false)
     setBusy(true)
     setError('')
     try {
       const result = await send(action)
+      if (token !== request.current) return false
       if (!result.issue) {
         setError(result.error || 'Could not save this ticket.')
         return false
       }
-      delete form.dataset.dirty
+      if (action.action === 'create') track('create', false)
       setTicket(result.issue)
       changed(result.issue.id)
       return true
     } catch {
-      setError('Could not confirm the update. Check your connection and refresh before trying again.')
+      if (token === request.current)
+        setError('Could not confirm the update. Check your connection and refresh before trying again.')
       return false
     } finally {
-      setBusy(false)
+      if (token === request.current) {
+        writing.current = false
+        setBusy(false)
+        markBusy?.(false)
+      }
     }
   }
   let body: ReactNode
-  if (id === 'new') body = <Create {...props} submit={submit} />
-  else if (ticket) body = <Detail {...props} ticket={ticket} submit={submit} />
+  if (id === 'new') body = <Create {...props} submit={submit} track={track} />
+  else if (ticket) body = <Detail {...props} ticket={ticket} submit={submit} track={track} />
   else if (!error)
     body = (
       <div role="status" className="qi-empty">
@@ -687,44 +942,51 @@ function Content(props: Props & { rememberFocus: () => void; restoreFocus: () =>
         Loading ticket…
       </div>
     )
-  return (
-    <Dialog.Root
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy && discard()) close()
-      }}
-    >
-      <Dialog.Portal>
-        <Dialog.Overlay className="qi-overlay" />
-        <Dialog.Content
-          ref={content}
-          className="qa-issue"
-          aria-describedby={undefined}
-          onChange={(e) => {
-            const form = (e.target as HTMLElement).closest('form')
-            if (form) form.dataset.dirty = 'true'
-          }}
-          onOpenAutoFocus={(e) => {
-            e.preventDefault()
-            props.rememberFocus()
-            content.current?.focus()
-          }}
-          onCloseAutoFocus={(e) => {
-            e.preventDefault()
-            props.restoreFocus()
-          }}
-          tabIndex={-1}
-        >
-          <header className="qi-head">
-            <Dialog.Title>{id === 'new' ? 'New ticket' : 'GB-' + id}</Dialog.Title>
-            {busy && (
-              <span role="status">
-                <LoaderCircle />
-                Saving…
-              </span>
-            )}
-            {!busy && ticket && id !== 'new' && (
+  const heading = id === 'new' ? 'New ticket' : '#GB-' + id
+  const Icon = ticket ? icons[ticket.kind] : undefined
+  const layout = (
+    <>
+      <header className="qi-head">
+        {inline && (
+          <button
+            className="qi-back"
+            type="button"
+            onClick={dismiss}
+            disabled={busy}
+            aria-label="Back to issues"
+          >
+            <ArrowLeft />
+            <span>Back to issues</span>
+          </button>
+        )}
+        {inline ? <h2>{heading}</h2> : <Dialog.Title>{heading}</Dialog.Title>}
+        {ticket && Icon && (
+          <span className="qi-kind">
+            <Icon />
+            {ticket.kind}
+          </span>
+        )}
+        <div className="qi-tools">
+          {busy && (
+            <span role="status" className="qi-saving" aria-label="Saving ticket">
+              <LoaderCircle />
+              <span>Saving…</span>
+            </span>
+          )}
+          {id !== 'new' && ticket && (
+            <>
               <button
+                type="button"
+                className="qi-icon"
+                onClick={refresh}
+                disabled={loading || busy}
+                aria-label="Refresh ticket"
+                title="Refresh ticket"
+              >
+                {loading ? <LoaderCircle /> : <RefreshCw />}
+              </button>
+              <button
+                type="button"
                 className="qi-icon"
                 onClick={copyLink}
                 aria-label="Copy ticket link"
@@ -732,42 +994,91 @@ function Content(props: Props & { rememberFocus: () => void; restoreFocus: () =>
               >
                 <Link2 />
               </button>
-            )}
-            <Dialog.Close asChild>
-              <button className="qi-icon" disabled={busy} aria-label="Close ticket">
-                <X />
-              </button>
-            </Dialog.Close>
-          </header>
-          {error && (
-            <div className="qi-error" role="alert">
-              <CircleAlert />
-              {error}
-              {id !== 'new' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (discard()) {
-                      setTicket(undefined)
-                      setError('')
-                      setReload((r) => r + 1)
-                    }
-                  }}
-                >
-                  <RefreshCw />
-                  Reload
-                </button>
-              )}
-              {(ticket || id === 'new') && (
-                <button type="button" aria-label="Dismiss error" onClick={() => setError('')}>
-                  <X />
-                </button>
-              )}
-            </div>
+            </>
           )}
-          <div className="qi-body" inert={busy}>
-            {body}
-          </div>
+          <button
+            type="button"
+            className="qi-icon qi-close"
+            disabled={busy}
+            onClick={dismiss}
+            aria-label="Close ticket"
+            title="Close ticket"
+          >
+            <X />
+          </button>
+        </div>
+      </header>
+      {error && (
+        <div className="qi-error" role="alert">
+          <CircleAlert />
+          <span>{error}</span>
+          {id !== 'new' && (
+            <button type="button" onClick={refresh} disabled={loading}>
+              <RefreshCw />
+              Reload
+            </button>
+          )}
+          {(ticket || id === 'new') && (
+            <button type="button" aria-label="Dismiss error" onClick={() => setError('')}>
+              <X />
+            </button>
+          )}
+        </div>
+      )}
+      <div
+        className="qi-body"
+        inert={busy}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.key !== 'Enter' || (!e.ctrlKey && !e.metaKey)) return
+          const form = (e.target as HTMLElement).closest('form')
+          if (form) {
+            e.preventDefault()
+            form.requestSubmit()
+          }
+        }}
+      >
+        {body}
+      </div>
+    </>
+  )
+  if (inline)
+    return (
+      <div
+        className="qa-issue qi-pane"
+        role="region"
+        aria-label={'Ticket ' + heading}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && !e.defaultPrevented && !e.nativeEvent.isComposing) dismiss()
+        }}
+      >
+        {layout}
+      </div>
+    )
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) dismiss()
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="qi-overlay" />
+        <Dialog.Content
+          ref={content}
+          className={id === 'new' ? 'qa-issue qi-modal qi-new' : 'qa-issue qi-modal'}
+          aria-describedby={undefined}
+          onOpenAutoFocus={(e) => {
+            e.preventDefault()
+            props.rememberFocus?.()
+            content.current?.focus()
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            props.restoreFocus?.()
+          }}
+          tabIndex={-1}
+        >
+          {layout}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -781,7 +1092,11 @@ export function IssueDialog(props: Props) {
       opener.current = document.activeElement
   }
   function restoreFocus() {
-    if (!document.querySelector('.qa-issue')) opener.current?.focus({ preventScroll: true })
+    if (!document.querySelector('.qi-modal')) opener.current?.focus({ preventScroll: true })
   }
   return <Content key={props.id} {...props} rememberFocus={rememberFocus} restoreFocus={restoreFocus} />
+}
+
+export function IssuePane(props: Props & { id: number }) {
+  return <Content key={props.id} {...props} inline />
 }

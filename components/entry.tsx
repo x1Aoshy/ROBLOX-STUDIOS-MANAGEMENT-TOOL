@@ -1,14 +1,28 @@
 'use client'
 
-import { useRef, useState, type FormEvent } from 'react'
-import { ArrowRight, ArrowUpRight, Eye, EyeOff, LoaderCircle, LockKeyhole } from 'lucide-react'
+import { useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Eye,
+  EyeOff,
+  Gamepad2,
+  KeyRound,
+  LoaderCircle,
+  LockKeyhole,
+  UsersRound,
+} from 'lucide-react'
 import type { Person, Send, Viewer } from '@/lib/model'
+import { ThemeToggle } from '@/components/theme-toggle'
+import { gameInHash, issueNumber, safeDestination } from '@/lib/destination'
 import { Brand } from './brand'
 
 type Props = {
   send: Send
   error?: string
   invite?: string
+  tester?: boolean
+  onTesterSelection: (selected: boolean) => void
   done: (viewer: Viewer, members: Person[]) => void
 }
 
@@ -151,7 +165,75 @@ export function PasswordField({
   )
 }
 
-function Credentials({ send, invite, done, error }: Props) {
+function subscribeToDestination(change: () => void) {
+  window.addEventListener('hashchange', change)
+  window.addEventListener('pageshow', change)
+  return () => {
+    window.removeEventListener('hashchange', change)
+    window.removeEventListener('pageshow', change)
+  }
+}
+
+function studioPath(hash: string, zoho = false) {
+  const target = safeDestination(hash)
+  const params = new URLSearchParams()
+  const issue = issueNumber(target)
+  const game = gameInHash(target)
+  if (issue) params.set('issue', String(issue))
+  else if (game && target === '#game=' + game) params.set('game', game)
+  else if (target) params.set('target', target)
+  if (zoho) params.set('method', 'zoho')
+  return '/auth/start' + (params.size ? '?' + params.toString() : '')
+}
+
+function StudioOptions() {
+  const hash = useSyncExternalStore(
+    subscribeToDestination,
+    () => window.location.hash,
+    () => '',
+  )
+  return (
+    <div className="entry-options">
+      <a href={studioPath(hash, true)} className="entry-option">
+        <span className="entry-symbol entry-zoho" aria-hidden="true">
+          <svg width="37" height="23" viewBox="0 0 47 26" fill="none">
+            {['#d9433e', '#19844b', '#216ac4', '#e4ae16'].map((color, i) => (
+              <rect
+                key={color}
+                x={2 + i * 11}
+                y={i === 0 ? 7 : 4}
+                width="10"
+                height="15"
+                rx="2.5"
+                stroke={color}
+                strokeWidth="2.5"
+                transform={'rotate(' + [-13, 10, -8, 0][i] + ' ' + (7 + i * 11) + ' 13)'}
+              />
+            ))}
+          </svg>
+        </span>
+        <span>
+          <strong>Continue with Zoho</strong>
+          <small>Sign in directly with your studio account.</small>
+        </span>
+        <ArrowUpRight size={18} aria-hidden="true" />
+      </a>
+      <a href={studioPath(hash)} className="entry-option">
+        <span className="entry-symbol">
+          <KeyRound size={21} aria-hidden="true" />
+        </span>
+        <span>
+          <strong>Sign in with a password</strong>
+          <small>Use your username or email in the GoBig panel.</small>
+        </span>
+        <ArrowUpRight size={18} aria-hidden="true" />
+      </a>
+    </div>
+  )
+}
+
+function Credentials({ send, invite, done, error, tester = false, onTesterSelection }: Props) {
+  const [testing, setTesting] = useState(tester)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [dismissed, setDismissed] = useState<string>()
@@ -163,6 +245,12 @@ function Credentials({ send, invite, done, error }: Props) {
     const form = event.currentTarget
     const fields = new FormData(form)
     const password = String(fields.get('password'))
+    if (activating && password.trim().length < 12) {
+      const field = form.elements.namedItem('password') as HTMLInputElement
+      field.setCustomValidity('Use at least 12 characters, excluding spaces at the beginning and end.')
+      field.reportValidity()
+      return
+    }
     if (activating && password !== fields.get('confirm')) {
       const confirm = form.elements.namedItem('confirm') as HTMLInputElement
       confirm.setCustomValidity('Passwords must match.')
@@ -192,84 +280,96 @@ function Credentials({ send, invite, done, error }: Props) {
     requestAnimationFrame(() => alert.current?.focus())
   }
   const problem = message || (dismissed !== error ? error : '')
+  const signedOut = problem === 'You were signed out. Log in again.'
+  function choose(value: boolean) {
+    if (value === testing || busy) return
+    onTesterSelection(value)
+    setTesting(value)
+    setMessage('')
+    setDismissed(error)
+  }
   return (
     <section className="entry-auth" aria-labelledby="entry-title">
       <div className="entry-sheet">
-        <h2 id="entry-title">{activating ? 'Activate account' : 'Sign in'}</h2>
+        <h2 id="entry-title">{activating ? 'Activate tester account' : 'Sign in'}</h2>
+        {activating ? (
+          <p className="entry-description" id="entry-requirements">
+            Choose a password with 12–128 characters to accept your invitation.
+          </p>
+        ) : (
+          <div role="group" aria-label="Account type" className="entry-roles">
+            <button type="button" aria-pressed={!testing} disabled={busy} onClick={() => choose(false)}>
+              <UsersRound size={17} aria-hidden="true" />
+              Studio team
+            </button>
+            <button type="button" aria-pressed={testing} disabled={busy} onClick={() => choose(true)}>
+              <Gamepad2 size={18} aria-hidden="true" />
+              Tester
+            </button>
+          </div>
+        )}
         {problem && (
-          <p className="entry-error" role="alert" tabIndex={-1} ref={alert}>
+          <p className="entry-error" role={signedOut ? 'status' : 'alert'} tabIndex={-1} ref={alert}>
             {problem}
           </p>
         )}
-        {activating ? (
-          <p className="entry-description" id="entry-requirements">
-            Choose a password with 12–128 characters to activate your tester account.
-          </p>
+        {!activating && !testing ? (
+          <StudioOptions />
         ) : (
           <>
-            <p className="entry-description">Studio staff can use their Zoho account.</p>
-            <a
-              className="entry-cta entry-zoho"
-              href="/auth/start"
-              aria-disabled={busy}
-              onClick={(e) => {
-                if (busy) e.preventDefault()
+            <form
+              method="post"
+              aria-busy={busy}
+              onSubmit={submit}
+              onInput={(e) => {
+                if (activating)
+                  (e.currentTarget.elements.namedItem('confirm') as HTMLInputElement).setCustomValidity(
+                    '',
+                  )
               }}
             >
-              Quick sign-in with Zoho <ArrowUpRight size={21} aria-hidden="true" />
-            </a>
-            <h3>Testers without Zoho</h3>
+              {!activating && (
+                <div className="entry-field">
+                  <label htmlFor="entry-username">Username</label>
+                  <input
+                    id="entry-username"
+                    name="username"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    required
+                    disabled={busy}
+                    minLength={2}
+                    maxLength={32}
+                    pattern="[A-Za-z0-9._\x2d]{2,32}"
+                    title="Use 2–32 letters, numbers, periods, underscores or hyphens."
+                  />
+                </div>
+              )}
+              <PasswordField activating={activating} busy={busy} />
+              {activating && <PasswordField activating confirm busy={busy} />}
+              <button className="entry-cta entry-submit" disabled={busy}>
+                {busy ? (
+                  <>
+                    <LoaderCircle aria-hidden="true" size={20} />
+                    {activating ? 'Activating…' : 'Signing in…'}
+                  </>
+                ) : (
+                  <>
+                    {activating ? 'Activate account' : 'Sign in as tester'}
+                    <ArrowRight size={19} aria-hidden="true" />
+                  </>
+                )}
+              </button>
+            </form>
+            <p className="entry-invite">
+              <LockKeyhole size={15} aria-hidden="true" />
+              {activating
+                ? 'If your invite has expired, ask an admin for a new link.'
+                : 'Need an account or a password reset? Ask a studio admin for an invitation.'}
+            </p>
           </>
         )}
-        <form
-          method="post"
-          aria-busy={busy}
-          onSubmit={submit}
-          onInput={(e) => {
-            if (activating)
-              (e.currentTarget.elements.namedItem('confirm') as HTMLInputElement).setCustomValidity('')
-          }}
-        >
-          {!activating && (
-            <div className="entry-field">
-              <label htmlFor="entry-username">Username</label>
-              <input
-                id="entry-username"
-                name="username"
-                autoComplete="username"
-                autoCapitalize="none"
-                spellCheck={false}
-                required
-                disabled={busy}
-                minLength={2}
-                maxLength={32}
-                pattern="[A-Za-z0-9._\x2d]{2,32}"
-                title="Use 2–32 letters, numbers, periods, underscores or hyphens."
-              />
-            </div>
-          )}
-          <PasswordField activating={activating} busy={busy} />
-          {activating && <PasswordField activating confirm busy={busy} />}
-          <button className="entry-cta entry-submit" disabled={busy}>
-            {busy ? (
-              <>
-                <LoaderCircle aria-hidden="true" size={20} />
-                {activating ? 'Activating…' : 'Signing in…'}
-              </>
-            ) : (
-              <>
-                {activating ? 'Activate account' : 'Sign in as tester'}
-                <ArrowRight size={19} aria-hidden="true" />
-              </>
-            )}
-          </button>
-        </form>
-        <p className="entry-invite">
-          <LockKeyhole size={15} aria-hidden="true" />
-          {activating
-            ? 'If your invite has expired, ask an admin for a new link.'
-            : 'New tester or forgot your password? Ask a studio admin for a new invite.'}
-        </p>
       </div>
     </section>
   )
@@ -277,17 +377,42 @@ function Credentials({ send, invite, done, error }: Props) {
 
 export function Entry(props: Props) {
   return (
-    <main className="entry">
-      <section className="entry-cover" aria-label="GoBig Studios">
+    <div className="entry">
+      <header className="entry-cover">
         <a href="https://gobigstudios.org" className="entry-brand">
           <Brand inverse /> GoBig Studios
         </a>
+        <svg
+          className="entry-flight"
+          viewBox="0 0 580 760"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          strokeLinecap="round"
+        >
+          <path
+            d="M606 89C501 48 395 82 410 127C427 177 503 91 411 100C310 110 267 193 267 193M-26 586C29 683 166 688 168 629C170 578 75 637 169 666Q358 709 396 812"
+            strokeDasharray="5 9"
+            strokeWidth="2.5"
+          />
+        </svg>
         <h1>
           <span>Bug Panel</span>
           <BugPoster />
         </h1>
-      </section>
-      <Credentials key={props.invite ? 'activate' : 'login'} {...props} />
-    </main>
+      </header>
+      <div className="entry-main">
+        <main className="entry-content">
+          <Credentials key={props.invite ? 'activate' : props.tester ? 'tester' : 'staff'} {...props} />
+        </main>
+        <footer className="entry-foot">
+          <a href="https://gobigstudios.org">
+            GoBig Studios <ArrowUpRight size={14} aria-hidden="true" />
+          </a>
+          <ThemeToggle />
+        </footer>
+      </div>
+    </div>
   )
 }

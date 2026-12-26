@@ -1,8 +1,11 @@
 import { IssueError, readBody, parseAction } from '@/lib/input'
 import {
   client,
+  priorAccess,
+  rememberAccess,
   open,
   forget,
+  revoke,
   session,
   rpc,
   bugSite,
@@ -13,7 +16,8 @@ import {
 import { token, digest, storePassword, matchesPassword, screenshot } from '@/lib/security'
 
 export const runtime = 'nodejs'
-const json = (data: unknown) => Response.json(data, { headers: privateHeaders })
+const json = (data: unknown, status = 200) =>
+  Response.json(data, { status, headers: { ...privateHeaders, 'X-GB-Time': String(Date.now()) } })
 export async function POST(request: Request) {
   try {
     origin(request)
@@ -32,9 +36,24 @@ export async function POST(request: Request) {
     }
     if (input.action === 'logout') {
       const current = await session().catch(() => null)
-      if (current) await rpc('logout', { session: current })
+      if (current) await revoke(current)
       await forget()
       return json({ viewer: null })
+    }
+    if (input.action === 'me') {
+      try {
+        const result = await rpc('me', { session: await session() })
+        if (result.viewer) await rememberAccess(result.viewer.role)
+        return json(result)
+      } catch (error) {
+        if (!(error instanceof IssueError) || error.status !== 401) throw error
+        const prior = await priorAccess()
+        const expired = prior === 'staff' || prior === 'tester'
+        return json(
+          { error: expired ? 'You were signed out. Log in again.' : 'Sign in to continue.', prior },
+          401,
+        )
+      }
     }
     const sid = await session()
     if (input.action === 'changePassword') {

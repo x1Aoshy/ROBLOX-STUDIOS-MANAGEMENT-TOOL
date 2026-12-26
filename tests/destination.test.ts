@@ -60,3 +60,14 @@ test('navigation, reload and Zoho return keep the game on every workspace page',
     }
   }
 })
+test('both login methods keep internal targets and exclude portfolio-only games', () => {
+  const target = workspaceHash('#discussion', games[0].id)
+  for (const method of ['zoho', 'password', '']) {
+    assert.equal(dashboardDestination(new URLSearchParams({ method, target })), target)
+    assert.equal(dashboardDestination(new URLSearchParams({ method, target: '#issue=42' })), '#issue=42')
+    for (const id of ['8473646150', '10447471170']) {
+      assert.equal(dashboardDestination(new URLSearchParams({ method, game: id })), '')
+      assert.equal(dashboardDestination(new URLSearchParams({ method, target: '#game=' + id })), '')
+    }
+  }
+})

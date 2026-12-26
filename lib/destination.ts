@@ -28,6 +28,7 @@ export function safeDestination(value: string | null | undefined) {
   return ''
 }
 export function dashboardDestination(params: URLSearchParams) {
+  if (params.has('target')) return safeDestination(params.get('target'))
   const ticket = params.get('issue')
   if (ticket) return safeDestination('#issue=' + ticket)
   return safeDestination('#game=' + params.get('game'))

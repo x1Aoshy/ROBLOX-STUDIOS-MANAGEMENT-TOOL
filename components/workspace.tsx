@@ -1,456 +1,338 @@
 'use client'
-import { useState, useCallback, useEffect, useRef } from 'react'
-import {
-  Bug,
-  ChartNoAxesCombined,
-  Archive as ArchiveIcon,
-  Users,
-  MessagesSquare,
-  LogOut,
-  KeyRound,
-  ArrowUpRight,
-  Sun,
-  Moon,
-  ChevronDown,
-  CloudOff,
-  LoaderCircle,
-} from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { LoaderCircle, RefreshCw } from 'lucide-react'
 import { toast, Toaster } from 'sonner'
-import {
-  safeDestination,
-  issueNumber,
-  gameInHash,
-  workspaceHash,
-  workspacePage,
-  type Page,
-} from '@/lib/destination'
+import { safeDestination } from '@/lib/destination'
+import type { Send, Viewer, Person, Reply, RequestAction } from '@/lib/model'
 import { Brand } from './brand'
 import { Entry } from './entry'
-import { TesterPassword } from './tester-password'
-import { Queue } from './queue'
-import { People } from './people'
-import { Discussion } from './discussion'
-import { Insights } from './insights'
-import { Archive } from './archive'
-import { IssueDialog } from './issue'
-import type { Send, Viewer, Person, Reply, RequestAction } from '@/lib/model'
+import { ThemeToggle, useDarkMode } from './theme-toggle'
+import { Board } from './board'
 
-const links = [
-  ['Issues', '', Bug],
-  ['Insights', '#insights', ChartNoAxesCombined],
-  ['Discussion', '#discussion', MessagesSquare],
-  ['Testers', '#testers', Users],
-] as const
 type Account = { viewer: Viewer; members: Person[] }
-type Guest = { error?: string; invite?: string }
-type TicketId = number | 'new'
+type Guest = { error?: string; invite?: string; tester?: boolean }
+type Check = { result: Reply; status: number }
 const returnKey = 'gb-qa-return'
+const silentKey = 'gb-qa-auto'
+const channelName = 'gb-qa-access'
+const expired = 'You were signed out. Log in again.'
+const panelOrigin =
+  process.env.NODE_ENV === 'development' ? 'http://127.0.0.1:3000' : 'https://panel.gobigstudios.org'
+const interrupted =
+  'Connection interrupted. Check your connection and refresh to see the latest changes.'
 
-async function request(body: RequestAction): Promise<{ result: Reply; status: number }> {
+async function request(body: RequestAction): Promise<Check> {
   try {
     const res = await fetch('/api/qa', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       cache: 'no-store',
-      signal: AbortSignal.timeout(24000),
+      signal: AbortSignal.timeout(body.action === 'me' ? 12000 : 24000),
       redirect: 'error',
     })
-    const result = await res.json()
+    const result: Reply = await res.json()
+    const serverTime = Number(res.headers.get('x-gb-time')) || Date.parse(res.headers.get('date') ?? '')
+    if (result.viewer && Number.isFinite(serverTime))
+      result.viewer.localDeadline = Date.now() + Date.parse(result.viewer.expires) - serverTime
     if (res.ok || result?.error) return { result, status: res.status }
   } catch {}
-  return {
-    status: 0,
-    result: {
-      error: 'Connection interrupted. Check your connection and refresh to see the latest changes.',
-    },
+  return { status: 0, result: { error: interrupted } }
+}
+function broadcast(event: 'enter' | 'leave') {
+  try {
+    const channel = new BroadcastChannel(channelName)
+    channel.postMessage(event)
+    channel.close()
+  } catch {}
+}
+async function openStudioIfActive() {
+  // No credentials are copied across domains. The only reply to this
+  // credentialed request is a boolean, followed by our normal handoff.
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(silentKey)) < 20000) return false
+  } catch {}
+  try {
+    const res = await fetch(panelOrigin + '/api/dashboard/session', {
+      credentials: 'include',
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(6000),
+      referrerPolicy: 'no-referrer',
+    })
+    if (!res.ok) return 'unknown'
+    return (await res.json())?.active === true
+  } catch {
+    return 'unknown'
   }
 }
-function Header({
-  game,
-  send,
-  viewer,
-  page,
-  dark,
-  toggle,
-  signOut,
-}: {
-  game: string
-  send: Send
-  viewer: Viewer
-  page: Page
-  dark: boolean
-  toggle: () => void
-  signOut: () => Promise<void>
-}) {
-  const menu = useRef<HTMLDetailsElement>(null)
-  const [settings, setSettings] = useState(false)
-  const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    const outside = (e: Event) => {
-      if (menu.current && !menu.current.contains(e.target as Node)) menu.current.open = false
+function restoreDestination(authenticated: boolean) {
+  try {
+    const saved = safeDestination(sessionStorage.getItem(returnKey))
+    if (authenticated) {
+      if (!location.hash && saved) history.replaceState(history.state, '', saved)
+      sessionStorage.removeItem(returnKey)
+      sessionStorage.removeItem(silentKey)
+    } else if (safeDestination(location.hash)) {
+      sessionStorage.setItem(returnKey, location.hash)
     }
-    function esc(e: KeyboardEvent) {
-      if (menu.current?.open && e.key === 'Escape') {
-        menu.current.open = false
-        menu.current.querySelector('summary')?.focus()
-      }
-    }
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('focusin', outside)
-    document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('focusin', outside)
-      document.removeEventListener('keydown', esc)
-    }
-  }, [])
-  const mode = dark ? 'Use light mode' : 'Use dark mode'
-  return (
-    <header className="app-topbar">
-      <div className="app-wrap app-head">
-        <a href={workspaceHash('', game)} className="app-name" aria-label="GoBig Bug Panel">
-          <Brand />
-          Bug Panel
-        </a>
-        <nav className="app-pages" aria-label="Workspace">
-          {links.map(([label, href, Icon]) =>
-            (href === '#testers' && viewer.role !== 'Admin') ||
-            (href === '#insights' && viewer.role === 'Tester') ? null : (
-              <a
-                key={label}
-                href={workspaceHash(href, game)}
-                aria-current={page === href ? 'page' : undefined}
-              >
-                <Icon aria-hidden size={17} />
-                {label}
-              </a>
-            ),
-          )}
-        </nav>
-        <div className="app-account">
-          <button className="app-mode" onClick={toggle} title={mode} aria-label={mode}>
-            {dark ? <Sun size={19} /> : <Moon size={19} />}
-          </button>
-          <details ref={menu}>
-            <summary aria-label={'Account menu for ' + viewer.username}>
-              <span aria-hidden className="app-avatar">
-                {viewer.username.slice(0, 2).toUpperCase()}
-              </span>
-              <span className="app-un">{viewer.username}</span>
-              <ChevronDown size={15} />
-            </summary>
-            <div className="app-dropdown">
-              <div>
-                <strong>{viewer.username}</strong>
-                <span>{viewer.role}</span>
-              </div>
-              {viewer.owner && (
-                <a
-                  href={workspaceHash('#archive', game)}
-                  onClick={() => {
-                    if (menu.current) menu.current.open = false
-                  }}
-                >
-                  History archive <ArchiveIcon size={17} />
-                </a>
-              )}
-              {viewer.role === 'Tester' && (
-                <button
-                  onClick={() => {
-                    if (menu.current) menu.current.open = false
-                    setSettings(true)
-                  }}
-                  disabled={busy}
-                  aria-haspopup="dialog"
-                >
-                  Change password <KeyRound size={16} aria-hidden />
-                </button>
-              )}
-              {viewer.role !== 'Tester' && (
-                <a href={'https://panel.gobigstudios.org/' + (game ? '#overview?game=' + game : '')}>
-                  Studio panel <ArrowUpRight size={17} />
-                </a>
-              )}
-              <button
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true)
-                  await signOut()
-                  setBusy(false)
-                }}
-              >
-                {busy ? 'Signing out…' : 'Sign out'}
-                <LogOut size={16} />
-              </button>
-            </div>
-          </details>
-          {viewer.role === 'Tester' && settings && (
-            <TesterPassword
-              username={viewer.username}
-              send={send}
-              close={() => {
-                setSettings(false)
-                menu.current?.querySelector('summary')?.focus()
-              }}
-            />
-          )}
-        </div>
-      </div>
-    </header>
-  )
-}
-function issueInHash() {
-  return issueNumber(location.hash)
-}
-function Board({
-  account,
-  send,
-  signOut,
-  dark,
-  toggle,
-}: {
-  account: Account
-  send: Send
-  signOut: () => Promise<void>
-  dark: boolean
-  toggle: () => void
-}) {
-  const { viewer, members } = account
-  const [page, setPage] = useState<Page>('')
-  const [issue, setIssue] = useState<TicketId>()
-  const [revision, setRevision] = useState(0)
-  const [game, chooseGame] = useState<string>(() => gameInHash(location.hash) ?? '')
-  function setGame(value: string) {
-    chooseGame(value)
-    if (!issue) history.replaceState(history.state, '', workspaceHash(page, value))
-  }
-  const [offline, setOffline] = useState(false)
-  useEffect(() => {
-    function sync() {
-      const requested = workspacePage(location.hash)
-      if (!issueInHash()) chooseGame(gameInHash(location.hash) ?? '')
-      setPage(
-        requested === '#archive' && viewer.owner
-          ? '#archive'
-          : requested === '#insights' && viewer.role !== 'Tester'
-            ? '#insights'
-            : requested === '#testers' && viewer.role === 'Admin'
-              ? '#testers'
-              : requested === '#discussion'
-                ? '#discussion'
-                : '',
-      )
-      setIssue(issueInHash())
-    }
-    const check = () => {
-      setOffline(!navigator.onLine)
-      if (navigator.onLine) setRevision((v) => v + 1)
-    }
-    const init = window.setTimeout(() => {
-      sync()
-      setOffline(!navigator.onLine)
-    }, 0)
-    const navigate = () => {
-      sync()
-      if (!issueInHash()) {
-        window.scrollTo({ top: 0 })
-        document.getElementById('main')?.focus({ preventScroll: true })
-      }
-    }
-    window.addEventListener('hashchange', navigate)
-    window.addEventListener('offline', check)
-    window.addEventListener('online', check)
-    return () => {
-      clearTimeout(init)
-      window.removeEventListener('hashchange', navigate)
-      window.removeEventListener('offline', check)
-      window.removeEventListener('online', check)
-    }
-  }, [viewer.role, viewer.owner])
-  function show(id?: TicketId) {
-    history.replaceState(
-      history.state,
-      '',
-      id && id !== 'new' ? '#issue=' + id : workspaceHash(page, game),
-    )
-    setIssue(id)
-  }
-  return (
-    <>
-      <a
-        className="app-skip"
-        href="#main"
-        onClick={(e) => {
-          e.preventDefault()
-          document.getElementById('main')?.focus()
-        }}
-      >
-        Skip to content
-      </a>
-      <Header {...{ viewer, page, game, signOut, dark, toggle, send }} />
-      <main id="main" tabIndex={-1} className="app-wrap app-main">
-        {offline && (
-          <div role="status" className="app-offline">
-            <CloudOff size={18} />
-            You’re offline. Changes will need to be submitted when you reconnect.
-          </div>
-        )}
-        {page === '#archive' && viewer.owner ? (
-          <Archive key={revision} send={send} open={show} />
-        ) : page === '#insights' && viewer.role !== 'Tester' ? (
-          <>
-            <Insights key={revision} {...{ send, game, setGame }} open={show} />
-            {viewer.owner && (
-              <a className="app-history" href={workspaceHash('#archive', game)}>
-                <ArchiveIcon size={17} /> Review historical tickets <ArrowUpRight size={15} />
-              </a>
-            )}
-          </>
-        ) : page === '#testers' && viewer.role === 'Admin' ? (
-          <People send={send} />
-        ) : page === '#discussion' ? (
-          <Discussion {...{ game, setGame, viewer, send }} />
-        ) : (
-          <Queue {...{ game, setGame, viewer, send, revision }} create={() => show('new')} open={show} />
-        )}
-      </main>
-      {issue && (
-        <IssueDialog
-          {...{ id: issue, send, viewer, members, game }}
-          close={() => show()}
-          changed={(id) => {
-            setRevision((n) => n + 1)
-            show(id)
-          }}
-        />
-      )}
-    </>
-  )
+  } catch {}
 }
 export function Workspace() {
   const [account, setAccount] = useState<Account>()
   const [guest, setGuest] = useState<Guest>()
-  const [dark, setDark] = useState(false)
+  const [locked, setLocked] = useState<'checking' | 'retry'>()
+  const [connectionLost, setConnectionLost] = useState(false)
+  const dark = useDarkMode()
   const generation = useRef(0)
-  function toggle() {
-    const next = document.documentElement.classList.toggle('dark')
-    setDark(next)
-    try {
-      localStorage.setItem('gb-qa-mode', next ? 'dark' : 'light')
-    } catch {}
-  }
-  function enter(viewer: Viewer, members: Person[]) {
-    generation.current++
+  const identity = useRef<Viewer | undefined>(undefined)
+  const pending = useRef<Promise<void> | undefined>(undefined)
+  const signingOut = useRef(false)
+  const choosingTester = useRef(false)
+  const enter = useCallback((viewer: Viewer, members: Person[], signal: boolean) => {
+    if (
+      !identity.current ||
+      identity.current.id !== viewer.id ||
+      identity.current.role !== viewer.role ||
+      identity.current.owner !== viewer.owner
+    )
+      generation.current++
+    choosingTester.current = false
+    identity.current = viewer
+    restoreDestination(true)
+    setConnectionLost(false)
     setAccount({ viewer, members })
     setGuest(undefined)
-  }
-  const leave = useCallback((error?: string) => {
-    generation.current++
-    setAccount(undefined)
-    setGuest({ error })
-    history.replaceState(history.state, '', '/')
-    try {
-      sessionStorage.removeItem(returnKey)
-    } catch {}
+    setLocked(undefined)
+    if (signal) broadcast('enter')
   }, [])
+  const leave = useCallback((details: Guest, explicit = false) => {
+    generation.current++
+    identity.current = undefined
+    pending.current = undefined
+    setAccount(undefined)
+    choosingTester.current = !!details.tester
+    setGuest(details)
+    setLocked(undefined)
+    setConnectionLost(false)
+    if (explicit) {
+      history.replaceState(history.state, '', '/')
+      try {
+        sessionStorage.removeItem(returnKey)
+      } catch {}
+    } else restoreDestination(false)
+  }, [])
+  const check = useCallback(
+    (reason: 'start' | 'retry' | 'poll' | 'alarm' | 'rejected' | 'change' | 'logout' = 'poll') => {
+      if (signingOut.current) return
+      const isStart = reason === 'start'
+      const params = new URLSearchParams(location.search)
+      const auth = params.get('auth')
+      const tester = params.get('tester') === '1'
+      if (isStart && location.hash.startsWith('#invite')) {
+        const invite = /^#invite=([a-f0-9]{64})$/.exec(location.hash)?.[1]
+        history.replaceState(history.state, '', '/')
+        setGuest(
+          invite
+            ? { invite }
+            : { error: 'Check the full invitation link or ask an admin for a new one.', tester: true },
+        )
+        return
+      }
+      const version = generation.current
+      if (reason === 'retry' || reason === 'alarm') setLocked('checking')
+      if (pending.current && reason !== 'change' && reason !== 'logout' && reason !== 'rejected')
+        return pending.current
+      const task = request({ action: 'me' })
+        .then(async ({ result, status }) => {
+          const stale = () => generation.current !== version || pending.current !== task
+          if (stale()) return
+          const last = identity.current
+          if (result.viewer) {
+            if (auth || tester)
+              history.replaceState(history.state, '', '/' + safeDestination(location.hash))
+            enter(result.viewer, result.members ?? [], isStart)
+            return
+          }
+          if (status !== 401) {
+            if (
+              !last ||
+              reason === 'alarm' ||
+              reason === 'retry' ||
+              Date.now() >= (last.localDeadline ?? Date.parse(last.expires))
+            )
+              setLocked('retry')
+            else setConnectionLost(true)
+            return
+          }
+          const prior = result.prior
+          const intentional = prior === 'out' || prior === 'tester-out' || reason === 'logout'
+          const local = tester || prior === 'tester' || prior === 'tester-out' || last?.role === 'Tester'
+          const lost = !intentional && Boolean(last || prior === 'staff' || prior === 'tester')
+          // A studio sign-in in a different tab may have completed while the
+          // entry page was open. Do not take over a tester's form on focus.
+          const returning = reason === 'change' && !last
+          if (!auth && !intentional && !local && !choosingTester.current) {
+            const active = await openStudioIfActive()
+            if (stale() || choosingTester.current) return
+            if (active === 'unknown' && lost && !returning) {
+              setLocked('retry')
+              return
+            }
+            if (active === true) {
+              const target = safeDestination(location.hash)
+              try {
+                sessionStorage.setItem(silentKey, String(Date.now()))
+              } catch {}
+              location.replace('/auth/start' + (target ? '?target=' + encodeURIComponent(target) : ''))
+              return
+            }
+          }
+          if (returning) return
+          if (auth || tester)
+            history.replaceState(history.state, '', '/' + safeDestination(location.hash))
+          leave(
+            {
+              tester: local,
+              error:
+                auth === 'failed'
+                  ? 'Could not verify studio access. Try signing in again.'
+                  : lost || auth === 'expired'
+                    ? expired
+                    : undefined,
+            },
+            intentional && !isStart,
+          )
+        })
+        .finally(() => {
+          if (pending.current === task) pending.current = undefined
+        })
+      pending.current = task
+      return task
+    },
+    [enter, leave],
+  )
   const send = useCallback<Send>(
     async (input) => {
       const serial = generation.current
       const { result, status } = await request(input)
-      if (serial !== generation.current) return { error: 'This session has changed.' }
+      if (serial !== generation.current) return { error: 'This session changed. Refresh and try again.' }
       if (input.action === 'changePassword' && result.changed) {
-        leave()
+        leave({ tester: true }, true)
+        broadcast('leave')
         toast.success('Password updated.', {
           description: 'Sign in with your new password.',
           duration: 7500,
         })
       }
-      if (status === 401 && input.action !== 'login' && input.action !== 'activate')
-        leave('Session expired. Sign in to continue.')
+      if (status === 401 && input.action !== 'login' && input.action !== 'activate') {
+        // A late reply can belong to an older cookie. Verify the current one.
+        // Never repeat mutations in response to a 401.
+        await check('rejected')
+        if (identity.current) return { error: 'Access changed. Refresh to check the latest state.' }
+      }
       return result
     },
-    [leave],
+    [check, leave],
   )
   useEffect(() => {
-    let stale = false
-    const init = window.setTimeout(async () => {
-      setDark(document.documentElement.classList.contains('dark'))
-      const invite = /^#invite=([a-f0-9]{64})$/.exec(location.hash)?.[1]
-      const auth = new URLSearchParams(location.search).get('auth')
-      const hasInvite = location.hash.startsWith('#invite')
-      if (hasInvite || auth) history.replaceState(history.state, '', '/')
-      if (hasInvite) {
-        setGuest(
-          invite
-            ? { invite }
-            : { error: 'Check the full invitation link or ask an admin for a new one.' },
-        )
-        return
-      }
-      const { result, status } = await request({ action: 'me' })
-      if (stale) return
-      try {
-        const item = safeDestination(sessionStorage.getItem(returnKey))
-        if (!location.hash && result.viewer && item) history.replaceState(history.state, '', item)
-        if (safeDestination(location.hash) && !result.viewer)
-          sessionStorage.setItem(returnKey, location.hash)
-        else sessionStorage.removeItem(returnKey)
-      } catch {}
-      if (result.viewer) enter(result.viewer, result.members ?? [])
-      else
-        setGuest({
-          error: auth
-            ? 'Your studio sign-in could not be verified. Please start again.'
-            : status === 401
-              ? undefined
-              : result.error,
-        })
-    }, 0)
+    const timer = window.setTimeout(() => void check('start'), 0)
     return () => {
-      stale = true
-      clearTimeout(init)
+      clearTimeout(timer)
+      pending.current = undefined
     }
-  }, [])
-  const current = account?.viewer.id
+  }, [check])
+  const viewer = account?.viewer
+  const deadline = viewer?.localDeadline ?? Date.parse(viewer?.expires ?? '')
   useEffect(() => {
-    if (!current) return
-    let stale = false,
-      busy = false
-    const validate = async () => {
-      if (stale || busy || document.hidden || !navigator.onLine) return
-      busy = true
-      const info = await send({ action: 'me' })
-      if (!stale && info.viewer) {
-        if (info.viewer.id !== current) location.reload()
-        else setAccount({ viewer: info.viewer, members: info.members ?? [] })
+    if (guest?.invite) return
+    const validate = () => {
+      if (!document.hidden && !signingOut.current) {
+        if (locked === 'retry') void check('retry')
+        else if (viewer) void check(Date.now() >= deadline ? 'alarm' : 'poll')
+        else if (guest) void check('change')
       }
-      busy = false
     }
-    const handle = window.setInterval(validate, 60000)
+    const interval =
+      viewer || locked === 'retry'
+        ? setInterval(validate, connectionLost || locked === 'retry' ? 15000 : 60000)
+        : undefined
+    const alarm =
+      viewer && !locked && Number.isFinite(deadline)
+        ? setTimeout(() => void check('alarm'), Math.max(0, deadline - Date.now()))
+        : undefined
+    let channel: BroadcastChannel | undefined
+    try {
+      channel = new BroadcastChannel(channelName)
+      channel.onmessage = (e) => {
+        if (e.data === 'enter' || e.data === 'leave')
+          void check(e.data === 'leave' ? 'logout' : 'change')
+      }
+    } catch {}
     document.addEventListener('visibilitychange', validate)
     window.addEventListener('pageshow', validate)
     window.addEventListener('online', validate)
     return () => {
-      stale = true
-      clearInterval(handle)
+      clearInterval(interval)
+      clearTimeout(alarm)
+      channel?.close()
       document.removeEventListener('visibilitychange', validate)
       window.removeEventListener('pageshow', validate)
       window.removeEventListener('online', validate)
     }
-  }, [current, send])
+  }, [viewer, deadline, guest, locked, connectionLost, check])
   async function signOut() {
-    const result = await send({ action: 'logout' })
+    if (signingOut.current) return
+    signingOut.current = true
+    generation.current++
+    pending.current = undefined
+    const { result } = await request({ action: 'logout' })
+    signingOut.current = false
     if (result.error) toast.error(result.error)
-    else leave()
+    else {
+      leave({ tester: viewer?.role === 'Tester' }, true)
+      broadcast('leave')
+    }
   }
   return (
     <>
-      {account ? (
-        <Board key={account.viewer.id} {...{ account, send, signOut, dark, toggle }} />
-      ) : guest ? (
+      {locked === 'retry' ? (
+        <main className="app-wait qa-retry" role="alert">
+          <Brand />
+          <h1>Can’t reach the bug panel</h1>
+          <p>Check your connection. Your session will be checked again automatically.</p>
+          <button onClick={() => void check('retry')}>
+            <RefreshCw size={16} />
+            Try again
+          </button>
+          <button
+            className="qa-alternative"
+            onClick={() => leave({ tester: viewer?.role === 'Tester' })}
+          >
+            Show sign-in options
+          </button>
+          <footer>
+            <ThemeToggle />
+          </footer>
+        </main>
+      ) : !locked && account ? (
+        <>
+          {connectionLost && (
+            <div className="qa-reconnect" role="status">
+              Connection interrupted. Reconnecting… <button onClick={() => void check()}>Retry</button>
+            </div>
+          )}
+          <Board
+            key={account.viewer.id + ':' + account.viewer.role + ':' + !!account.viewer.owner}
+            {...{ account, send, signOut }}
+          />
+        </>
+      ) : !locked && guest ? (
         <Entry
           {...guest}
+          onTesterSelection={(selected) => {
+            choosingTester.current = selected
+          }}
           send={send}
           done={(viewer, members) => {
             if (guest.invite && viewer.role === 'Tester')
@@ -459,14 +341,15 @@ export function Workspace() {
                   'Your tester account is ready. Use this username and your password next time.',
                 duration: 9000,
               })
-            enter(viewer, members)
+            enter(viewer, members, true)
           }}
         />
       ) : (
         <main className="app-wait" role="status">
           <Brand />
           <span>
-            <LoaderCircle size={17} /> Opening bug panel…
+            <LoaderCircle size={17} />
+            Opening bug panel…
           </span>
         </main>
       )}

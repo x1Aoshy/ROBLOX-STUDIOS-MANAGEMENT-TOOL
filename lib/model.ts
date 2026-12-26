@@ -73,7 +73,7 @@ export type Filters = {
 }
 export type TicketList = { items: Ticket[]; total: number; counts: Record<Stage, number> }
 export const pageSize = 48
-export type Viewer = Person & { expires: string; owner?: boolean }
+export type Viewer = Person & { expires: string; localDeadline?: number; owner?: boolean }
 export type ArchivedIssue = {
   ref: string
   kind: Kind
@@ -129,6 +129,7 @@ export type RequestAction =
   | { action: 'post'; game: string; note: string }
 export type ChatMessage = { id: number; actor: Person; at: string; note: string }
 export type Reply = {
+  prior?: 'staff' | 'tester' | 'out' | 'tester-out'
   changed?: boolean
   archive?: ArchivedIssue[]
   insights?: IssueInsights
