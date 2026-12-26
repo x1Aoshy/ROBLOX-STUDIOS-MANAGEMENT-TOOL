@@ -31,7 +31,6 @@
   container: issue / inline-size;
   --qi-pad: 16px;
   --qi-focus: color-mix(in srgb, var(--accent) 25%, transparent);
-  --qi-rule: color-mix(in srgb, var(--border) 72%, transparent);
   --qi-paper: color-mix(in srgb, var(--background) 60%, var(--card));
   --qi-green: #276f4d;
   --qi-blue: #426693;
@@ -399,28 +398,15 @@
     font-size: clamp(16px, 2.4cqi, 19px);
     letter-spacing: -0.014em;
   }
-  &
-    :is(
-      .qi-tags,
-      .qi-tags span,
-      .qi-byline,
-      .qi-byline > span,
-      .qi-meta,
-      .qi-meta div,
-      .qi-meta dt,
-      .qi-score,
-      .qi-who
-    ) {
+  & :is(.qi-tags, .qi-tags span, .qi-score, .qi-who) {
     display: flex;
     align-items: center;
     gap: 6px;
   }
-  & :is(.qi-tags, .qi-byline, .qi-meta, .qi-score, .qi-who) {
+  & :is(.qi-tags, .qi-score, .qi-who) {
     flex-wrap: wrap;
   }
-  & .qi-tags,
-  & .qi-meta,
-  & .qi-byline {
+  & .qi-tags {
     font-size: 12px;
     line-height: 1.45;
     color: var(--muted);
@@ -468,48 +454,9 @@
   & [data-priority='Medium']::before {
     background: var(--qi-blue);
   }
-  & :is(.qi-byline, .qi-meta, .qi-events a) svg {
+  & .qi-events a svg {
     width: 14px;
     height: 14px;
-  }
-  & .qi-byline {
-    gap: 3px 14px;
-    min-height: 32px;
-  }
-  & .qi-byline > span {
-    gap: 5px;
-  }
-  & .qi-byline button {
-    margin-left: auto;
-    min-height: 30px;
-    padding: 4px 6px;
-    gap: 4px;
-  }
-  & .qi-meta {
-    column-gap: 20px;
-    margin-top: 4px;
-  }
-  & .qi-meta dt {
-    flex: none;
-  }
-  & .qi-meta dd {
-    font-weight: 700;
-    color: var(--foreground);
-  }
-  & .qi-manage {
-    margin-top: 12px;
-    border-color: var(--qi-rule);
-  }
-  & .qi-manage summary {
-    min-height: 34px;
-    font-size: 12px;
-  }
-  & .qi-manage[open] summary {
-    background: var(--qi-paper);
-    margin-bottom: 6px;
-  }
-  & .qi-manage summary small {
-    color: var(--accent);
   }
   & .qi-stream {
     display: grid;
@@ -560,15 +507,6 @@
   & .qi-score span:last-child {
     color: var(--accent);
   }
-  & .qi-activity h3 {
-    padding: 13px 0;
-    margin-bottom: 3px;
-    border-top: 1px solid var(--border);
-  }
-  & .qi-activity h3 small {
-    margin-left: auto;
-    letter-spacing: 0;
-  }
   & .qi-events {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -579,20 +517,6 @@
     grid-template-columns: 30px minmax(0, 1fr);
     align-items: start;
     gap: 10px;
-  }
-  & .qi-avatar {
-    display: grid;
-    place-items: center;
-    aspect-ratio: 1;
-    font-weight: 800;
-    font-size: 12px;
-    background: var(--card);
-    border: 1px solid var(--qi-rule);
-    border-radius: 50%;
-  }
-  & .qi-avatar[data-self='true'] {
-    background: var(--tint);
-    color: var(--accent);
   }
   & .qi-who {
     font-size: 12px;
@@ -736,9 +660,6 @@
 }
 
 @container issue (min-width:760px) {
-  .qa-issue .qi-manage .qi-two {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
   .qa-issue .qi-view {
     --qi-pad: 22px;
   }
@@ -836,9 +757,6 @@
     }
     & .qi-choices svg {
       display: none;
-    }
-    & .qi-meta {
-      gap: 5px 12px;
     }
     & .qi-error {
       font-size: 12px;

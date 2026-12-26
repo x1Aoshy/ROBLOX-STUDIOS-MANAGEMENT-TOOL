@@ -318,9 +318,40 @@ export function Board({
     }
   }, [viewer])
   const selected = typeof issue === 'number' ? issue : undefined
+  const shell = useRef<HTMLDivElement>(null)
+  // Some phone keyboards only resize the visual viewport. Keep the composer
+  // above them without changing the layout while the reader is zooming.
+  useEffect(() => {
+    const viewport = window.visualViewport
+    const frame = shell.current
+    if (!selected || page || !viewport || !frame) return
+    const resize = () => {
+      if (
+        window.innerWidth <= 760 &&
+        viewport.scale === 1 &&
+        window.innerHeight - viewport.height > 80
+      ) {
+        frame.style.setProperty('--issue-height', viewport.height + 'px')
+        frame.style.setProperty('--issue-offset', viewport.offsetTop + 'px')
+      } else clearFrame()
+    }
+    function clearFrame() {
+      frame?.style.removeProperty('--issue-height')
+      frame?.style.removeProperty('--issue-offset')
+    }
+    resize()
+    viewport.addEventListener('resize', resize)
+    viewport.addEventListener('scroll', resize)
+    return () => {
+      viewport.removeEventListener('resize', resize)
+      viewport.removeEventListener('scroll', resize)
+      clearFrame()
+    }
+  }, [selected, page])
   const props = { send, viewer, members, game, markDirty, markBusy, changed: update }
   return (
     <div
+      ref={shell}
       className={'app-shell' + (page ? '' : ' app-tickets') + (selected && !page ? ' app-reading' : '')}
     >
       <a
@@ -385,7 +416,11 @@ export function Board({
             open={show}
             close={() => show()}
           >
-            {selected !== undefined && <IssuePane {...props} id={selected} close={() => show()} />}
+            {(navigation) =>
+              selected !== undefined && (
+                <IssuePane {...props} navigation={navigation} id={selected} close={() => show()} />
+              )
+            }
           </Queue>
         )}
       </main>

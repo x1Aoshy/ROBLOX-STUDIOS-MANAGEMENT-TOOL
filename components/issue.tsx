@@ -1,16 +1,15 @@
 'use client'
 
 import { toast } from 'sonner'
-import { Attachments, Files, evidence } from './attachments'
-import { MentionBox, MentionText, Similar } from './social'
+import { Attachments, evidence } from './attachments'
+import { MentionBox, Similar } from './social'
+import { TicketContext, TicketReport, Activity } from './ticket-thread'
 import * as Dialog from '@radix-ui/react-dialog'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type FormEvent } from 'react'
 import {
   ArrowDown,
   ArrowLeft,
   ArrowUpRight,
-  CalendarDays,
-  Clock3,
   Bug,
   Check,
   ChevronDown,
@@ -23,7 +22,6 @@ import {
   RefreshCw,
   SendHorizontal,
   SlidersHorizontal,
-  UserRound,
   UserPlus,
   X,
 } from 'lucide-react'
@@ -52,6 +50,7 @@ type Props = {
   game: string
   close: () => void
   changed: (id: number) => void
+  navigation?: ReactNode
   markDirty?: (dirty: boolean) => void
   markBusy?: (busy: boolean) => void
 }
@@ -63,12 +62,6 @@ type DetailProps = Pick<Props, 'members' | 'viewer'> & {
   track: Track
 }
 const icons = { Bug, Feedback: Lightbulb, Task: ClipboardList }
-const actions = {
-  created: 'opened this ticket',
-  vote: 'voted',
-  change: 'updated the ticket',
-  comment: 'commented',
-}
 
 function text(data: FormData, key: string) {
   return String(data.get(key) ?? '').trim()
@@ -249,7 +242,12 @@ function Manage({ viewer, members, ticket, submit, track }: DetailProps) {
   }
   const [draft, setDraft] = useState<{ base: Settings; values: Settings }>()
   const [note, setNote] = useState('')
-  const [unchanged, setUnchanged] = useState(false)
+  const [saved, setSaved] = useState(false)
+  useEffect(() => {
+    if (!saved) return
+    const timeout = window.setTimeout(() => setSaved(false), 3000)
+    return () => window.clearTimeout(timeout)
+  }, [saved])
   const values = draft?.values ?? current
   const conflicts =
     draft && (Object.keys(current) as (keyof Settings)[]).some((k) => current[k] !== draft.base[k])
@@ -259,21 +257,18 @@ function Manage({ viewer, members, ticket, submit, track }: DetailProps) {
     const changed = (Object.keys(base) as (keyof Settings)[]).some((k) => next[k] !== base[k])
     setDraft(changed ? { base, values: next } : undefined)
     track('manage', changed || !!note)
-    setUnchanged(false)
+    setSaved(false)
   }
   function reset(preserveNote = false) {
     setDraft(undefined)
     if (!preserveNote) setNote('')
-    setUnchanged(false)
+    setSaved(false)
     track('manage', preserveNote && !!note)
   }
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (conflicts) return
-    if (!draft) {
-      setUnchanged(true)
-      return
-    }
+    if (!draft) return
     const changes: Extract<IssueAction, { action: 'change' }> = {
       action: 'change',
       id: ticket.id,
@@ -284,22 +279,21 @@ function Manage({ viewer, members, ticket, submit, track }: DetailProps) {
     if (values.dueDate !== current.dueDate) changes.dueDate = values.dueDate || null
     if (values.assignee !== current.assignee) changes.assignee = values.assignee || null
     if (note.trim()) changes.note = note.trim()
-    const panel = e.currentTarget.closest('details')
     void submit(e.currentTarget, changes).then((ok) => {
       if (ok) {
         reset()
-        if (panel) panel.open = false
+        setSaved(true)
       }
     })
   }
   return (
-    <details className="qi-details qi-manage">
-      <summary>
-        <SlidersHorizontal />
-        Manage ticket
-        {(draft || note) && <small>Unsaved</small>}
-        <ChevronDown />
-      </summary>
+    <section className="qi-manage" aria-label="Manage ticket">
+      <h3>
+        Ticket details
+        <small role="status" data-saved={saved || undefined}>
+          {draft || note ? 'Unsaved' : saved ? 'Saved' : ''}
+        </small>
+      </h3>
       <form className="qi-stack" onSubmit={save}>
         {conflicts && (
           <div className="qi-error" role="alert">
@@ -359,46 +353,55 @@ function Manage({ viewer, members, ticket, submit, track }: DetailProps) {
                   ))}
               </select>
             </label>
+          ) : ticket.assignee ? (
+            <div className="qi-static">
+              <span>Assignee</span>
+              <strong>{ticket.assignee.username}</strong>
+            </div>
           ) : (
-            !ticket.assignee && (
-              <label className="qi-claim">
-                <input
-                  type="checkbox"
-                  checked={values.assignee === viewer.id}
-                  onChange={(e) => update({ assignee: e.target.checked ? viewer.id : '' })}
-                />
-                <UserPlus />
-                Assign to me
-              </label>
-            )
+            <label className="qi-claim">
+              <input
+                type="checkbox"
+                checked={values.assignee === viewer.id}
+                onChange={(e) => update({ assignee: e.target.checked ? viewer.id : '' })}
+              />
+              <UserPlus />
+              Assign to me
+            </label>
           )}
         </div>
-        <label>
-          Change note <small>Optional</small>
-          <textarea
-            name="note"
-            rows={2}
-            maxLength={500}
-            value={note}
-            onChange={(e) => {
-              setNote(e.target.value)
-              track('manage', !!draft || !!e.target.value)
-            }}
-          />
-        </label>
-        {unchanged && <p role="alert">Change a ticket field first, or post your note as a comment.</p>}
-        <div className="qi-actions">
-          {(draft || note) && (
-            <button type="button" onClick={() => reset()}>
-              Reset
-            </button>
-          )}
-          <button className="qi-primary" disabled={!!conflicts}>
-            Save changes
-          </button>
-        </div>
+        {(draft || note) && (
+          <>
+            <label>
+              Change note <small>Optional</small>
+              <textarea
+                name="note"
+                rows={2}
+                maxLength={500}
+                value={note}
+                onChange={(e) => {
+                  setNote(e.target.value)
+                  track('manage', !!draft || !!e.target.value)
+                }}
+              />
+            </label>
+            {!draft && note && (
+              <p role="alert">Change a ticket field first, or post your note as a comment.</p>
+            )}
+            <div className="qi-actions">
+              {(draft || note) && (
+                <button type="button" onClick={() => reset()}>
+                  Reset
+                </button>
+              )}
+              <button className="qi-primary" disabled={!!conflicts || !draft}>
+                Save changes
+              </button>
+            </div>
+          </>
+        )}
       </form>
-    </details>
+    </section>
   )
 }
 
@@ -501,69 +504,6 @@ function Vote({ ticket, submit, track }: Pick<DetailProps, 'ticket' | 'submit' |
   )
 }
 
-function Stamp({ value }: { value: string }) {
-  const date = new Date(value)
-  return (
-    <time
-      dateTime={value}
-      title={date.toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'long' })}
-    >
-      {date.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
-    </time>
-  )
-}
-
-function Activity({ ticket, viewer }: Pick<DetailProps, 'ticket' | 'viewer'>) {
-  const events = [...ticket.activity].sort((a, b) => a.id - b.id)
-  return (
-    <section className="qi-activity">
-      <h3>
-        <MessageCircle />
-        Activity{' '}
-        <small>
-          {ticket.comments} {ticket.comments === 1 ? 'comment' : 'comments'}
-        </small>
-      </h3>
-      {!events.length && <p>No activity yet.</p>}
-      <ol className="qi-events">
-        {events.map((event) => (
-          <li key={event.id} data-kind={event.action}>
-            <div className="qi-avatar" data-self={event.actor.id === viewer.id} aria-hidden>
-              {event.actor.username.slice(0, 1).toUpperCase()}
-            </div>
-            <div>
-              <div className="qi-who">
-                <strong>{event.actor.username}</strong>
-                <span>{event.actor.role}</span>
-                {event.action !== 'comment' && actions[event.action]}
-                <Stamp value={event.at} />
-              </div>
-              {event.note && (
-                <p>{event.action === 'comment' ? <MentionText text={event.note} /> : event.note}</p>
-              )}
-              {!!event.files?.length && <Files id={event.id} files={event.files} />}
-              {event.image && (
-                <a
-                  href={'/api/evidence/' + event.id}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={'Open screenshot from ' + event.actor.username + ' in a new tab'}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- private route requires the viewer's session */}
-                  <img loading="lazy" alt="Ticket screenshot" src={'/api/evidence/' + event.id} />
-                  <span>
-                    Open screenshot <ArrowUpRight />
-                  </span>
-                </a>
-              )}
-            </div>
-          </li>
-        ))}
-      </ol>
-    </section>
-  )
-}
-
 function Composer({
   ticket,
   members,
@@ -628,112 +568,104 @@ function Composer({
 
 function Detail(props: DetailProps) {
   const { ticket: t, viewer } = props
+  const [details, showDetails] = useState(false)
+  const [waiting, setWaiting] = useState(false)
   const thread = useRef<HTMLDivElement>(null)
   const follow = useRef(false)
   const latest = t.activity.at(-1)?.id
+  const previous = useRef(latest)
+  const game = games.find((g) => g.id === t.game)
   function jump() {
     const el = thread.current
     if (el) el.scrollTop = el.scrollHeight
+    setWaiting(false)
   }
-  useEffect(() => {
-    if (follow.current) jump()
-  }, [latest])
+  const update = useEffectEvent(() => {
+    if (previous.current === latest) return
+    previous.current = latest
+    if (follow.current && thread.current?.clientHeight) jump()
+    else if (thread.current && thread.current.scrollHeight > thread.current.clientHeight + 30)
+      setWaiting(true)
+  })
+  useEffect(() => update(), [latest])
   return (
-    <>
-      <div
-        className="qi-scroll qi-view"
-        ref={thread}
-        onScroll={(e) => {
-          const el = e.currentTarget
-          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 30
-        }}
-      >
-        <div className="qi-summary">
-          <div className="qi-tags">
-            <span className="qi-game">{games.find((game) => game.id === t.game)?.name ?? t.game}</span>
-            <span className="qi-compact-kind">{t.kind}</span>
-            <span data-stage={t.status}>{t.status}</span>
-            <span data-priority={t.priority}>{t.priority} priority</span>
-            <span>{t.platform}</span>
-            {t.build && <span>Build {t.build}</span>}
-          </div>
-          <h2>{t.title}</h2>
-          <div className="qi-byline">
-            <span>
-              <UserRound />
-              <span>
-                Reported by <strong>{t.reporter.username}</strong>
-              </span>
-            </span>
-            <span>
-              <Clock3 />
-              <Stamp value={t.createdAt} />
-            </span>
-            <button
-              type="button"
-              onClick={jump}
-              title="Jump to latest activity"
-              aria-label="Jump to latest activity"
-            >
-              <MessageCircle />
-              {t.comments}
-              <ArrowDown />
-            </button>
-          </div>
-          <dl className="qi-meta">
-            <div>
-              <dt>
-                <UserPlus />
-                Assignee
-              </dt>
-              <dd>{t.assignee?.username ?? 'Unassigned'}</dd>
-            </div>
-            <div>
-              <dt>
-                <CalendarDays />
-                Due
-              </dt>
-              <dd>
-                {t.dueDate ? (
-                  <time dateTime={t.dueDate}>
-                    {new Date(t.dueDate).toLocaleDateString('en-US', {
-                      dateStyle: 'medium',
-                      timeZone: 'UTC',
-                    })}
-                  </time>
-                ) : (
-                  'None'
-                )}
-              </dd>
-            </div>
-          </dl>
-          {viewer.role !== 'Tester' && <Manage {...props} />}
-        </div>
-        <div className="qi-stream">
-          <article className="qi-report">
-            {(
-              [
-                ['Description', t.description],
-                ['Steps to reproduce', t.steps],
-                ['Expected result', t.expected],
-                ['Actual result', t.actual],
-              ] as const
-            ).map(
-              ([label, value]) =>
-                value && (
-                  <section key={label}>
-                    <h3>{label}</h3>
-                    <p>{value}</p>
-                  </section>
-                ),
-            )}
-          </article>
-          <Vote {...props} />
-          <Activity {...props} />
-        </div>
+    <div className="qi-dossier" data-screen={details ? 'details' : 'thread'}>
+      <div className="qi-switch" role="group" aria-label="Ticket view">
+        <button type="button" aria-pressed={!details} onClick={() => showDetails(false)}>
+          <MessageCircle />
+          Conversation <span>{t.comments}</span>
+        </button>
+        <button type="button" aria-pressed={details} onClick={() => showDetails(true)}>
+          <SlidersHorizontal />
+          Details
+        </button>
       </div>
-      <Composer {...props} jump={jump} />
-    </>
+      <div className="qi-conversation">
+        <div
+          className="qi-scroll qi-view"
+          ref={thread}
+          onScroll={(e) => {
+            const el = e.currentTarget
+            follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 30
+            if (follow.current) setWaiting(false)
+          }}
+        >
+          <div className="qi-summary">
+            <div className="qi-tags">
+              <span className="qi-game">{game?.name ?? t.game}</span>
+              <span className="qi-compact-kind">{t.kind}</span>
+              <span data-stage={t.status}>{t.status}</span>
+            </div>
+            <h2 dir="auto">{t.title}</h2>
+            <div className="qi-tags qi-basics">
+              <span data-priority={t.priority}>{t.priority} priority</span>
+              <span>{t.platform}</span>
+              {t.build && <span>Build {t.build}</span>}
+            </div>
+          </div>
+          <div className="qi-stream">
+            <TicketReport ticket={t} />
+            <Vote {...props} />
+            <Activity ticket={t} viewer={viewer} jump={jump} />
+          </div>
+        </div>
+        {waiting && (
+          <button type="button" className="qi-arrival" onClick={jump}>
+            <ArrowDown />
+            New activity
+          </button>
+        )}
+        <Composer {...props} jump={jump} />
+      </div>
+      <aside aria-label="Ticket details" className="qi-scroll qi-side">
+        {viewer.role !== 'Tester' ? (
+          <Manage {...props} />
+        ) : (
+          <section>
+            <h3>Ticket details</h3>
+            <dl className="qt-facts">
+              <div>
+                <dt>Status</dt>
+                <dd>{t.status}</dd>
+              </div>
+              <div>
+                <dt>Priority</dt>
+                <dd>{t.priority}</dd>
+              </div>
+              <div>
+                <dt>Assignee</dt>
+                <dd>{t.assignee?.username ?? 'Unassigned'}</dd>
+              </div>
+              <div>
+                <dt>Due date</dt>
+                <dd>{t.dueDate || 'None'}</dd>
+              </div>
+            </dl>
+          </section>
+        )}
+        <TicketContext ticket={t} />
+      </aside>
+    </div>
   )
 }
 
@@ -880,7 +812,7 @@ function Content(props: Presentation) {
             aria-label="Back to issues"
           >
             <ArrowLeft />
-            <span>Back to issues</span>
+            <span>Back</span>
           </button>
         )}
         {inline ? <h2>{heading}</h2> : <Dialog.Title>{heading}</Dialog.Title>}
@@ -891,6 +823,11 @@ function Content(props: Presentation) {
           </span>
         )}
         <div className="qi-tools">
+          {props.navigation && (
+            <fieldset className="qi-navigation" aria-label="Browse tickets" disabled={busy}>
+              {props.navigation}
+            </fieldset>
+          )}
           {busy && (
             <span role="status" className="qi-saving" aria-label="Saving ticket">
               <LoaderCircle />

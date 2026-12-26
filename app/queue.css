@@ -483,17 +483,6 @@
   justify-content: space-between;
   align-items: baseline;
 }
-.qb-row-top strong {
-  font-weight: 770;
-  font-size: 13px;
-  letter-spacing: -0.02em;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  line-height: 1.4;
-}
 .qb-row time,
 .qb-row-meta,
 .qb-row-game {
@@ -516,10 +505,6 @@
 .qb-row-meta .qb-state {
   color: var(--status-color);
   font-weight: 710;
-}
-.qb-row-meta .qb-reporter {
-  display: block;
-  flex: 1;
 }
 .qb-reporter,
 .qb-row-game > span:first-child {
@@ -1027,9 +1012,6 @@
   .qb-inbox .qb-row {
     padding: 15px 17px;
   }
-  .qb-row-top strong {
-    font-size: 14px;
-  }
   .qb-row time,
   .qb-row-meta,
   .qb-row-game {
@@ -1093,9 +1075,6 @@
   }
   .qb-row-meta {
     gap: 5px;
-  }
-  .qb-row-top strong {
-    font-size: 13px;
   }
 }
 @media (max-height: 474px) {

@@ -1,5 +1,15 @@
 'use client'
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { PersonIcon } from './ticket-thread'
+import { ticketNeighbors } from '../lib/ticket-view'
 import Image from 'next/image'
 import { QuickAction, type QuickAccess } from './quick-action'
 import {
@@ -60,7 +70,7 @@ type Props = {
   open: (id: number) => boolean
   close: () => boolean
   selected?: number
-  children: ReactNode
+  children: (navigation: ReactNode) => ReactNode
   revision: number
   game: string
   setGame: (id: string) => void
@@ -312,20 +322,24 @@ function TicketRow({
       aria-current={selected === item.id ? 'true' : undefined}
       data-stage={item.status}
     >
-      <span
-        className="qb-row-dot"
-        role="img"
-        data-priority={item.priority}
-        aria-label={item.priority + ' priority'}
-        title={item.priority + ' priority'}
-      />
+      <span className="qb-photo">
+        <PersonIcon person={item.reporter} />
+        <span
+          className="qb-row-dot"
+          role="img"
+          data-priority={item.priority}
+          aria-label={item.priority + ' priority'}
+          title={item.priority + ' priority'}
+        />
+      </span>
       <span className="qb-row-text">
         <span className="qb-row-top">
-          <strong>{item.title}</strong>
+          <span className="qb-reporter">{item.reporter.username}</span>
           <time title={fullTime.format(new Date(item.updatedAt))} dateTime={item.updatedAt}>
             {updated(item.updatedAt, now)}
           </time>
         </span>
+        <strong className="qb-subject">{item.title}</strong>
         <span className="qb-row-meta">
           <span className="qb-state">
             <Status size={12} />
@@ -334,9 +348,14 @@ function TicketRow({
           <span className="qb-id" title={item.kind}>
             <Type size={12} />#{item.id}
           </span>
-          <span className="qb-reporter">{item.reporter.username}</span>
+          {item.priority === 'Critical' && (
+            <span className="qb-critical" aria-hidden="true">
+              <ChevronsUp size={13} />
+              Critical
+            </span>
+          )}
           {item.comments > 0 && (
-            <span aria-label={item.comments + ' comments'}>
+            <span aria-label={item.comments + (item.comments === 1 ? ' comment' : ' comments')}>
               <MessageSquare size={12} />
               {item.comments}
             </span>
@@ -592,6 +611,23 @@ export function Queue({
   const [boardMode, setBoard] = useState(false)
   const board = boardMode && !selected
   const results = useRef<HTMLDivElement>(null)
+  const lastScroll = useRef(0)
+  const lastJump = useRef<number>(undefined)
+  useLayoutEffect(() => {
+    if (!selected && !board && !folders && results.current) {
+      results.current.scrollTop = lastScroll.current
+      if (lastJump.current !== undefined) {
+        document
+          .getElementById('queue-ticket-' + lastJump.current)
+          ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        lastJump.current = undefined
+      }
+    }
+  }, [selected, board, folders])
+  function resetPosition() {
+    lastScroll.current = 0
+    results.current?.scrollTo(0, 0)
+  }
   const input = useRef<HTMLInputElement>(null)
   const filterTrigger = useRef<HTMLButtonElement>(null)
   const folderTrigger = useRef<HTMLButtonElement>(null)
@@ -600,6 +636,7 @@ export function Queue({
   const { response, refresh, refreshing } = useIssues(send, active, revision)
   const access = { send, viewer, members, refresh }
   const list = response?.list
+  const { previous, next } = ticketNeighbors(list?.items ?? [], selected)
   const pages = list ? Math.max(1, Math.ceil(list.total / pageSize)) : 0
   const currentGame = games.find((g) => g.id === game)
   const extra = [filters.mine, filters.kind, filters.priority].filter(Boolean).length
@@ -611,13 +648,13 @@ export function Queue({
     if (!searching) return
     const timer = window.setTimeout(() => {
       setFilters((old) => ({ ...old, q: search.trim() || undefined, page: 0 }))
-      results.current?.scrollTo(0, 0)
+      resetPosition()
     }, 260)
     return () => clearTimeout(timer)
   }, [search, searching])
   function refine(next: Partial<Filters>) {
     setFilters((old) => ({ ...old, page: 0, ...next }))
-    results.current?.scrollTo(0, 0)
+    resetPosition()
   }
   function leaveFolders() {
     setFolders(false)
@@ -634,7 +671,7 @@ export function Queue({
     if (all) setGame('')
     setSearch('')
     setFilters({ order: filters.order, page: 0 })
-    results.current?.scrollTo(0, 0)
+    resetPosition()
   }
   function changeLayout() {
     if (selected && !close()) return
@@ -644,6 +681,7 @@ export function Queue({
   }
   function jump(id: number) {
     if (!open(id)) return
+    lastJump.current = id
     requestAnimationFrame(() =>
       document
         .getElementById('queue-ticket-' + id)
@@ -802,11 +840,25 @@ export function Queue({
           </button>
         </div>
         <div className="qb-list-title">
-          <div>
+          <div className="qb-label">
             <h2>{label}</h2>
             <span aria-label={list ? ticketCount(list.total) : 'Loading count'}>
               {list ? count(list.total) : '–'}
             </span>
+          </div>
+          <div className="qb-stages" role="group" aria-label="Filter by status">
+            {([undefined, ...statuses] as const).map((status) => (
+              <button
+                type="button"
+                key={status ?? 'all'}
+                onClick={() => refine({ status })}
+                aria-pressed={filters.status === status}
+                aria-label={status ?? 'All tickets'}
+              >
+                {status === 'Ready for QA' ? 'QA' : (status ?? 'All')}
+                {!status && !filters.status && list && <span>{count(list.total)}</span>}
+              </button>
+            ))}
           </div>
           <button
             type="button"
@@ -899,7 +951,7 @@ export function Queue({
             )}
             {filters.status && (
               <button
-                className="qb-mobile-game"
+                className="qb-mobile-game qb-status-clear"
                 aria-label="Clear status"
                 onClick={() => refine({ status: undefined })}
               >
@@ -937,6 +989,10 @@ export function Queue({
         <div
           className="qb-results"
           ref={results}
+          onScroll={(e) => {
+            if (!board && !folders && e.currentTarget.clientHeight)
+              lastScroll.current = e.currentTarget.scrollTop
+          }}
           tabIndex={-1}
           aria-busy={searching || !response || refreshing}
         >
@@ -1012,7 +1068,34 @@ export function Queue({
       {!board && (
         <div className="qb-detail">
           {selected ? (
-            children
+            children(
+              previous === undefined && next === undefined ? null : (
+                <>
+                  <button
+                    type="button"
+                    className="qi-icon"
+                    aria-label="Previous ticket"
+                    disabled={previous === undefined}
+                    aria-keyshortcuts="K"
+                    title="Previous ticket (K)"
+                    onClick={() => previous !== undefined && jump(previous)}
+                  >
+                    <ChevronLeft />
+                  </button>
+                  <button
+                    type="button"
+                    className="qi-icon"
+                    aria-label="Next ticket"
+                    disabled={next === undefined}
+                    aria-keyshortcuts="J"
+                    title="Next ticket (J)"
+                    onClick={() => next !== undefined && jump(next)}
+                  >
+                    <ChevronRight />
+                  </button>
+                </>
+              ),
+            )
           ) : response?.error && !list ? (
             <div className="qb-idle">
               <div className="qb-idle-copy">

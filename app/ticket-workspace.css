@@ -1,0 +1,611 @@
+/* The same ticket stays mounted in the queue, in a dialog and on a phone.
+   Base the split on its own available space, including when the rail is open. */
+.qa-issue {
+  --qi-paper: var(--background);
+  & .qi-dossier {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+  }
+  & .qi-switch {
+    display: flex;
+    flex: none;
+    align-items: stretch;
+    padding: 0 8px;
+    gap: 6px;
+    border-bottom: 1px solid var(--border);
+    background: var(--card);
+  }
+  & .qi-switch button {
+    flex: 1;
+    position: relative;
+    font-size: 13px;
+    color: var(--muted);
+    min-height: 44px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 0;
+  }
+  & .qi-switch button[aria-pressed='true'] {
+    color: var(--accent);
+  }
+  & .qi-switch button[aria-pressed='true']:after {
+    content: '';
+    position: absolute;
+    inset: auto 6px -1px;
+    height: 3px;
+    background: currentColor;
+    border-radius: 3px 3px 0 0;
+  }
+  & .qi-switch span,
+  & .qi-history-tools span {
+    padding: 2px 6px;
+    min-width: 19px;
+    font-size: 11px;
+    font-weight: 720;
+    background: var(--background);
+    border-radius: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  &
+    .qi-dossier:has(.qi-manage h3 small:not(:empty):not([data-saved]))
+    .qi-switch
+    button:last-child:before {
+    content: '';
+    position: absolute;
+    right: 8px;
+    top: 12px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  & .qi-conversation {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+    flex-direction: column;
+    position: relative;
+  }
+  & .qi-dossier[data-screen='details'] .qi-conversation,
+  & .qi-dossier[data-screen='thread'] .qi-side {
+    display: none;
+  }
+  & .qi-summary {
+    background: transparent;
+    border: 0;
+    padding: 18px var(--qi-pad) 0;
+  }
+  & .qi-tags {
+    line-height: 1.5;
+    gap: 6px 10px;
+    font-size: 12px;
+  }
+  & .qi-tags .qi-game {
+    color: var(--muted);
+    font-weight: 680;
+  }
+  & .qi-tags [data-stage] {
+    --stage: var(--status-color, var(--qt-action));
+    font-size: 11.5px;
+    flex: none;
+    border-radius: 5px;
+    padding: 2px 8px;
+  }
+  & .qi-tags [data-stage='Done'] {
+    --stage: var(--qi-green);
+  }
+  & .qi-tags [data-stage='Open'] {
+    --stage: var(--accent);
+  }
+  & .qi-summary h2 {
+    margin: 8px 0 6px;
+    font-size: clamp(19px, 2.65cqi, 23px);
+    font-weight: 730;
+    line-height: 1.22;
+    letter-spacing: -0.025em;
+  }
+  & .qi-basics {
+    font-size: 12px;
+    font-weight: 590;
+    gap: 4px 9px;
+  }
+  & .qi-basics [data-priority] {
+    font-weight: 720;
+  }
+  & .qi-basics span + span:before {
+    content: '';
+    height: 3px;
+    width: 3px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.65;
+    margin-right: 3px;
+  }
+  & .qi-stream {
+    gap: 15px;
+    padding-block: 15px 22px;
+  }
+  & .qi-report {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 2px 3px #0c224904;
+    padding: 14px 16px;
+    gap: 10px;
+  }
+  & .qi-report header {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    font-size: 13px;
+  }
+  & .qi-report header > span:not(.qt-person),
+  & .qi-who span {
+    border: 0;
+    border-radius: 4px;
+    color: var(--muted);
+    background: var(--background);
+    font-size: 10px;
+    font-weight: 670;
+    padding: 2px 5px;
+  }
+  & .qi-report header time,
+  & .qi-who time {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 540;
+    flex-basis: auto;
+  }
+  & .qi-report details {
+    border-radius: 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+  & .qi-report details summary {
+    display: flex;
+    justify-content: space-between;
+    color: var(--qt-action);
+    font-size: 12.5px;
+    font-weight: 710;
+    min-height: 41px;
+    padding: 5px 0;
+    margin-bottom: -8px;
+    background: none;
+  }
+  & .qi-report details summary:hover {
+    color: var(--foreground);
+  }
+  & .qi-report details[open] summary {
+    margin-bottom: 4px;
+  }
+  & .qi-report details summary::-webkit-details-marker {
+    display: none;
+  }
+  & .qi-report details[open] summary svg {
+    transform: rotate(180deg);
+  }
+  & .qi-report p,
+  & .qi-events .qi-message p {
+    font-size: 13.5px;
+    line-height: 1.56;
+    overflow-wrap: anywhere;
+  }
+  & .qi-history-tools {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+    margin: 0 0 12px;
+  }
+  & .qi-history-tools div {
+    display: inline-flex;
+    gap: 3px;
+    align-items: stretch;
+  }
+  & .qi-history-tools button {
+    padding: 5px 9px;
+    font-size: 12px;
+    gap: 6px;
+    color: var(--muted);
+    border-radius: 8px;
+    min-height: 37px;
+  }
+  & .qi-history-tools .qi-icon {
+    padding: 0;
+  }
+  & .qi-history-tools button:hover {
+    background: var(--card);
+    color: var(--foreground);
+  }
+  & .qi-history-tools button[aria-pressed='true'] {
+    color: var(--foreground);
+    background: var(--card);
+    border-color: var(--border);
+    box-shadow: 0 1px 2px #0c224909;
+  }
+  & .qi-history-empty {
+    color: var(--muted);
+    font-size: 12px;
+    padding: 10px;
+  }
+  & .qi-events li {
+    position: relative;
+    grid-template-columns: 31px minmax(0, 1fr);
+    gap: 10px;
+  }
+  & .qi-events li:not(:last-child):before {
+    content: '';
+    position: absolute;
+    top: 33px;
+    bottom: -13px;
+    left: 15px;
+    border-left: 1px solid var(--border);
+  }
+  & .qi-events li .qi-milestone {
+    display: grid;
+    place-items: center;
+    background: var(--card);
+    color: var(--qt-action);
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    width: 27px;
+    height: 27px;
+    margin: 2px;
+  }
+  & .qi-milestone svg {
+    width: 14px;
+    height: 14px;
+  }
+  & .qi-who {
+    min-height: 30px;
+    line-height: 1.35;
+  }
+  & .qi-who span {
+    background: var(--card);
+  }
+  & .qi-events li[data-kind='comment'] .qi-message > p {
+    width: fit-content;
+    max-width: 100%;
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 10px 13px;
+    margin-top: 3px;
+    border-radius: 3px 11px 11px;
+  }
+  & .qi-events li[data-kind='comment'][data-self] .qi-message > p {
+    background: color-mix(in srgb, var(--qt-action) 8%, var(--card));
+    border-color: color-mix(in srgb, var(--qt-action) 13%, var(--border));
+  }
+  & .qi-events li:not([data-kind='comment']) .qi-message p {
+    font-size: 12.5px;
+  }
+  & .qi-arrival {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 82px;
+    background: var(--foreground);
+    color: var(--card);
+    border-radius: 24px;
+    box-shadow: 0 3px 15px #16203a30;
+    white-space: nowrap;
+    font-size: 12.5px;
+  }
+  & .qi-conversation .qi-composer {
+    padding: 11px 13px;
+    background: var(--card);
+    box-shadow: 0 -3px 9px #10244304;
+    gap: 8px;
+    grid-template-columns: 41px minmax(0, 1fr) auto;
+  }
+  & .qi-composer .qi-primary,
+  & .qi-composer .qi-attach {
+    border-radius: 9px;
+    min-height: 42px;
+  }
+  & .qi-composer textarea {
+    border-radius: 9px;
+    min-height: 42px;
+    line-height: 1.45;
+    font-size: 14px;
+  }
+  & .qi-side {
+    background: var(--card);
+    flex: 1;
+  }
+  & .qi-side > section {
+    padding: 18px var(--qi-pad);
+    margin: 0;
+  }
+  & .qi-side > section + section {
+    border-top: 1px solid var(--border);
+  }
+  & .qi-side h3 {
+    margin-bottom: 14px;
+    font-size: 15px;
+    letter-spacing: -0.018em;
+  }
+  & .qi-side h3 small {
+    margin-left: auto;
+    color: var(--accent);
+    font-weight: 680;
+  }
+  & .qi-side .qi-two {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  & .qi-side .qi-two label:not(.qi-claim),
+  & .qi-static {
+    display: grid;
+    grid-template-columns: minmax(61px, 0.45fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    letter-spacing: 0;
+    color: var(--muted);
+    font-weight: 690;
+  }
+  & .qi-side .qi-two :is(select, input:not([type='checkbox'])) {
+    margin: 0;
+    min-width: 0;
+    font-size: 12.5px;
+    min-height: 36px;
+    padding: 6px 7px;
+    font-weight: 610;
+    text-overflow: ellipsis;
+  }
+  & .qi-side .qi-actions {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  & .qi-side .qi-actions button {
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+  & .qi-static strong {
+    color: var(--foreground);
+    font-size: 13px;
+  }
+  & .qi-product {
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    font-size: 13px;
+  }
+  & .qi-product img {
+    object-fit: cover;
+    flex: none;
+    height: 36px;
+    width: 54px;
+    border-radius: 6px;
+  }
+  & .qi-product small {
+    display: block;
+    font-size: 11px;
+  }
+  & .qi-side .qt-facts {
+    display: grid;
+    gap: 10px;
+    font-size: 12px;
+  }
+  & .qi-product + .qt-facts {
+    margin-top: 14px;
+  }
+  & .qt-facts div {
+    display: flex;
+    justify-content: space-between;
+    gap: 9px;
+  }
+  & .qt-facts dt {
+    color: var(--muted);
+    flex: none;
+  }
+  & .qt-facts dd {
+    font-weight: 620;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+}
+
+.qa-issue .qi-head .qi-navigation {
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+  border-right: 1px solid var(--border);
+  padding-right: 5px;
+  margin-right: 3px;
+}
+.qa-issue .qi-navigation button:disabled {
+  opacity: 0.34;
+}
+.qa-issue .qi-tools .qi-saving ~ button[aria-label='Refresh ticket'] {
+  display: none;
+}
+@container issue (max-width:460px) {
+  .qa-issue .qi-head .qi-navigation {
+    padding-right: 2px;
+    margin-right: 2px;
+  }
+  .qa-issue .qi-head h2 {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .qa-issue .qi-head .qi-back {
+    padding-inline: 2px;
+  }
+}
+@container issue (max-width:360px) {
+  .qa-issue.qi-pane .qi-head .qi-back {
+    width: 40px;
+    min-width: 40px;
+  }
+  .qa-issue.qi-pane .qi-head .qi-back span {
+    display: none;
+  }
+}
+@container issue (min-width:660px) {
+  .qa-issue {
+    & .qi-dossier {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) clamp(247px, 30cqi, 315px);
+      grid-template-rows: minmax(0, 1fr);
+    }
+    & .qi-switch {
+      display: none;
+    }
+    & .qi-dossier[data-screen] .qi-conversation {
+      display: flex;
+    }
+    & .qi-dossier[data-screen] .qi-side {
+      display: block;
+      border-left: 1px solid var(--border);
+      --qi-pad: clamp(13px, 2cqi, 19px);
+    }
+    & .qi-stream,
+    & .qi-summary {
+      max-width: 980px;
+      width: 100%;
+      margin-inline: auto;
+    }
+  }
+}
+@container issue (max-width:659.98px) {
+  .qa-issue {
+    & .qi-summary {
+      padding-top: 15px;
+    }
+    & .qi-tags {
+      font-size: 12px;
+    }
+    & .qi-side .qi-two {
+      gap: 13px;
+    }
+    & .qi-side .qi-two label:not(.qi-claim) {
+      font-size: 13px;
+    }
+    & .qi-side :is(.qi-static, .qt-facts) {
+      font-size: 13px;
+    }
+    & .qi-side .qi-two :is(select, input:not([type='checkbox'])) {
+      min-height: 44px;
+    }
+    & .qi-side .qi-actions button {
+      min-height: 42px;
+      font-size: 14px;
+      padding-inline: 14px;
+    }
+    & .qi-report {
+      padding: 13px;
+      gap: 10px;
+    }
+    & .qi-report p,
+    & .qi-events .qi-message p {
+      font-size: 14.5px;
+    }
+    & .qi-history-tools button {
+      min-height: 42px;
+    }
+    & .qi-stream {
+      gap: 12px;
+    }
+  }
+}
+@media (max-width: 760px) {
+  .qa-issue {
+    &.qi-pane .qi-back {
+      display: flex;
+      padding: 1px 6px;
+      color: var(--qt-action);
+      min-height: 42px;
+    }
+    &.qi-pane .qi-back span {
+      color: inherit;
+    }
+    &.qi-pane .qi-close {
+      display: none;
+    }
+    & .qi-head .qi-icon {
+      width: 42px;
+      min-height: 42px;
+    }
+    & .qi-conversation .qi-composer {
+      padding: 9px 10px calc(9px + env(safe-area-inset-bottom));
+      gap: 6px;
+    }
+    & .qi-scroll :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea),
+    & .qi-side .qi-two :is(select, input:not([type='checkbox'])),
+    & .qi-composer textarea {
+      font-size: 16px;
+    }
+    & .qi-history-tools button {
+      font-size: 12px;
+    }
+    & .qi-history-tools .qi-icon {
+      width: 42px;
+    }
+    & .qi-composer :is(.qi-attach, .qi-primary) {
+      min-height: 44px;
+    }
+  }
+}
+@media (max-width: 365px) {
+  .qa-issue {
+    & .qi-conversation .qi-composer {
+      padding-inline: 5px;
+      gap: 3px;
+    }
+    & .qi-composer textarea::placeholder {
+      font-size: 14px;
+    }
+    & .qi-history-tools button {
+      gap: 5px;
+      padding-inline: 6px;
+    }
+    & .qi-report header > span:not(.qt-person),
+    & .qi-who span {
+      display: none;
+    }
+    & .qi-history-tools svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+}
+@media (max-height: 480px) and (max-width: 760px) {
+  .qa-issue .qi-switch button {
+    min-height: 36px;
+  }
+  .qa-issue .qi-conversation .qi-composer {
+    padding-block: 4px;
+  }
+  .qb-desk .qa-issue.qi-pane .qi-head {
+    min-height: 42px;
+    padding-block: 0;
+  }
+}
+
+.qa-issue .qi-side h3 small[data-saved] {
+  color: var(--qi-green);
+}
+@media (max-width: 760px) {
+  .app-tickets.app-reading {
+    position: fixed;
+    top: var(--issue-offset, 0);
+    left: 0;
+    right: 0;
+    height: var(--issue-height, 100dvh);
+    min-height: 0;
+  }
+  .app-reading .app-workdesk {
+    padding-bottom: 0;
+  }
+  .app-reading .qi-side {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}

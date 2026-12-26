@@ -353,7 +353,12 @@ export function Workspace() {
           </span>
         </main>
       )}
-      <Toaster position="top-center" theme={dark ? 'dark' : 'light'} closeButton />
+      <Toaster
+        position="top-center"
+        mobileOffset={{ top: 'calc(64px + env(safe-area-inset-top))', left: 16, right: 16 }}
+        theme={dark ? 'dark' : 'light'}
+        closeButton
+      />
     </>
   )
 }
