@@ -1,3 +1,4 @@
+import { safeDestination } from '@/lib/destination'
 import { cookies } from 'next/headers'
 import {
   origin,
@@ -19,14 +20,14 @@ export async function POST(request: Request) {
     return errorResponse(e)
   }
   const jar = await cookies()
-  const verifier = jar.get(bridgeName)?.value
+  const [verifier, destination] = (jar.get(bridgeName)?.value ?? '').split('~')
   jar.set(bridgeName, '', { ...cookieOpts, maxAge: 0 })
   try {
     const code = new URLSearchParams(await readBody(request, 230)).get('code')
     if (!code || !verifier || !secret.safeParse(code).success || !secret.safeParse(verifier).success)
       return redirect(bugSite + '/?auth=expired')
     await open('accept', { code: digest(code), challenge: digest(verifier) })
-    return redirect(bugSite + '/')
+    return redirect(bugSite + '/' + safeDestination('#' + destination))
   } catch {
     return redirect(bugSite + '/?auth=failed')
   }

@@ -6,6 +6,8 @@ import {
   CalendarClock,
   ChartNoAxesColumn,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CircleAlert,
   CircleCheck,
   Gamepad2,
@@ -66,12 +68,19 @@ function Trend({ days }: { days: Day[] }) {
     }),
     { bugs: 0, feedback: 0, tasks: 0 },
   )
-  const max = Math.max(...rows.map(sum), 1)
+  const peak = Math.max(...rows.map(sum), 1)
+  const step = Math.ceil(peak / 3)
+  const divisions = Math.ceil(peak / step)
+  const max = divisions * step
+  const index = picked ? rows.indexOf(picked) : -1
+  const last = rows.length - 1
+  const columns = { gridTemplateColumns: 'repeat(' + rows.length + ', minmax(0, 1fr))' }
+  const axis = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
   return (
     <section className="ix-card ix-trend">
       <div className="ix-heading">
         <h2>New tickets</h2>
-        <span>Last 14 days · UTC</span>
+        <span>{num(sum(totals))} total · 14 days · UTC</span>
       </div>
       {!sum(totals) ? (
         <div className="ix-quiet">
@@ -80,35 +89,67 @@ function Trend({ days }: { days: Day[] }) {
         </div>
       ) : (
         <>
-          <div
-            className="ix-chart"
-            role="group"
-            aria-label="Tickets created each day. Select a date to see the breakdown."
-          >
-            {rows.map((day) => {
-              const value = sum(day)
-              const active = day === picked
-              return (
-                <button
-                  key={day.day}
-                  type="button"
-                  aria-pressed={active}
-                  aria-label={
-                    date(day.day, true) +
-                    ', ' +
-                    num(value) +
-                    ' total, ' +
-                    num(day.bugs) +
-                    ' bugs, ' +
-                    num(day.feedback) +
-                    ' feedback, ' +
-                    num(day.tasks) +
-                    ' tasks'
-                  }
-                  onClick={() => select(active ? undefined : day.day)}
+          <div className="ix-plot">
+            <div
+              className="ix-chart"
+              style={columns}
+              role="group"
+              aria-label="Daily tickets in UTC. Use the left and right arrows to explore dates. Press Escape for totals."
+            >
+              {Array.from({ length: divisions + 1 }, (_, i) => (
+                <span
+                  key={i}
+                  className="ix-tick"
+                  aria-hidden
+                  style={{ bottom: (100 * i) / divisions + '%' }}
                 >
-                  <span className="ix-tower">
-                    {value > 0 && (
+                  <span>{axis.format(i * step)}</span>
+                </span>
+              ))}
+              {rows.map((day, i) => {
+                const value = sum(day)
+                const active = day === picked
+                return (
+                  <button
+                    key={day.day}
+                    type="button"
+                    aria-pressed={active}
+                    aria-label={
+                      date(day.day, true) +
+                      ', ' +
+                      num(value) +
+                      ' total, ' +
+                      num(day.bugs) +
+                      ' bugs, ' +
+                      num(day.feedback) +
+                      ' feedback, ' +
+                      num(day.tasks) +
+                      ' tasks'
+                    }
+                    tabIndex={i === (picked ? index : last) ? 0 : -1}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') {
+                        select(undefined)
+                        return
+                      }
+                      const next =
+                        event.key === 'ArrowLeft'
+                          ? Math.max(0, i - 1)
+                          : event.key === 'ArrowRight'
+                            ? Math.min(last, i + 1)
+                            : event.key === 'Home'
+                              ? 0
+                              : event.key === 'End'
+                                ? last
+                                : undefined
+                      if (next === undefined) return
+                      event.preventDefault()
+                      select(rows[next].day)
+                      event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus()
+                    }}
+                    onClick={() => select(active ? undefined : day.day)}
+                  >
+                    {value > 0 && value < 1000 && (
                       <span className="ix-count" aria-hidden>
                         {num(value)}
                       </span>
@@ -121,11 +162,18 @@ function Trend({ days }: { days: Day[] }) {
                           ),
                       )}
                     </span>
-                  </span>
-                  <span className="ix-day">{Number(utc(day.day).slice(-2))}</span>
-                </button>
-              )
-            })}
+                    {value === 0 && <span className="ix-zero" aria-hidden />}
+                  </button>
+                )
+              })}
+            </div>
+            <div className="ix-dates" aria-hidden style={columns}>
+              {rows.map((day) => (
+                <span key={day.day} data-active={day === picked}>
+                  {Number(utc(day.day).slice(-2))}
+                </span>
+              ))}
+            </div>
           </div>
           <div className="ix-legend" aria-live="polite" aria-atomic>
             <strong>
@@ -140,14 +188,26 @@ function Trend({ days }: { days: Day[] }) {
             ))}
           </div>
           <div className="ix-hint">
-            {picked ? (
-              <button type="button" onClick={() => select(undefined)}>
-                Show all 14 days
+            <span>Today is in progress.</span>
+            <div className="ix-days">
+              <button
+                type="button"
+                aria-label={picked ? 'Previous day' : 'View last day'}
+                onClick={() => select(rows[index <= 0 ? last : index - 1].day)}
+              >
+                <ChevronLeft size={16} aria-hidden />
               </button>
-            ) : (
-              <span>Select a day for details.</span>
-            )}
-            <span>Today is still in progress.</span>
+              <button type="button" aria-pressed={!picked} onClick={() => select(undefined)}>
+                All days
+              </button>
+              <button
+                type="button"
+                aria-label={picked ? 'Next day' : 'View first day'}
+                onClick={() => select(rows[index === last ? 0 : index + 1].day)}
+              >
+                <ChevronRight size={16} aria-hidden />
+              </button>
+            </div>
           </div>
         </>
       )}
@@ -244,7 +304,7 @@ function Attention({ data, open }: { data: IssueInsights; open: Props['open'] })
               <li key={ticket.id}>
                 <button type="button" onClick={() => open(ticket.id)}>
                   <span className="ix-meta">
-                    #{ticket.id} · {game?.name ?? ticket.game}
+                    #GB-{ticket.id} · {game?.name ?? ticket.game}
                   </span>
                   <strong>{ticket.title}</strong>
                   <span className="ix-flags">

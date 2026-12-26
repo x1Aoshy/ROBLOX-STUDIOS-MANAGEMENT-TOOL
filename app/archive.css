@@ -304,6 +304,10 @@
   padding: 12px 14px;
   margin: 18px 0;
 }
+.ar-private strong {
+  display: block;
+  margin-bottom: 3px;
+}
 .ar-private svg {
   margin-top: 2px;
   color: var(--accent);

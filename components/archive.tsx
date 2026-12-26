@@ -28,6 +28,11 @@ const stamp = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 })
 
+function reference(ref: string) {
+  const [source, id] = ref.split(':')
+  return (source === 'tasks' ? 'Task #' : 'Report #') + id
+}
+
 function date(value: string | null) {
   if (!value) return 'Not recorded'
   const time = Date.parse(value)
@@ -100,7 +105,7 @@ function RecordDetails({
           <Icon size={17} />
           {row.kind}
         </span>
-        <span>{row.ref}</span>
+        <span>{reference(row.ref)}</span>
         <Dialog.Close disabled={busy} aria-label="Close record">
           <X size={20} />
         </Dialog.Close>
@@ -110,7 +115,10 @@ function RecordDetails({
       </Dialog.Title>
       <Dialog.Description className="ar-private">
         <LockKeyhole size={16} aria-hidden="true" />
-        <span>Only staff can see this record and its linked task. Testers have no access.</span>
+        <span>
+          <strong>Only the studio owner can view this record.</strong> Linked tasks are visible to studio
+          staff only. Testers can’t view either.
+        </span>
       </Dialog.Description>
       {editing ? (
         <form onSubmit={submit} aria-busy={busy}>
@@ -210,14 +218,14 @@ function RecordDetails({
           <p className="ar-description">{row.description || 'No description recorded.'}</p>
           {created && (
             <p role="status" className="ar-added">
-              Internal task #{row.ticket} created for {gameName}.
+              Internal task #GB-{row.ticket} created for {gameName}.
             </p>
           )}
           <div className="ar-actions">
             <Dialog.Close className="ar-button">Close</Dialog.Close>
             {row.ticket !== null ? (
               <Dialog.Close className="ar-button ar-main" onClick={() => open(row.ticket!)}>
-                View task #{row.ticket}
+                View task #GB-{row.ticket}
                 <ArrowUpRight size={16} />
               </Dialog.Close>
             ) : (
@@ -255,7 +263,7 @@ function ArchiveRow(props: RecordProps) {
           <span className="ar-summary">
             <b>{row.title}</b>
             <small>
-              {row.ref} · {row.priority} priority · {row.platform}
+              {reference(row.ref)} · {row.priority} priority · {row.platform}
             </small>
           </span>
           <span className="ar-status">{row.oldStatus || 'Not recorded'}</span>
@@ -273,7 +281,7 @@ function ArchiveRow(props: RecordProps) {
         <button
           className="ar-view"
           onClick={() => open(ticket)}
-          aria-label={'View task #' + ticket + ' for ' + row.title}
+          aria-label={'View task #GB-' + ticket + ' for ' + row.title}
         >
           View task <ArrowUpRight size={15} />
         </button>
@@ -320,6 +328,8 @@ export function Archive({ send, open }: Props) {
         row.title,
         row.description,
         row.ref,
+        reference(row.ref),
+        row.ticket === null ? '' : '#GB-' + row.ticket,
         row.oldStatus,
         row.platform,
         row.priority,

@@ -15,6 +15,7 @@ import {
   LoaderCircle,
 } from 'lucide-react'
 import { toast, Toaster } from 'sonner'
+import { safeDestination, issueNumber, gameInHash } from '@/lib/destination'
 import { Brand } from './brand'
 import { Entry } from './entry'
 import { Queue } from './queue'
@@ -161,8 +162,7 @@ function Header({
   )
 }
 function issueInHash() {
-  const match = /^#issue=([1-9]\d{0,9})$/.exec(location.hash)
-  return match && Number(match[1]) <= 2147483647 ? Number(match[1]) : undefined
+  return issueNumber(location.hash)
 }
 function Board({
   account,
@@ -181,10 +181,16 @@ function Board({
   const [page, setPage] = useState<Page>('')
   const [issue, setIssue] = useState<TicketId>()
   const [revision, setRevision] = useState(0)
-  const [game, setGame] = useState('')
+  const [game, chooseGame] = useState<string>(() => gameInHash(location.hash) ?? '')
+  function setGame(value: string) {
+    chooseGame(value)
+    if (!page && !issue) history.replaceState(history.state, '', value ? '#game=' + value : '/')
+  }
   const [offline, setOffline] = useState(false)
   useEffect(() => {
     function sync() {
+      const filter = gameInHash(location.hash)
+      if (filter) chooseGame(filter)
       setPage(
         location.hash === '#archive' && viewer.owner
           ? '#archive'
@@ -224,7 +230,11 @@ function Board({
     }
   }, [viewer.role, viewer.owner])
   function show(id?: TicketId) {
-    history.replaceState(history.state, '', id && id !== 'new' ? '#issue=' + id : page || '/')
+    history.replaceState(
+      history.state,
+      '',
+      id && id !== 'new' ? '#issue=' + id : page || (game ? '#game=' + game : '/'),
+    )
     setIssue(id)
   }
   return (
@@ -335,10 +345,10 @@ export function Workspace() {
       const { result, status } = await request({ action: 'me' })
       if (stale) return
       try {
-        const item = sessionStorage.getItem(returnKey)
-        if (!location.hash && result.viewer && item && /^#issue=\d{1,10}$/.test(item))
-          history.replaceState(history.state, '', item)
-        if (issueInHash() && !result.viewer) sessionStorage.setItem(returnKey, location.hash)
+        const item = safeDestination(sessionStorage.getItem(returnKey))
+        if (!location.hash && result.viewer && item) history.replaceState(history.state, '', item)
+        if (safeDestination(location.hash) && !result.viewer)
+          sessionStorage.setItem(returnKey, location.hash)
         else sessionStorage.removeItem(returnKey)
       } catch {}
       if (result.viewer) enter(result.viewer, result.members ?? [])

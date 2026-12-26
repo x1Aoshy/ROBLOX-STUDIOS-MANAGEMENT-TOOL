@@ -236,52 +236,55 @@
   & .ix-trend {
     container: trend / inline-size;
   }
+  & .ix-plot {
+    margin: 36px 0 18px 34px;
+    font-size: 12px;
+    color: var(--muted);
+  }
   & .ix-chart {
-    margin-block: 20px 16px;
+    position: relative;
     display: grid;
-    grid-template-columns: repeat(14, minmax(0, 1fr));
-    gap: 15px 2px;
+    height: 120px;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  & .ix-tick {
+    position: absolute;
+    inset-inline: 0;
+    height: 1px;
+    background: var(--ix-rule);
+  }
+  & .ix-tick span {
+    position: absolute;
+    right: calc(100% + 6px);
+    transform: translateY(-50%);
+    white-space: nowrap;
+    font-size: 11px;
   }
   & .ix-chart button {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    justify-content: flex-end;
     position: relative;
-    color: var(--muted);
-    font-size: 12px;
-    border-radius: 8px;
+    padding: 0;
+    border-radius: 5px;
   }
   & .ix-chart button:hover,
   & .ix-chart button[aria-pressed='true'] {
-    background: var(--ix-soft);
-    color: var(--foreground);
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+  }
+  & .ix-chart button[aria-pressed='true'] {
+    box-shadow: 0 2px var(--accent);
   }
   & .ix-chart button:focus-visible {
     outline-offset: 0;
-  }
-  & .ix-tower {
-    height: 130px;
-    width: 100%;
-    padding: 20px 0 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    align-items: center;
-    border-bottom: 1px solid var(--border);
-    background: linear-gradient(
-      to top,
-      transparent calc(50% - 10px),
-      var(--ix-rule) calc(50% - 10px),
-      var(--ix-rule) calc(50% - 9px),
-      transparent calc(50% - 9px)
-    );
+    z-index: 1;
   }
   & .ix-bar {
     display: flex;
     flex-direction: column-reverse;
-    border-radius: 5px 5px 1px 1px;
-    width: min(65%, 32px);
+    border-radius: 4px 4px 0 0;
+    width: min(68%, 32px);
     overflow: hidden;
     flex-shrink: 0;
   }
@@ -290,22 +293,30 @@
     font-weight: 780;
     color: var(--foreground);
     margin-bottom: 2px;
-    white-space: nowrap;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
     flex-shrink: 0;
   }
-  & .ix-day {
-    font-weight: 750;
-    border-radius: 6px;
-    padding: 2px 3px;
-    min-width: 22px;
+  & .ix-zero {
+    width: 4px;
+    height: 4px;
+    margin-bottom: -1px;
+    background: var(--muted);
+    border-radius: 50%;
   }
-  & [aria-pressed='true'] .ix-day {
-    background: var(--foreground);
-    color: var(--card);
+  & .ix-dates {
+    display: grid;
+    white-space: nowrap;
+    margin-top: 9px;
+    text-align: center;
+    font-weight: 700;
   }
+  & .ix-dates span {
+    justify-self: center;
+    min-width: max-content;
+  }
+  & .ix-dates [data-active='true'] {
+    color: var(--accent);
+  }
+
   & .ix-legend {
     flex-wrap: wrap;
     gap: 8px 16px;
@@ -330,12 +341,26 @@
     min-height: 30px;
     gap: 2px 12px;
   }
-  & .ix-hint button {
-    color: var(--accent);
+  & .ix-days {
+    display: flex;
+    margin-left: auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    color: var(--foreground);
+  }
+  & .ix-days button {
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
     font-weight: 780;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-    min-height: 30px;
+    padding: 0 8px;
+    min-width: 42px;
+    min-height: 42px;
+  }
+  & .ix-days button:hover,
+  & .ix-days [aria-pressed='true'] {
+    color: var(--accent);
+    background: var(--ix-soft);
   }
 
   & .ix-attention ul,
@@ -522,11 +547,17 @@
   }
 }
 @container trend (max-width:425px) {
-  .qa-insights .ix-chart {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+  .qa-insights .ix-count {
+    display: none;
   }
-  .qa-insights .ix-tower {
-    height: 94px;
+  .qa-insights .ix-dates :is(:nth-child(even):not(:last-child), :nth-last-child(2)) {
+    visibility: hidden;
+  }
+  .qa-insights .ix-plot {
+    margin-top: 24px;
+  }
+  .qa-insights .ix-chart {
+    height: 104px;
   }
 }
 @container insights (max-width:420px) {
