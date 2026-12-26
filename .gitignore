@@ -42,3 +42,10 @@ next-env.d.ts
 
 # Dev-only scratch scripts (never ship; may contain secrets)
 scratch/
+/.scratch/
+# Keep exports and local backups outside source control
+*.backup
+*.backup.gz
+*.dpapi
+*.csv
+/exports/

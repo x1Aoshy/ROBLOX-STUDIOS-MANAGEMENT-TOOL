@@ -1,0 +1,16 @@
+legacy/
+.scratch/
+tests/
+*.log
+.env*
+.git/
+node_modules/
+.next/
+.vercel/
+*.md
+*.tsbuildinfo
+scripts/
+*.sql
+*.backup
+*.gz
+*.csv

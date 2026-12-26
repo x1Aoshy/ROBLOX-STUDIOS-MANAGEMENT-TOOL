@@ -1,0 +1,300 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* ── Warm earth/stone palette ── */
+:root {
+  --background: #f5f0eb;
+  --foreground: #2a2623;
+  --card: #ece6df;
+  --card-foreground: #2a2623;
+  --popover: #ece6df;
+  --popover-foreground: #2a2623;
+  --primary: #3a3530;
+  --primary-foreground: #f5f0eb;
+  --secondary: #e8e0d8;
+  --secondary-foreground: #3a3530;
+  --muted: #e8e0d8;
+  --muted-foreground: #8c8279;
+  --accent: #e8e0d8;
+  --accent-foreground: #3a3530;
+  --destructive: #a04030;
+  --border: #d4cac0;
+  --input: #d4cac0;
+  --ring: #8c8279;
+  --chart-1: #8c8279;
+  --chart-2: #a09689;
+  --chart-3: #5c544c;
+  --chart-4: #3a3530;
+  --chart-5: #2a2623;
+  --radius: 0.375rem;
+  --sidebar: #ece6df;
+  --sidebar-foreground: #2a2623;
+  --sidebar-primary: #3a3530;
+  --sidebar-primary-foreground: #f5f0eb;
+  --sidebar-accent: #e8e0d8;
+  --sidebar-accent-foreground: #3a3530;
+  --sidebar-border: #d4cac0;
+  --sidebar-ring: #8c8279;
+}
+
+.dark {
+  --background: #1a1a22;
+  --foreground: #e0dce6;
+  --card: #22212b;
+  --card-foreground: #e0dce6;
+  --popover: #22212b;
+  --popover-foreground: #e0dce6;
+  --primary: #c4b8d9;
+  --primary-foreground: #1a1a22;
+  --secondary: #2a2834;
+  --secondary-foreground: #e0dce6;
+  --muted: #2a2834;
+  --muted-foreground: #9590a5;
+  --accent: #2e2a3a;
+  --accent-foreground: #e0dce6;
+  --destructive: #b84a4a;
+  --border: rgba(200, 190, 220, 0.12);
+  --input: rgba(200, 190, 220, 0.15);
+  --ring: #7c6f9b;
+  --chart-1: #9590a5;
+  --chart-2: #7c6f9b;
+  --chart-3: #5a5470;
+  --chart-4: #3d3852;
+  --chart-5: #2a2834;
+  --sidebar: #1e1e28;
+  --sidebar-foreground: #e0dce6;
+  --sidebar-primary: #c4b8d9;
+  --sidebar-primary-foreground: #1a1a22;
+  --sidebar-accent: #2a2834;
+  --sidebar-accent-foreground: #e0dce6;
+  --sidebar-border: rgba(200, 190, 220, 0.10);
+  --sidebar-ring: #7c6f9b;
+}
+
+/* ── Noise texture overlay ── */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0.028;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 200px 200px;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* ── Utility: subtle offset shadow (no blur) ── */
+.shadow-offset {
+  box-shadow: 2px 3px 0 rgba(42, 38, 35, 0.06);
+}
+.dark .shadow-offset {
+  box-shadow: 2px 3px 0 rgba(0, 0, 0, 0.2);
+}
+
+/* ── Scrollbar styling (subtle) ── */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted-foreground);
+}
+/* ── Login page animated backdrop ──
+   Sober helpdesk style: fine dot grid fading radially, plus a single
+   monochrome sheen drifting very slowly. No colored glow blobs. */
+.login-grid {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
+  background-size: 22px 22px;
+  opacity: 0.5;
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 42%, black 25%, transparent 78%);
+}
+
+/* Repurposed layers: one faint foreground-tinted sheen; the rest unused */
+.login-aurora {
+  position: absolute;
+  will-change: transform;
+}
+.login-aurora-1 {
+  width: 70vw; height: 70vw;
+  min-width: 560px; min-height: 560px;
+  left: 50%; top: 50%;
+  margin-left: -35vw; margin-top: -35vw;
+  border-radius: 9999px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--foreground) 7%, transparent), transparent 70%);
+  animation: login-sheen 36s ease-in-out infinite;
+}
+.login-aurora-2,
+.login-aurora-3 {
+  display: none;
+}
+
+@keyframes login-sheen {
+  0%, 100% { transform: translate3d(-6%, -4%, 0); }
+  50%      { transform: translate3d(6%, 5%, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-aurora-1 { animation: none; }
+}
+
+/* ── Shared sober backdrop for dashboard overviews ──
+   Same language as the login: faint dot grid fading radially. Apply to a
+   relatively-positioned section; content must sit above it. */
+.surface-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
+  background-size: 22px 22px;
+  opacity: 0.4;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 0%, black 20%, transparent 80%);
+}
+
+/* ── driver.js tour popover: match the warm earth/stone palette ──
+   Scoped with .devhub-tour-popover so these rules outrank the vendor
+   driver.css regardless of bundle order. No gradients: flat tokens only. */
+.driver-popover.devhub-tour-popover {
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  padding: 16px;
+}
+.driver-popover.devhub-tour-popover .driver-popover-title {
+  font-size: 0.875rem; /* text-sm */
+  font-weight: 600;    /* semibold */
+  color: var(--popover-foreground);
+}
+.driver-popover.devhub-tour-popover .driver-popover-description {
+  font-size: 0.75rem;  /* text-xs */
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+.driver-popover.devhub-tour-popover .driver-popover-progress-text {
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+}
+.driver-popover.devhub-tour-popover .driver-popover-footer button {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  padding: 5px 10px;
+  border-radius: calc(var(--radius) * 0.8);
+  text-shadow: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+/* Sober primary "next/done" button */
+.driver-popover.devhub-tour-popover .driver-popover-next-btn {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border: 1px solid transparent;
+}
+.driver-popover.devhub-tour-popover .driver-popover-next-btn:hover,
+.driver-popover.devhub-tour-popover .driver-popover-next-btn:focus {
+  background: color-mix(in srgb, var(--primary) 90%, transparent);
+  color: var(--primary-foreground);
+}
+/* Ghost prev / skip buttons */
+.driver-popover.devhub-tour-popover .driver-popover-prev-btn,
+.driver-popover.devhub-tour-popover .driver-popover-skip-btn {
+  background: transparent;
+  color: var(--muted-foreground);
+  border: 1px solid transparent;
+}
+.driver-popover.devhub-tour-popover .driver-popover-prev-btn:hover,
+.driver-popover.devhub-tour-popover .driver-popover-prev-btn:focus,
+.driver-popover.devhub-tour-popover .driver-popover-skip-btn:hover,
+.driver-popover.devhub-tour-popover .driver-popover-skip-btn:focus {
+  background: var(--accent);
+  color: var(--foreground);
+}
+/* Corner close (skip) icon button */
+.driver-popover.devhub-tour-popover .driver-popover-close-btn {
+  color: var(--muted-foreground);
+}
+.driver-popover.devhub-tour-popover .driver-popover-close-btn:hover,
+.driver-popover.devhub-tour-popover .driver-popover-close-btn:focus {
+  color: var(--popover-foreground);
+}
+/* Arrow tinted like the popover surface, one rule per facing side */
+.driver-popover.devhub-tour-popover .driver-popover-arrow-side-left {
+  border-left-color: var(--popover);
+}
+.driver-popover.devhub-tour-popover .driver-popover-arrow-side-right {
+  border-right-color: var(--popover);
+}
+.driver-popover.devhub-tour-popover .driver-popover-arrow-side-top {
+  border-top-color: var(--popover);
+}
+.driver-popover.devhub-tour-popover .driver-popover-arrow-side-bottom {
+  border-bottom-color: var(--popover);
+}

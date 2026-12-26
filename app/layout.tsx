@@ -1,37 +1,30 @@
-import type { Metadata } from "next";
-import { Inter } from "next/font/google";
-import "./globals.css";
-import { ThemeProvider } from "next-themes";
-import { Toaster } from "@/components/ui/sonner";
-
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
-});
+import type { Metadata, Viewport } from 'next'
+import '@fontsource-variable/archivo/standard.css'
+import '@fontsource-variable/manrope'
+import './globals.css'
+import './entry.css'
+import './queue.css'
+import './issue.css'
+import './people.css'
+import './discussion.css'
+import './archive.css'
+import './insights.css'
 
 export const metadata: Metadata = {
-  title: "ZeroDown Hub",
-  description: "Internal development panel",
-};
-
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+  title: 'Bug Panel · GoBig Studios',
+  description: 'Report issues and verify fixes with the GoBig Studios team.',
+  robots: { index: false, follow: false },
+}
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' }
+const themeScript =
+  "try{if(localStorage.getItem('gb-qa-mode')==='dark')document.documentElement.classList.add('dark')}catch{}"
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" suppressHydrationWarning>
-      <body className={`${inter.className} antialiased`}>
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="dark"
-          enableSystem
-          disableTransitionOnChange
-        >
-          {children}
-          <Toaster position="bottom-right" />
-        </ThemeProvider>
-      </body>
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body>{children}</body>
     </html>
-  );
+  )
 }
