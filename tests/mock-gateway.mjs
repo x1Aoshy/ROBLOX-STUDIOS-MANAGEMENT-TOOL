@@ -16,6 +16,7 @@ const staff = { id: 'fixture', username: 'Fixture', role: 'Developer' }
 const tester = { id: 'tester', username: 'MockTester', role: 'Tester' }
 let digest = await argonHash('fixture-password-initial', { algorithm: 2 })
 const sessions = new Map()
+const evidence = new Map()
 const used = new Set()
 const denied = () => Response.json({ error: 'Sign in to continue.', status: 401 })
 const identity = (person) =>
@@ -61,6 +62,16 @@ globalThis.fetch = async (input, options) => {
   const person = sessions.get(args.session)
   if (!person) return denied()
   if (cmd === 'me') return identity(person)
+  if (cmd === 'comment' && args.id === 918 && args.files?.length) {
+    if (args.evidence || args.files.some((f) => !f.data || f.data.startsWith('data:')))
+      throw Error('Unvalidated media')
+    evidence.set(args.session, args.files)
+    return Response.json({ issue: { id: 918, stored: args.files.length } })
+  }
+  if (cmd === 'attachment' && args.id === 918) {
+    const item = evidence.get(args.session)?.[args.slot - 1]
+    return Response.json(item ?? { error: 'Missing file', status: 404 })
+  }
   if (cmd === 'logout') {
     sessions.delete(args.session)
     return Response.json({})

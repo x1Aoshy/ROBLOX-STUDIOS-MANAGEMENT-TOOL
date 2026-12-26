@@ -2,7 +2,7 @@ import type { NextConfig } from 'next'
 const config: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
-  serverExternalPackages: ['@node-rs/argon2'],
+  serverExternalPackages: ['@node-rs/argon2', 'mediabunny'],
   outputFileTracingExcludes: { '/*': ['./legacy/**/*', './.scratch/**/*'] },
   async headers() {
     return [
@@ -12,7 +12,7 @@ const config: NextConfig = {
           {
             key: 'Content-Security-Policy',
             value:
-              "base-uri 'none'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob:; form-action 'self'",
+              "base-uri 'none'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob:; media-src 'self' data: blob:; form-action 'self'",
           },
           { key: 'Referrer-Policy', value: 'no-referrer' },
           { key: 'X-Robots-Tag', value: 'noindex, nofollow' },

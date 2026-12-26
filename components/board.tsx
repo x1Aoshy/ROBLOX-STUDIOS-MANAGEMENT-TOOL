@@ -11,9 +11,22 @@ import {
   ArrowUpRight,
   CloudOff,
   PanelTop,
+  Gamepad2,
 } from 'lucide-react'
 
-import { issueNumber, gameInHash, workspaceHash, workspacePage, type Page } from '@/lib/destination'
+import {
+  issueNumber,
+  gameInHash,
+  messageInHash,
+  playtestInHash,
+  releaseInHash,
+  studioHref,
+  workspaceHash,
+  workspacePage,
+  type Page,
+} from '@/lib/destination'
+import { Notifications, TesterHistory } from './inbox'
+import { Playtests } from './playtests'
 import { toast } from 'sonner'
 import { Brand } from './brand'
 import { ThemeToggle } from './theme-toggle'
@@ -28,6 +41,7 @@ import type { Send, Viewer, Person } from '@/lib/model'
 
 const links = [
   ['Issues', '', Bug],
+  ['Playtests', '#playtests', Gamepad2],
   ['Insights', '#insights', ChartNoAxesCombined],
   ['Discussion', '#discussion', MessagesSquare],
   ['Testers', '#testers', Users],
@@ -36,12 +50,14 @@ type Account = { viewer: Viewer; members: Person[] }
 type TicketId = number | 'new'
 function Header({
   game,
+  release,
   send,
   viewer,
   page,
   signOut,
 }: {
   game: string
+  release?: string
   send: Send
   viewer: Viewer
   page: Page
@@ -50,6 +66,7 @@ function Header({
   const menu = useRef<HTMLDetailsElement>(null)
   const [settings, setSettings] = useState(false)
   const [busy, setBusy] = useState(false)
+  const studio = studioHref(game, release, page === '#playtests')
   useEffect(() => {
     const outside = (e: Event) => {
       if (menu.current && !menu.current.contains(e.target as Node)) menu.current.open = false
@@ -93,6 +110,7 @@ function Header({
           )}
         </nav>
         <footer className="app-account">
+          <Notifications send={send} />
           {viewer.owner && (
             <a
               aria-label="History archive"
@@ -105,12 +123,7 @@ function Header({
             </a>
           )}
           {viewer.role !== 'Tester' && (
-            <a
-              className="rail-action"
-              aria-label="Studio panel"
-              title="Studio panel"
-              href={'https://panel.gobigstudios.org/' + (game ? '#overview?game=' + game : '')}
-            >
+            <a className="rail-action" aria-label="Studio panel" title="Studio panel" href={studio}>
               <PanelTop size={19} />
             </a>
           )}
@@ -137,6 +150,7 @@ function Header({
                 </a>
               )}
               <ThemeToggle />
+              <TesterHistory send={send} personal={viewer.role === 'Tester'} game={game} />
               {viewer.role === 'Tester' && (
                 <button
                   onClick={() => {
@@ -150,7 +164,7 @@ function Header({
                 </button>
               )}
               {viewer.role !== 'Tester' && (
-                <a href={'https://panel.gobigstudios.org/' + (game ? '#overview?game=' + game : '')}>
+                <a href={studio}>
                   Studio panel <ArrowUpRight size={17} />
                 </a>
               )}
@@ -203,6 +217,10 @@ export function Board({
   const { viewer, members } = account
   const [page, setPage] = useState<Page>(() => currentPage(viewer))
   const [game, chooseGame] = useState(() => gameInHash(location.hash) ?? '')
+  const [message, highlight] = useState(() => messageInHash(location.hash))
+  const [playtest, routeToPlaytest] = useState(() => playtestInHash(location.hash))
+  const [release, routeToRelease] = useState(() => releaseInHash(location.hash))
+  const [playtestRoute, setPlaytestRoute] = useState(0)
   const [issue, setIssue] = useState<TicketId | undefined>(() => issueNumber(location.hash))
   const [revision, setRevision] = useState(0)
   const [offline, setOffline] = useState(() => !navigator.onLine)
@@ -214,7 +232,7 @@ export function Board({
       toast.info('Finishing your changes…')
       return false
     }
-    return !dirty.current || window.confirm('Discard unsaved changes to this ticket?')
+    return !dirty.current || window.confirm('Discard unsaved changes?')
   }
   const markDirty = (value: boolean) => {
     dirty.current = value
@@ -229,12 +247,24 @@ export function Board({
   }
   function setGame(id: string) {
     chooseGame(id)
+    highlight(undefined)
+    routeToPlaytest(undefined)
+    routeToRelease(undefined)
     if (!issue) remember(workspaceHash(page, id))
+  }
+  function selectRelease(id: string, version?: string, keepPlaytest = false) {
+    chooseGame(id)
+    routeToRelease(version)
+    if (!keepPlaytest) {
+      routeToPlaytest(undefined)
+      if (!issue) remember(workspaceHash('#playtests', id) + (version ? '&release=' + version : ''))
+    }
   }
   function show(id?: TicketId, force = false) {
     if (id === issue) return true
     if (!force && !confirmLeave()) return false
-    const hash = typeof id === 'number' ? '#issue=' + id : workspaceHash(page, game)
+    const focus = playtest ? '&playtest=' + playtest : release ? '&release=' + release : ''
+    const hash = typeof id === 'number' ? '#issue=' + id : workspaceHash(page, game) + focus
     remember(hash, typeof id === 'number' && !page && !issue)
     setIssue(id)
     if (!id && typeof issue === 'number') {
@@ -256,6 +286,10 @@ export function Board({
       }
       savedHash.current = location.hash
       const ticket = issueNumber(location.hash)
+      highlight(messageInHash(location.hash))
+      routeToPlaytest(playtestInHash(location.hash))
+      routeToRelease(releaseInHash(location.hash))
+      setPlaytestRoute((n) => n + 1)
       setPage(currentPage(viewer))
       if (!ticket) chooseGame(gameInHash(location.hash) ?? '')
       setIssue(ticket)
@@ -300,7 +334,7 @@ export function Board({
         Skip to content
       </a>
       <Header
-        {...{ viewer, page, game, send }}
+        {...{ viewer, page, game, send, release }}
         signOut={async () => {
           if (confirmLeave()) await signOut()
         }}
@@ -323,13 +357,30 @@ export function Board({
               </a>
             )}
           </>
+        ) : page === '#playtests' ? (
+          <Playtests
+            key={playtestRoute}
+            {...{
+              send,
+              game,
+              viewer,
+              markDirty,
+              markBusy,
+              confirmLeave,
+              setGame,
+              playtest,
+              release,
+              selectRelease,
+            }}
+            open={show}
+          />
         ) : page === '#testers' && viewer.role === 'Admin' ? (
           <People send={send} />
         ) : page === '#discussion' ? (
-          <Discussion {...{ game, setGame, viewer, send }} />
+          <Discussion {...{ game, setGame, viewer, send, members, message }} />
         ) : (
           <Queue
-            {...{ game, setGame, viewer, send, revision, selected }}
+            {...{ game, setGame, viewer, send, revision, selected, members }}
             create={() => show('new')}
             open={show}
             close={() => show()}

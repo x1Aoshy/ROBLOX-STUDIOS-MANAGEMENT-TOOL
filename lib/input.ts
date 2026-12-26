@@ -12,7 +12,21 @@ const password = z
   .refine((s) => s.trim().length >= 12 && !s.includes('\0'))
 const plain = short.min(1)
 const detail = short.max(2000)
-const evidence = z.string().max(2_800_000).startsWith('data:image/').optional()
+const legacyImage = z.string().max(2_800_000).startsWith('data:image/')
+const file = z
+  .string()
+  .max(3_466_720)
+  .regex(/^data:(?:image\/(?:png|webp|jpeg)|video\/(?:mp4|webm));base64,/)
+const evidence = z
+  .union([
+    legacyImage,
+    z
+      .array(file)
+      .min(1)
+      .max(4)
+      .refine((files) => files.filter((item) => item.startsWith('data:video/')).length <= 1),
+  ])
+  .optional()
 const caseId = { id }
 const status = z.enum(statuses)
 const kind = z.enum(kinds)
@@ -41,7 +55,46 @@ const report = z.strictObject({
   build: short.max(60),
   evidence,
 })
+const playtests = { action: z.literal('playtests'), game }
+const playtestRequest = z.discriminatedUnion('op', [
+  z.strictObject({ ...playtests, op: z.literal('list') }),
+  z.strictObject({ ...playtests, op: z.enum(['link', 'unlink']), release: z.uuid(), ticket: id }),
+  z.strictObject({
+    ...playtests,
+    op: z.literal('schedule'),
+    release: z.uuid(),
+    name: short.min(3).max(80),
+    goal: short.min(5).max(1000),
+    startsAt: z.iso.datetime({ offset: true }),
+    testers: z
+      .array(z.uuid())
+      .min(1)
+      .max(32)
+      .refine((ids) => new Set(ids).size === ids.length),
+  }),
+  z.strictObject({ ...playtests, op: z.literal('close'), sessionId: z.uuid() }),
+  z
+    .strictObject({
+      ...playtests,
+      op: z.literal('result'),
+      sessionId: z.uuid(),
+      verdict: z.enum(['pass', 'fail']),
+      note: short.max(1000),
+    })
+    .refine((v) => v.verdict === 'pass' || v.note.length >= 3),
+])
 export const command = z.discriminatedUnion('action', [
+  playtestRequest,
+  z.strictObject({ action: z.literal('similar'), game, title: short.min(3).max(140) }),
+  z.strictObject({
+    action: z.literal('history'),
+    tester: z.uuid().optional(),
+    game: game.optional(),
+    page: z.number().int().min(0).max(100000),
+  }),
+  z
+    .strictObject({ action: z.literal('notices'), id: id.optional(), all: z.literal(true).optional() })
+    .refine((v) => !v.all || !v.id),
   z.strictObject({ action: z.enum(['me', 'team', 'logout', 'archive']) }),
   z.strictObject({ action: z.literal('insights'), game: game.optional() }),
   z.strictObject({

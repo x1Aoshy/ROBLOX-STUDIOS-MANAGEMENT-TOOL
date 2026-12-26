@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import Image from 'next/image'
+import { QuickAction, type QuickAccess } from './quick-action'
 import {
   AlertCircle,
   ArrowDown,
@@ -44,6 +45,7 @@ import {
   pageSize,
   type Filters,
   type Viewer,
+  type Person,
   type Ticket,
   type Stage,
   type TicketList,
@@ -52,6 +54,7 @@ import {
 
 type Props = {
   viewer: Viewer
+  members: Person[]
   send: Send
   create: () => boolean
   open: (id: number) => boolean
@@ -529,12 +532,14 @@ function Issue({ item, open, now }: { item: Ticket; open: Props['open']; now: nu
 }
 
 function Columns({
+  access,
   list,
   status,
   open,
   now,
 }: {
   list: TicketList
+  access: QuickAccess
   status?: Stage
   open: Props['open']
   now: number
@@ -554,7 +559,9 @@ function Columns({
               </h2>
               <div>
                 {items.map((item) => (
-                  <Issue key={item.id} item={item} open={open} now={now} />
+                  <QuickAction key={item.id} item={item} access={access}>
+                    <Issue item={item} open={open} now={now} />
+                  </QuickAction>
                 ))}
                 {!items.length && <p>{list.counts[s] ? 'None on this page' : 'No issues'}</p>}
               </div>
@@ -567,6 +574,7 @@ function Columns({
 
 export function Queue({
   viewer,
+  members,
   send,
   create,
   open,
@@ -590,6 +598,7 @@ export function Queue({
   const sidebar = useRef<HTMLDivElement>(null)
   const active = useMemo(() => ({ ...filters, game: game || undefined }), [filters, game])
   const { response, refresh, refreshing } = useIssues(send, active, revision)
+  const access = { send, viewer, members, refresh }
   const list = response?.list
   const pages = list ? Math.max(1, Math.ceil(list.total / pageSize)) : 0
   const currentGame = games.find((g) => g.id === game)
@@ -939,14 +948,13 @@ export function Queue({
             </div>
           ) : list?.items.length ? (
             board ? (
-              <Columns {...{ list, open, now: response.at, status: filters.status }} />
+              <Columns {...{ list, open, access, now: response.at, status: filters.status }} />
             ) : (
               <div className="qb-rows">
                 {list.items.map((item) => (
-                  <TicketRow
-                    {...{ item, open, selected, now: response.at, allGames: !game }}
-                    key={item.id}
-                  />
+                  <QuickAction key={item.id} access={access} item={item} active={selected === item.id}>
+                    <TicketRow {...{ item, open, selected, now: response.at, allGames: !game }} />
+                  </QuickAction>
                 ))}
               </div>
             )

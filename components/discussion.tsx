@@ -10,9 +10,12 @@ import {
   SendHorizontal,
   Users,
 } from 'lucide-react'
-import { games, type ChatMessage, type Send, type Viewer } from '@/lib/model'
+import { games, type ChatMessage, type Send, type Viewer, type Person } from '@/lib/model'
+import { MentionBox, MentionText } from './social'
 
 type Props = {
+  members: Person[]
+  message?: number
   viewer: Viewer
   game: string
   setGame: (id: string) => void
@@ -37,7 +40,8 @@ function merge(feed: Feed | undefined, page: ChatMessage[], before?: number): Fe
 
 type RoomProps = Omit<Props, 'setGame'> & { draft: string; write: (value: string) => void }
 
-function Room({ viewer, game, send, draft, write }: RoomProps) {
+function Room({ viewer, game, send, draft, write, members, message }: RoomProps) {
+  const highlighted = message
   const [feed, setFeed] = useState<Feed>()
   const [posting, setPosting] = useState(false)
   const [older, setOlder] = useState<number>()
@@ -71,6 +75,15 @@ function Room({ viewer, game, send, draft, write }: RoomProps) {
         target === 'bottom' ? box.scrollHeight : target.top + box.scrollHeight - target.height
     scroll.current = null
   }, [feed])
+  const visited = useRef<number | undefined>(undefined)
+  useLayoutEffect(() => {
+    if (!message || !feed || visited.current === message) return
+    const row = document.getElementById('chat-' + message)
+    if (row) {
+      row.scrollIntoView({ block: 'center' })
+      visited.current = message
+    }
+  }, [feed, message])
 
   const read = useEffectEvent(() => send({ action: 'chat', game }))
   const update = useEffectEvent((page: ChatMessage[]) => apply(page))
@@ -86,6 +99,12 @@ function Room({ viewer, game, send, draft, write }: RoomProps) {
         const result = await read()
         if (!active) return
         if (result.messages) {
+          if (message && visited.current !== message && !result.messages.some((m) => m.id === message)) {
+            const older = await send({ action: 'chat', game, before: message + 1 })
+            if (!active) return
+            if (older.messages?.some((m) => m.id === message)) update(older.messages)
+            else visited.current = message
+          }
           update(result.messages)
           setReadError('')
         } else setReadError(result.error || 'Could not load the discussion.')
@@ -106,7 +125,7 @@ function Room({ viewer, game, send, draft, write }: RoomProps) {
       document.removeEventListener('visibilitychange', sync)
       window.removeEventListener('focus', sync)
     }
-  }, [game, retry])
+  }, [game, retry, message, send])
 
   async function history(before: number) {
     if (older) return
@@ -185,7 +204,12 @@ function Room({ viewer, game, send, draft, write }: RoomProps) {
               const date = day.format(stamp)
               const gap = feed.gaps.includes(message.id)
               return (
-                <div className="qd-line" key={message.id}>
+                <div
+                  className="qd-line"
+                  key={message.id}
+                  id={'chat-' + message.id}
+                  data-highlight={message.id === highlighted || undefined}
+                >
                   {gap && (
                     <button
                       type="button"
@@ -211,7 +235,9 @@ function Room({ viewer, game, send, draft, write }: RoomProps) {
                           {clock.format(stamp)}
                         </time>
                       </header>
-                      <p dir="auto">{message.note}</p>
+                      <p dir="auto">
+                        <MentionText text={message.note} />
+                      </p>
                     </div>
                   </article>
                 </div>
@@ -240,9 +266,11 @@ function Room({ viewer, game, send, draft, write }: RoomProps) {
           </p>
         )}
         <div>
-          <textarea
+          <MentionBox
+            people={[...members, ...(feed?.rows.map((m) => m.actor) ?? [])]}
+            self={viewer.id}
             value={draft}
-            onChange={(e) => write(e.target.value)}
+            write={write}
             readOnly={posting}
             onKeyDown={(e) => {
               if (
@@ -256,7 +284,7 @@ function Room({ viewer, game, send, draft, write }: RoomProps) {
               }
             }}
             aria-label="Message the team"
-            placeholder="Write a message…"
+            placeholder="Write a message or @mention…"
             maxLength={limit}
             rows={2}
           />
@@ -284,7 +312,7 @@ function Room({ viewer, game, send, draft, write }: RoomProps) {
   )
 }
 
-export function Discussion({ viewer, game, setGame, send }: Props) {
+export function Discussion({ viewer, game, setGame, send, members, message }: Props) {
   const selected = games.find((g) => g.id === game) ?? games[0]
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   return (
@@ -309,7 +337,9 @@ export function Discussion({ viewer, game, setGame, send }: Props) {
       </div>
       <div className="qd-panel">
         <Room
-          key={selected.id}
+          key={selected.id + ':' + (message ?? '')}
+          members={members}
+          message={message}
           game={selected.id}
           send={send}
           viewer={viewer}

@@ -14,6 +14,7 @@ import {
   errorResponse,
 } from '@/lib/server'
 import { token, digest, storePassword, matchesPassword, screenshot } from '@/lib/security'
+import { filesForStorage } from '@/lib/evidence'
 
 export const runtime = 'nodejs'
 const json = (data: unknown, status = 200) =>
@@ -21,7 +22,7 @@ const json = (data: unknown, status = 200) =>
 export async function POST(request: Request) {
   try {
     origin(request)
-    const input = parseAction(await readBody(request))
+    const input = parseAction(await readBody(request, 4_100_000))
     if (input.action === 'login') {
       const lookup = await rpc('lookup', { source: client(request), username: input.username })
       if (!(await matchesPassword(lookup.digest, input.password)) || !lookup.id)
@@ -88,6 +89,14 @@ export async function POST(request: Request) {
       const item = input.action === 'create' ? input.report : input
       if (item.evidence) {
         await rpc('me', { session: sid })
+        if (Array.isArray(item.evidence)) {
+          const files = await filesForStorage(item.evidence)
+          const payload =
+            input.action === 'create'
+              ? { report: { ...input.report, evidence: undefined } }
+              : { id: input.id, note: input.note }
+          return json(await rpc(input.action, { ...payload, files, session: sid }))
+        }
         const image = await screenshot(item.evidence)
         if (input.action === 'create')
           return json(

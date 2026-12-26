@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
+import { TesterHistory } from './inbox'
 import {
   AlertCircle,
   ArrowUpRight,
@@ -473,7 +474,13 @@ export function People({ send }: { send: Send }) {
                 <article key={t.id} className="qp-row">
                   <h2>
                     <span aria-hidden="true">{t.username.slice(0, 2).toUpperCase()}</span>
-                    {t.username}
+                    {t.lastSeen ? (
+                      <TesterHistory send={send} tester={t.id}>
+                        {t.username}
+                      </TesterHistory>
+                    ) : (
+                      t.username
+                    )}
                   </h2>
                   <span data-status={t.status}>{t.status}</span>
                   <div>

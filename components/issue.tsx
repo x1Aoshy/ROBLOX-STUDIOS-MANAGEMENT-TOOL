@@ -1,6 +1,8 @@
 'use client'
 
 import { toast } from 'sonner'
+import { Attachments, Files, evidence } from './attachments'
+import { MentionBox, MentionText, Similar } from './social'
 import * as Dialog from '@radix-ui/react-dialog'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type FormEvent } from 'react'
 import {
@@ -14,7 +16,6 @@ import {
   ChevronDown,
   CircleAlert,
   ClipboardList,
-  ImagePlus,
   Lightbulb,
   Link2,
   LoaderCircle,
@@ -73,103 +74,16 @@ function text(data: FormData, key: string) {
   return String(data.get(key) ?? '').trim()
 }
 
-function Screenshot({ track }: { track?: Track }) {
-  const input = useRef<HTMLInputElement>(null)
-  const [preview, setPreview] = useState('')
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
-  function clear() {
-    if (input.current) input.current.value = ''
-    track?.('file', false)
-    setPreview('')
-    setError('')
-  }
-  async function select(file: File) {
-    track?.('file', true)
-    setLoading(true)
-    setError('')
-    setPreview('')
-    try {
-      if (
-        !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) ||
-        !file.size ||
-        file.size > 2 * 1024 * 1024
-      )
-        throw Error('Choose a PNG, JPEG or WebP screenshot up to 2 MB.')
-      const url = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result))
-        reader.onerror = () => reject(Error('Could not read the file. Choose another screenshot.'))
-        reader.readAsDataURL(file)
-      })
-      const img = new Image()
-      img.src = url
-      await img.decode().catch(() => {
-        throw Error('Could not open this image. Choose another screenshot.')
-      })
-      setPreview(url)
-    } catch (err) {
-      clear()
-      setError(err instanceof Error ? err.message : 'Could not open this image.')
-    } finally {
-      setLoading(false)
-    }
-  }
-  return (
-    <div className="qi-attachment">
-      <input
-        ref={input}
-        type="file"
-        hidden
-        accept="image/png,image/jpeg,image/webp"
-        onChange={(e) => {
-          const file = e.currentTarget.files?.[0]
-          if (file) void select(file)
-        }}
-      />
-      <input type="hidden" name="evidence" value={preview} />
-      {preview ? (
-        <div className="qi-preview">
-          {/* eslint-disable-next-line @next/next/no-img-element -- local data URL */}
-          <img src={preview} alt="Attached screenshot" />
-          <button type="button" className="qi-icon" onClick={clear} aria-label="Remove screenshot">
-            <X />
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          className="qi-attach"
-          aria-label={loading ? 'Checking screenshot' : 'Add screenshot. PNG, JPEG or WebP up to 2 MB'}
-          title="Add screenshot · PNG, JPEG or WebP up to 2 MB"
-          disabled={loading}
-          data-loading={loading}
-          onClick={() => input.current?.click()}
-        >
-          <ImagePlus />
-          <span>{loading ? 'Checking image…' : 'Add screenshot'}</span>{' '}
-          <small>PNG, JPEG or WebP · 2 MB max</small>
-        </button>
-      )}
-      {error && (
-        <div className="qi-error" role="alert">
-          {error}{' '}
-          <button type="button" onClick={clear}>
-            Dismiss
-          </button>
-        </div>
-      )}
-    </div>
-  )
-}
-
 function Create({
   game,
   viewer,
+  send,
   submit,
   track,
-}: Pick<Props, 'game' | 'viewer'> & { submit: Submit; track: Track }) {
+}: Pick<Props, 'game' | 'viewer' | 'send'> & { submit: Submit; track: Track }) {
   const [kind, setKind] = useState<Kind>('Bug')
+  const [selected, setSelected] = useState(game)
+  const [title, setTitle] = useState('')
   function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
@@ -186,7 +100,7 @@ function Create({
         steps: kind === 'Bug' ? text(data, 'steps') : '',
         expected: kind === 'Bug' ? text(data, 'expected') : '',
         actual: kind === 'Bug' ? text(data, 'actual') : '',
-        evidence: text(data, 'evidence') || undefined,
+        evidence: evidence(data),
       },
     })
   }
@@ -216,7 +130,7 @@ function Create({
         </fieldset>
         <label>
           Experience
-          <select name="game" required defaultValue={games.some((g) => g.id === game) ? game : ''}>
+          <select name="game" required value={selected} onChange={(e) => setSelected(e.target.value)}>
             <option disabled value="">
               Choose an experience
             </option>
@@ -231,6 +145,8 @@ function Create({
           Title
           <input
             name="title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
             required
             minLength={3}
             maxLength={140}
@@ -243,6 +159,7 @@ function Create({
             }
           />
         </label>
+        <Similar game={selected} title={title} send={send} />
         <label>
           Description
           <textarea
@@ -307,7 +224,7 @@ function Create({
             </label>
           </div>
         </details>
-        <Screenshot />
+        <Attachments track={track} />
       </div>
       <footer className="qi-footer">
         <Dialog.Close asChild>
@@ -621,7 +538,10 @@ function Activity({ ticket, viewer }: Pick<DetailProps, 'ticket' | 'viewer'>) {
                 {event.action !== 'comment' && actions[event.action]}
                 <Stamp value={event.at} />
               </div>
-              {event.note && <p>{event.note}</p>}
+              {event.note && (
+                <p>{event.action === 'comment' ? <MentionText text={event.note} /> : event.note}</p>
+              )}
+              {!!event.files?.length && <Files id={event.id} files={event.files} />}
               {event.image && (
                 <a
                   href={'/api/evidence/' + event.id}
@@ -646,10 +566,12 @@ function Activity({ ticket, viewer }: Pick<DetailProps, 'ticket' | 'viewer'>) {
 
 function Composer({
   ticket,
+  members,
+  viewer,
   submit,
   track,
   jump,
-}: Pick<DetailProps, 'ticket' | 'submit' | 'track'> & { jump: () => void }) {
+}: Pick<DetailProps, 'ticket' | 'submit' | 'track' | 'members' | 'viewer'> & { jump: () => void }) {
   const [reset, setReset] = useState(0)
   const [note, setNote] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
@@ -660,7 +582,7 @@ function Composer({
       action: 'comment',
       id: ticket.id,
       note: note.trim(),
-      evidence: text(data, 'evidence') || undefined,
+      evidence: evidence(data),
     })
     if (!ok) return
     setReset((n) => n + 1)
@@ -674,19 +596,21 @@ function Composer({
   }
   return (
     <form className="qi-composer" onSubmit={comment}>
-      <Screenshot key={reset} track={track} />
-      <textarea
-        ref={input}
+      <Attachments key={reset} track={track} />
+      <MentionBox
+        input={input}
+        people={[ticket.reporter, ...members, ...ticket.activity.map((e) => e.actor)]}
+        self={viewer.id}
         name="note"
         aria-label="Add a comment"
         rows={1}
         required
         maxLength={2000}
-        placeholder="Add a comment…"
+        placeholder="Comment or @mention…"
         value={note}
-        onChange={(e) => {
-          setNote(e.target.value)
-          track('comment', !!e.target.value)
+        write={(text) => {
+          setNote(text)
+          track('comment', !!text)
         }}
       />
       <button
@@ -887,7 +811,7 @@ function Content(props: Presentation) {
   const submit: Submit = async (form, action) => {
     if (writing.current) return false
     if (form.querySelector('[data-loading=true], .qi-error')) {
-      setError('Finish attaching the screenshot or dismiss the image error first.')
+      setError('Finish preparing your files or dismiss the attachment error first.')
       return false
     }
     for (const field of form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(

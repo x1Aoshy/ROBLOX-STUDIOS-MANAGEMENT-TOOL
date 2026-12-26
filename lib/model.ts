@@ -30,7 +30,7 @@ export type ReportInput = {
   expected: string
   actual: string
   build: string
-  evidence?: string
+  evidence?: string | string[]
 }
 export type Ticket = {
   id: number
@@ -58,6 +58,7 @@ export type EventRow = {
   action: 'comment' | 'change' | 'vote' | 'created'
   note: string
   image: boolean
+  files?: Attachment[]
 }
 export type TicketDetail = Ticket &
   Omit<ReportInput, 'evidence'> & { activity: EventRow[]; vote: 'pass' | 'fail' | null }
@@ -113,10 +114,14 @@ export type IssueAction =
       dueDate?: string | null
       note?: string
     }
-  | { action: 'comment'; id: number; note: string; evidence?: string }
+  | { action: 'comment'; id: number; note: string; evidence?: string | string[] }
   | { action: 'vote'; id: number; round: number; verdict: 'pass' | 'fail'; note: string }
 export type RequestAction =
   | IssueAction
+  | { action: 'similar'; game: string; title: string }
+  | { action: 'notices'; id?: number; all?: true }
+  | { action: 'history'; tester?: string; game?: string; page: number }
+  | ({ action: 'playtests'; game: string } & PlaytestAction)
   | { action: 'me' | 'logout' | 'team' | 'archive' }
   | { action: 'migrate'; ref: string; game: string; title: string; description: string }
   | { action: 'insights'; game?: string }
@@ -128,7 +133,72 @@ export type RequestAction =
   | { action: 'chat'; game: string; before?: number }
   | { action: 'post'; game: string; note: string }
 export type ChatMessage = { id: number; actor: Person; at: string; note: string }
+export type Attachment = {
+  slot: number
+  bytes: number
+  mime: 'image/webp' | 'video/mp4' | 'video/webm'
+}
+export type Notice = {
+  id: number
+  game: string
+  issue: number | null
+  message: number | null
+  actor: string
+  kind: 'mention' | 'assignment'
+  title: string
+  at: string
+  read: boolean
+}
+export type IssueSummary = Pick<Ticket, 'id' | 'title' | 'status'>
+export type QAHistory = {
+  tester: string | null
+  people: Person[]
+  reported: number
+  passed: number
+  failed: number
+  total: number
+  entries: {
+    event: number
+    issue: number
+    title: string
+    game: string
+    at: string
+    action: 'report' | 'pass' | 'fail'
+    note: string | null
+  }[]
+}
+export type PlaytestAction =
+  | { op: 'list' }
+  | { op: 'link' | 'unlink'; release: string; ticket: number }
+  | { op: 'schedule'; release: string; name: string; goal: string; startsAt: string; testers: string[] }
+  | { op: 'close'; sessionId: string }
+  | { op: 'result'; sessionId: string; verdict: 'pass' | 'fail'; note: string }
+export type PlaytestData = {
+  releases: {
+    id: string
+    version: string
+    title: string
+    publishedAt: string | null
+    tickets: (IssueSummary & { priority: Priority })[]
+  }[]
+  sessions: {
+    id: string
+    release: string
+    name: string
+    goal: string
+    startsAt: string
+    closedAt: string | null
+    testers: { id: string; username: string; verdict: 'pass' | 'fail' | null; note: string | null }[]
+  }[]
+  testers: { id: string; username: string }[]
+}
 export type Reply = {
+  assignments?: { id: string; game: string; version: string; name: string; startsAt: string }[]
+  notices?: Notice[]
+  unread?: number
+  history?: QAHistory
+  playtests?: PlaytestData
+  similar?: IssueSummary[]
   prior?: 'staff' | 'tester' | 'out' | 'tester-out'
   changed?: boolean
   archive?: ArchivedIssue[]

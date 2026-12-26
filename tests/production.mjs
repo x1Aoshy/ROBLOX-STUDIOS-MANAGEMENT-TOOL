@@ -82,12 +82,14 @@ function call(path, headers = {}, body) {
         agent: false,
       },
       (res) => {
-        let text = ''
-        res.setEncoding('utf8')
+        const chunks = []
         res.on('data', (value) => {
-          text += value
+          chunks.push(value)
         })
-        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text }))
+        res.on('end', () => {
+          const bytes = Buffer.concat(chunks)
+          resolve({ status: res.statusCode, headers: res.headers, text: bytes.toString('utf8'), bytes })
+        })
         res.on('error', reject)
       },
     )
@@ -154,6 +156,68 @@ for (const destination of ['game=10773445147', 'issue=42']) {
     assert.equal((await api('me', pair(login))).status, 401)
   })
 }
+
+test('handoff preserves a scoped release and highlighted discussion message', async () => {
+  for (const target of [
+    '#playtests?game=10773445147',
+    '#playtests?game=10773445147&release=8311f56a-aad9-45bd-b2ba-61fc72772f52',
+    '#discussion?game=10773445147&message=12',
+  ]) {
+    const handoff = await start('?target=' + encodeURIComponent(target))
+    assert.equal((await accept(handoff)).headers.location, bugs + '/' + target)
+  }
+})
+
+test('only a live session can submit, read and seek uploaded evidence', async () => {
+  const { default: sharp } = await import('sharp')
+  const { BufferTarget, EncodedPacket, EncodedVideoPacketSource, Output, WebMOutputFormat } =
+    await import('mediabunny')
+  const picture = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#651eff' } })
+    .webp()
+    .toBuffer()
+  const startCode = picture.indexOf('VP8 ')
+  const frame = picture.subarray(startCode + 8, startCode + 8 + picture.readUInt32LE(startCode + 4))
+  const out = new Output({ format: new WebMOutputFormat(), target: new BufferTarget() })
+  const track = new EncodedVideoPacketSource('vp8')
+  out.addVideoTrack(track)
+  await out.start()
+  await track.add(new EncodedPacket(frame, 'key', 0, 1), {
+    decoderConfig: { codec: 'vp8', codedWidth: 64, codedHeight: 64 },
+  })
+  await track.add(new EncodedPacket(frame, 'key', 1, 1))
+  await out.finalize()
+  const image = 'data:image/webp;base64,' + picture.toString('base64')
+  const video = 'data:video/webm;base64,' + Buffer.from(out.target.buffer).toString('base64')
+  const note = {
+    action: 'comment',
+    id: 918,
+    note: 'Screenshot and video',
+    evidence: [image, video, image],
+  }
+  const src = '/api/evidence/918?slot='
+  assert.equal((await call(src + '2')).status, 401)
+  assert.equal((await api(note)).status, 401)
+  const signedIn = await accept(await start())
+  const sid = pair(cookie(signedIn, session))
+  assert.equal((await api({ ...note, evidence: ['data:video/mp4;base64,AAAA'] }, sid)).status, 400)
+  const result = await api(note, sid)
+  assert.equal(result.status, 200)
+  assert.equal(JSON.parse(result.text).issue.stored, 3)
+  assert.equal((await call(src + '4', { cookie: sid })).status, 404)
+  assert.equal((await call(src + '0', { cookie: sid })).status, 404)
+  assert.equal((await call(src + '3', { cookie: sid })).headers['content-type'], 'image/webp')
+  const clip = await call(src + '2', { cookie: sid, range: 'bytes=0-3' })
+  assert.equal(clip.status, 206)
+  assert.match(clip.headers['content-range'], /^bytes 0-3\/\d+$/)
+  assert.equal(clip.headers['content-type'], 'video/webm')
+  assert.deepEqual(clip.bytes, Buffer.from('1a45dfa3', 'hex'))
+  assert.match(clip.headers['cache-control'], /private.*no-store/)
+  assert.equal(clip.headers['cross-origin-resource-policy'], 'same-origin')
+  assert.equal(clip.headers['x-content-type-options'], 'nosniff')
+  assert.equal((await call(src + '2', { cookie: sid, range: 'bytes=999999-' })).status, 416)
+  await api('logout', sid)
+  assert.equal((await call(src + '1', { cookie: sid })).status, 401)
+})
 
 test('handoff requires the panel origin and the matching browser', async () => {
   const first = await start()

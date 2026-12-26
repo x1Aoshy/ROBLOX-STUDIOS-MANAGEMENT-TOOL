@@ -11,6 +11,8 @@ import './people.css'
 import './discussion.css'
 import './archive.css'
 import './insights.css'
+import './tools.css'
+import './playtests.css'
 
 export const metadata: Metadata = {
   title: 'Bug Panel · GoBig Studios',

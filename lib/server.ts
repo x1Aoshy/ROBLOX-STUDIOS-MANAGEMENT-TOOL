@@ -55,6 +55,8 @@ type Internal = Reply & {
   id?: string
   allowed?: boolean
   image?: string
+  data?: string
+  mime?: 'video/mp4' | 'video/webm' | 'image/webp'
   status?: number
 }
 export async function rpc(cmd: string, args: object): Promise<Internal> {
