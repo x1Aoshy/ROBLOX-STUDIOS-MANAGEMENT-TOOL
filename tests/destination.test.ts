@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dashboardDestination, issueNumber, safeDestination, gameInHash } from '../lib/destination'
+import {
+  dashboardDestination,
+  issueNumber,
+  safeDestination,
+  gameInHash,
+  workspaceHash,
+  workspacePage,
+} from '../lib/destination'
 import { games } from '../lib/model'
 
 test('a studio link returns to the selected game or ticket after Zoho', () => {
@@ -29,4 +36,27 @@ test('never carry an invite code, url, malformed ticket or unknown game through 
   ])
     assert.equal(safeDestination(name), '')
   assert.equal(dashboardDestination(new URLSearchParams({ issue: '1/../', game: games[0].id })), '')
+})
+
+test('navigation, reload and Zoho return keep the game on every workspace page', () => {
+  for (const page of ['', '#discussion', '#insights', '#testers', '#archive'] as const) {
+    for (const { id } of games) {
+      const hash = workspaceHash(page, id)
+      assert.equal(gameInHash(hash), id)
+      assert.equal(workspacePage(hash), page)
+      assert.equal(safeDestination(hash), hash)
+      assert.equal(workspaceHash(page, 'unknown'), page || '#')
+      for (const bad of [
+        hash + '&game=' + id,
+        hash + '&url=//example.com',
+        hash + '#invite=ignored',
+        '#archive?game=1',
+        '#issue=1?game=' + id,
+      ]) {
+        assert.equal(gameInHash(bad), undefined)
+        assert.equal(workspacePage(bad), '')
+        assert.equal(safeDestination(bad), '')
+      }
+    }
+  }
 })

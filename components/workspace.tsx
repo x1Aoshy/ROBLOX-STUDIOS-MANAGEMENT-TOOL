@@ -16,7 +16,14 @@ import {
   LoaderCircle,
 } from 'lucide-react'
 import { toast, Toaster } from 'sonner'
-import { safeDestination, issueNumber, gameInHash } from '@/lib/destination'
+import {
+  safeDestination,
+  issueNumber,
+  gameInHash,
+  workspaceHash,
+  workspacePage,
+  type Page,
+} from '@/lib/destination'
 import { Brand } from './brand'
 import { Entry } from './entry'
 import { TesterPassword } from './tester-password'
@@ -34,7 +41,6 @@ const links = [
   ['Discussion', '#discussion', MessagesSquare],
   ['Testers', '#testers', Users],
 ] as const
-type Page = '' | '#discussion' | '#testers' | '#insights' | '#archive'
 type Account = { viewer: Viewer; members: Person[] }
 type Guest = { error?: string; invite?: string }
 type TicketId = number | 'new'
@@ -61,6 +67,7 @@ async function request(body: RequestAction): Promise<{ result: Reply; status: nu
   }
 }
 function Header({
+  game,
   send,
   viewer,
   page,
@@ -68,6 +75,7 @@ function Header({
   toggle,
   signOut,
 }: {
+  game: string
   send: Send
   viewer: Viewer
   page: Page
@@ -101,7 +109,7 @@ function Header({
   return (
     <header className="app-topbar">
       <div className="app-wrap app-head">
-        <a href="#" className="app-name" aria-label="GoBig Bug Panel">
+        <a href={workspaceHash('', game)} className="app-name" aria-label="GoBig Bug Panel">
           <Brand />
           Bug Panel
         </a>
@@ -109,7 +117,11 @@ function Header({
           {links.map(([label, href, Icon]) =>
             (href === '#testers' && viewer.role !== 'Admin') ||
             (href === '#insights' && viewer.role === 'Tester') ? null : (
-              <a key={label} href={href || '#'} aria-current={page === href ? 'page' : undefined}>
+              <a
+                key={label}
+                href={workspaceHash(href, game)}
+                aria-current={page === href ? 'page' : undefined}
+              >
                 <Icon aria-hidden size={17} />
                 {label}
               </a>
@@ -135,7 +147,7 @@ function Header({
               </div>
               {viewer.owner && (
                 <a
-                  href="#archive"
+                  href={workspaceHash('#archive', game)}
                   onClick={() => {
                     if (menu.current) menu.current.open = false
                   }}
@@ -156,7 +168,7 @@ function Header({
                 </button>
               )}
               {viewer.role !== 'Tester' && (
-                <a href="https://panel.gobigstudios.org/">
+                <a href={'https://panel.gobigstudios.org/' + (game ? '#overview?game=' + game : '')}>
                   Studio panel <ArrowUpRight size={17} />
                 </a>
               )}
@@ -211,21 +223,21 @@ function Board({
   const [game, chooseGame] = useState<string>(() => gameInHash(location.hash) ?? '')
   function setGame(value: string) {
     chooseGame(value)
-    if (!page && !issue) history.replaceState(history.state, '', value ? '#game=' + value : '/')
+    if (!issue) history.replaceState(history.state, '', workspaceHash(page, value))
   }
   const [offline, setOffline] = useState(false)
   useEffect(() => {
     function sync() {
-      const filter = gameInHash(location.hash)
-      if (filter) chooseGame(filter)
+      const requested = workspacePage(location.hash)
+      if (!issueInHash()) chooseGame(gameInHash(location.hash) ?? '')
       setPage(
-        location.hash === '#archive' && viewer.owner
+        requested === '#archive' && viewer.owner
           ? '#archive'
-          : location.hash === '#insights' && viewer.role !== 'Tester'
+          : requested === '#insights' && viewer.role !== 'Tester'
             ? '#insights'
-            : location.hash === '#testers' && viewer.role === 'Admin'
+            : requested === '#testers' && viewer.role === 'Admin'
               ? '#testers'
-              : location.hash === '#discussion'
+              : requested === '#discussion'
                 ? '#discussion'
                 : '',
       )
@@ -260,7 +272,7 @@ function Board({
     history.replaceState(
       history.state,
       '',
-      id && id !== 'new' ? '#issue=' + id : page || (game ? '#game=' + game : '/'),
+      id && id !== 'new' ? '#issue=' + id : workspaceHash(page, game),
     )
     setIssue(id)
   }
@@ -276,7 +288,7 @@ function Board({
       >
         Skip to content
       </a>
-      <Header {...{ viewer, page, signOut, dark, toggle, send }} />
+      <Header {...{ viewer, page, game, signOut, dark, toggle, send }} />
       <main id="main" tabIndex={-1} className="app-wrap app-main">
         {offline && (
           <div role="status" className="app-offline">
@@ -290,7 +302,7 @@ function Board({
           <>
             <Insights key={revision} {...{ send, game, setGame }} open={show} />
             {viewer.owner && (
-              <a className="app-history" href="#archive">
+              <a className="app-history" href={workspaceHash('#archive', game)}>
                 <ArchiveIcon size={17} /> Review historical tickets <ArrowUpRight size={15} />
               </a>
             )}
