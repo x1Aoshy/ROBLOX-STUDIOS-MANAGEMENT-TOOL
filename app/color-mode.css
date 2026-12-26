@@ -1,6 +1,12 @@
 html.dark {
   color-scheme: dark;
 }
+/* Only while committing a palette. Normal pointer and focus transitions resume on the next paint. */
+html[data-mode-change] *,
+html[data-mode-change] *::before,
+html[data-mode-change] *::after {
+  transition: none !important;
+}
 button.gb-mode-toggle {
   display: inline-flex;
   align-items: center;
