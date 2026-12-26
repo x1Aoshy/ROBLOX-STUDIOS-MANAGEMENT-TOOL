@@ -52,6 +52,11 @@ export const command = z.discriminatedUnion('action', [
     description: short.min(5).max(4000),
   }),
   z.strictObject({ action: z.literal('activate'), code: secret, password }),
+  z.strictObject({
+    action: z.literal('changePassword'),
+    currentPassword: z.string().min(1).max(128),
+    password,
+  }),
   z.strictObject({ action: z.literal('login'), username: user, password: z.string().min(1).max(128) }),
   z.strictObject({ action: z.literal('invite'), username: user }),
   z.strictObject({ action: z.enum(['reissue', 'disable']), id: z.uuid() }),

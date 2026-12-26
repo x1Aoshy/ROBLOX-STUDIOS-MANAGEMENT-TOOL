@@ -100,25 +100,33 @@ function BugPoster() {
   )
 }
 
-function PasswordField({
+export function PasswordField({
+  current = false,
   confirm = false,
   activating,
   busy,
 }: {
+  current?: boolean
   confirm?: boolean
   activating: boolean
   busy: boolean
 }) {
   const [shown, setShown] = useState(false)
-  const id = confirm ? 'entry-confirm' : 'entry-password'
-  const label = confirm ? 'Confirm password' : activating ? 'New password' : 'Password'
+  const id = current ? 'entry-current' : confirm ? 'entry-confirm' : 'entry-password'
+  const label = current
+    ? 'Current password'
+    : confirm
+      ? 'Confirm password'
+      : activating
+        ? 'New password'
+        : 'Password'
   return (
     <div className="entry-field">
       <label htmlFor={id}>{label}</label>
       <div className="entry-password">
         <input
           id={id}
-          name={confirm ? 'confirm' : 'password'}
+          name={current ? 'currentPassword' : confirm ? 'confirm' : 'password'}
           type={shown ? 'text' : 'password'}
           autoComplete={activating ? 'new-password' : 'current-password'}
           autoCapitalize="none"
@@ -133,7 +141,7 @@ function PasswordField({
         <button
           type="button"
           disabled={busy}
-          aria-label={(shown ? 'Hide ' : 'Show ') + (confirm ? 'password confirmation' : 'password')}
+          aria-label={(shown ? 'Hide ' : 'Show ') + label.toLowerCase()}
           onClick={() => setShown(!shown)}
         >
           {shown ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
@@ -260,7 +268,7 @@ function Credentials({ send, invite, done, error }: Props) {
           <LockKeyhole size={15} aria-hidden="true" />
           {activating
             ? 'If your invite has expired, ask an admin for a new link.'
-            : 'New tester? Ask a studio admin for an invite link.'}
+            : 'New tester or forgot your password? Ask a studio admin for a new invite.'}
         </p>
       </div>
     </section>

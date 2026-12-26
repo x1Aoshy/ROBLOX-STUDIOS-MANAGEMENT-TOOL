@@ -7,6 +7,7 @@ import {
   Users,
   MessagesSquare,
   LogOut,
+  KeyRound,
   ArrowUpRight,
   Sun,
   Moon,
@@ -18,6 +19,7 @@ import { toast, Toaster } from 'sonner'
 import { safeDestination, issueNumber, gameInHash } from '@/lib/destination'
 import { Brand } from './brand'
 import { Entry } from './entry'
+import { TesterPassword } from './tester-password'
 import { Queue } from './queue'
 import { People } from './people'
 import { Discussion } from './discussion'
@@ -59,12 +61,14 @@ async function request(body: RequestAction): Promise<{ result: Reply; status: nu
   }
 }
 function Header({
+  send,
   viewer,
   page,
   dark,
   toggle,
   signOut,
 }: {
+  send: Send
   viewer: Viewer
   page: Page
   dark: boolean
@@ -72,6 +76,7 @@ function Header({
   signOut: () => Promise<void>
 }) {
   const menu = useRef<HTMLDetailsElement>(null)
+  const [settings, setSettings] = useState(false)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     const outside = (e: Event) => {
@@ -138,6 +143,18 @@ function Header({
                   History archive <ArchiveIcon size={17} />
                 </a>
               )}
+              {viewer.role === 'Tester' && (
+                <button
+                  onClick={() => {
+                    if (menu.current) menu.current.open = false
+                    setSettings(true)
+                  }}
+                  disabled={busy}
+                  aria-haspopup="dialog"
+                >
+                  Change password <KeyRound size={16} aria-hidden />
+                </button>
+              )}
               {viewer.role !== 'Tester' && (
                 <a href="https://panel.gobigstudios.org/">
                   Studio panel <ArrowUpRight size={17} />
@@ -156,6 +173,16 @@ function Header({
               </button>
             </div>
           </details>
+          {viewer.role === 'Tester' && settings && (
+            <TesterPassword
+              username={viewer.username}
+              send={send}
+              close={() => {
+                setSettings(false)
+                menu.current?.querySelector('summary')?.focus()
+              }}
+            />
+          )}
         </div>
       </div>
     </header>
@@ -249,7 +276,7 @@ function Board({
       >
         Skip to content
       </a>
-      <Header {...{ viewer, page, signOut, dark, toggle }} />
+      <Header {...{ viewer, page, signOut, dark, toggle, send }} />
       <main id="main" tabIndex={-1} className="app-wrap app-main">
         {offline && (
           <div role="status" className="app-offline">
@@ -320,6 +347,13 @@ export function Workspace() {
       const serial = generation.current
       const { result, status } = await request(input)
       if (serial !== generation.current) return { error: 'This session has changed.' }
+      if (input.action === 'changePassword' && result.changed) {
+        leave()
+        toast.success('Password updated.', {
+          description: 'Sign in with your new password.',
+          duration: 7500,
+        })
+      }
       if (status === 401 && input.action !== 'login' && input.action !== 'activate')
         leave('Session expired. Sign in to continue.')
       return result
@@ -403,7 +437,19 @@ export function Workspace() {
       {account ? (
         <Board key={account.viewer.id} {...{ account, send, signOut, dark, toggle }} />
       ) : guest ? (
-        <Entry {...guest} send={send} done={enter} />
+        <Entry
+          {...guest}
+          send={send}
+          done={(viewer, members) => {
+            if (guest.invite && viewer.role === 'Tester')
+              toast.success('Welcome, ' + viewer.username + '!', {
+                description:
+                  'Your tester account is ready. Use this username and your password next time.',
+                duration: 9000,
+              })
+            enter(viewer, members)
+          }}
+        />
       ) : (
         <main className="app-wait" role="status">
           <Brand />

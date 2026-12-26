@@ -37,6 +37,27 @@ export async function POST(request: Request) {
       return json({ viewer: null })
     }
     const sid = await session()
+    if (input.action === 'changePassword') {
+      const { viewer } = await rpc('me', { session: sid })
+      if (viewer?.role !== 'Tester')
+        throw new IssueError('Only testers can change their bug panel password.', 403)
+      if (input.password === input.currentPassword) throw new IssueError('Choose a different password.')
+      const lookup = await rpc('lookup', { source: client(request), username: viewer.username })
+      if (
+        lookup.id !== viewer.id ||
+        !lookup.digest ||
+        !(await matchesPassword(lookup.digest, input.currentPassword))
+      )
+        throw new IssueError('Check your current password.')
+      const { changed } = await rpc('tester-password', {
+        session: sid,
+        previous: lookup.digest,
+        replacement: await storePassword(input.password),
+      })
+      if (!changed) throw new IssueError('Password update unavailable. Please try again.', 503)
+      await forget()
+      return json({ changed: true })
+    }
     if (input.action === 'invite' || input.action === 'reissue') {
       const invite = token()
       const params = input.action === 'invite' ? { username: input.username } : { id: input.id }

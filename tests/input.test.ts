@@ -36,6 +36,7 @@ test('all client actions round-trip, including explicit resets, limits and page 
     { action: 'reissue', id: uid },
     { action: 'login', username: 'AB', password },
     { action: 'activate', code, password },
+    { action: 'changePassword', currentPassword: 'old test password', password },
     { action: 'list', filters: { page: 0 } },
     {
       action: 'list',
@@ -286,4 +287,19 @@ test('streaming limit counts bytes, checks declared lengths and cancels oversize
   await assert.rejects(readBody(large, bytes.byteLength - 1), rejected(413))
   assert.equal(cancelled, true)
   assert.equal(large.body?.locked, false)
+})
+
+test('password changes use a signed-in tester and never accept a target or a digest', () => {
+  const change = { action: 'changePassword', currentPassword: 'synthetic only', password }
+  invalid(
+    { ...change, id: uid },
+    { ...change, username: 'Fixture' },
+    { ...change, digest: code },
+    { ...change, currentPassword: '' },
+    { ...change, currentPassword: 'a'.repeat(129) },
+    { ...change, password: 'twelve      ' },
+    { ...change, password: 'a'.repeat(129) },
+    { ...change, password: 'long with a \0 character' },
+    { action: 'tester-password', previous: code, replacement: code },
+  )
 })

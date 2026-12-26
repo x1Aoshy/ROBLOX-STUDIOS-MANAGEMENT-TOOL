@@ -122,12 +122,14 @@ export type RequestAction =
   | { action: 'insights'; game?: string }
   | { action: 'login'; username: string; password: string }
   | { action: 'activate'; code: string; password: string }
+  | { action: 'changePassword'; currentPassword: string; password: string }
   | { action: 'invite'; username: string }
   | { action: 'disable' | 'reissue'; id: string }
   | { action: 'chat'; game: string; before?: number }
   | { action: 'post'; game: string; note: string }
 export type ChatMessage = { id: number; actor: Person; at: string; note: string }
 export type Reply = {
+  changed?: boolean
   archive?: ArchivedIssue[]
   insights?: IssueInsights
   viewer?: Viewer | null
