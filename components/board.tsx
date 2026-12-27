@@ -73,6 +73,7 @@ function Header({
     }
     function esc(e: KeyboardEvent) {
       if (menu.current?.open && e.key === 'Escape') {
+        e.preventDefault()
         menu.current.open = false
         menu.current.querySelector('summary')?.focus()
       }
@@ -250,7 +251,8 @@ export function Board({
     highlight(undefined)
     routeToPlaytest(undefined)
     routeToRelease(undefined)
-    if (!issue) remember(workspaceHash(page, id))
+    // The queue can close a ticket and change games in the same React update.
+    if (!issueNumber(savedHash.current)) remember(workspaceHash(page, id))
   }
   function selectRelease(id: string, version?: string, keepPlaytest = false) {
     chooseGame(id)

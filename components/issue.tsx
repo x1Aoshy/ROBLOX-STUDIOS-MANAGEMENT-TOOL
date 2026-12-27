@@ -4,8 +4,18 @@ import { toast } from 'sonner'
 import { Attachments, evidence } from './attachments'
 import { MentionBox, Similar } from './social'
 import { TicketContext, TicketReport, Activity } from './ticket-thread'
+import { assignmentOptions, replyDraft } from '../lib/ticket-view'
 import * as Dialog from '@radix-ui/react-dialog'
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type FormEvent } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+  type FormEvent,
+  type RefObject,
+} from 'react'
 import {
   ArrowDown,
   ArrowLeft,
@@ -249,6 +259,7 @@ function Manage({ viewer, members, ticket, submit, track }: DetailProps) {
     return () => window.clearTimeout(timeout)
   }, [saved])
   const values = draft?.values ?? current
+  const { eligible, inactive } = assignmentOptions(members, ticket.assignee)
   const conflicts =
     draft && (Object.keys(current) as (keyof Settings)[]).some((k) => current[k] !== draft.base[k])
   function update(fields: Partial<Settings>) {
@@ -269,6 +280,12 @@ function Manage({ viewer, members, ticket, submit, track }: DetailProps) {
     e.preventDefault()
     if (conflicts) return
     if (!draft) return
+    if (
+      values.status === 'Done' &&
+      current.status === 'Ready for QA' &&
+      !window.confirm('Close GB-' + ticket.id + ' without waiting for three passing votes?')
+    )
+      return
     const changes: Extract<IssueAction, { action: 'change' }> = {
       action: 'change',
       id: ticket.id,
@@ -341,16 +358,16 @@ function Manage({ viewer, members, ticket, submit, track }: DetailProps) {
               Assignee
               <select value={values.assignee} onChange={(e) => update({ assignee: e.target.value })}>
                 <option value="">Unassigned</option>
-                {ticket.assignee && !members.some((m) => m.id === ticket.assignee?.id) && (
-                  <option value={ticket.assignee.id}>{ticket.assignee.username}</option>
+                {inactive && (
+                  <option disabled value={inactive.id}>
+                    {inactive.username}
+                  </option>
                 )}
-                {members
-                  .filter((m) => m.role !== 'Tester')
-                  .map((m) => (
-                    <option value={m.id} key={m.id}>
-                      {m.username}
-                    </option>
-                  ))}
+                {eligible.map((m) => (
+                  <option value={m.id} key={m.id}>
+                    {m.username}
+                  </option>
+                ))}
               </select>
             </label>
           ) : ticket.assignee ? (
@@ -504,17 +521,41 @@ function Vote({ ticket, submit, track }: Pick<DetailProps, 'ticket' | 'submit' |
   )
 }
 
+const commentLimit = 2000
+type ComposerHandle = { reply: (username: string) => void }
+
 function Composer({
   ticket,
   members,
   viewer,
   submit,
   track,
-  jump,
-}: Pick<DetailProps, 'ticket' | 'submit' | 'track' | 'members' | 'viewer'> & { jump: () => void }) {
+  afterPost,
+  ref,
+}: Pick<DetailProps, 'ticket' | 'submit' | 'track' | 'members' | 'viewer'> & {
+  afterPost: () => void
+  ref: RefObject<ComposerHandle | null>
+}) {
   const [reset, setReset] = useState(0)
   const [note, setNote] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
+  function write(value: string) {
+    setNote(value)
+    track('comment', !!value)
+  }
+  // Keep typing local to the editor, even on tickets with large evidence threads.
+  useImperativeHandle(ref, () => ({
+    reply(username) {
+      const next = replyDraft(note, username)
+      if (next.length > commentLimit) {
+        toast.error('Shorten your draft to add this mention.')
+        return
+      }
+      write(next)
+      input.current?.focus({ preventScroll: true })
+      requestAnimationFrame(() => input.current?.setSelectionRange(next.length, next.length))
+    },
+  }))
   async function comment(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
@@ -526,13 +567,10 @@ function Composer({
     })
     if (!ok) return
     setReset((n) => n + 1)
-    setNote('')
-    track('comment', false)
+    write('')
     track('file', false)
-    requestAnimationFrame(() => {
-      jump()
-      input.current?.focus({ preventScroll: true })
-    })
+    afterPost()
+    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }))
   }
   return (
     <form className="qi-composer" onSubmit={comment}>
@@ -545,13 +583,10 @@ function Composer({
         aria-label="Add a comment"
         rows={1}
         required
-        maxLength={2000}
+        maxLength={commentLimit}
         placeholder="Comment or @mention…"
         value={note}
-        write={(text) => {
-          setNote(text)
-          track('comment', !!text)
-        }}
+        write={write}
       />
       <button
         className="qi-primary"
@@ -570,24 +605,41 @@ function Detail(props: DetailProps) {
   const { ticket: t, viewer } = props
   const [details, showDetails] = useState(false)
   const [waiting, setWaiting] = useState(false)
+  const [search, setSearch] = useState('')
+  const composer = useRef<ComposerHandle>(null)
   const thread = useRef<HTMLDivElement>(null)
   const follow = useRef(false)
-  const latest = t.activity.at(-1)?.id
+  const latest = t.activity.reduce((id, event) => Math.max(id, event.id), 0)
   const previous = useRef(latest)
   const game = games.find((g) => g.id === t.game)
+  function reply(username: string) {
+    composer.current?.reply(username)
+  }
   function jump() {
     const el = thread.current
-    if (el) el.scrollTop = el.scrollHeight
+    if (el) {
+      el.scrollTop = el.scrollHeight
+      follow.current = true
+    }
+    if (!search.trim()) setWaiting(false)
+  }
+  function showLatest() {
+    setSearch('')
     setWaiting(false)
+    requestAnimationFrame(jump)
   }
   const update = useEffectEvent(() => {
     if (previous.current === latest) return
     previous.current = latest
-    if (follow.current && thread.current?.clientHeight) jump()
+    if (search.trim()) setWaiting(true)
+    else if (follow.current && thread.current?.clientHeight) jump()
     else if (thread.current && thread.current.scrollHeight > thread.current.clientHeight + 30)
       setWaiting(true)
   })
-  useEffect(() => update(), [latest])
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => update())
+    return () => cancelAnimationFrame(frame)
+  }, [latest])
   return (
     <div className="qi-dossier" data-screen={details ? 'details' : 'thread'}>
       <div className="qi-switch" role="group" aria-label="Ticket view">
@@ -607,7 +659,7 @@ function Detail(props: DetailProps) {
           onScroll={(e) => {
             const el = e.currentTarget
             follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 30
-            if (follow.current) setWaiting(false)
+            if (follow.current && !search.trim()) setWaiting(false)
           }}
         >
           <div className="qi-summary">
@@ -622,20 +674,39 @@ function Detail(props: DetailProps) {
               <span>{t.platform}</span>
               {t.build && <span>Build {t.build}</span>}
             </div>
+            <div className="qi-owner-line">
+              <span>{t.assignee ? 'Assigned to ' + t.assignee.username : 'Unassigned'}</span>
+              {t.dueDate && t.status !== 'Done' && (
+                <time dateTime={t.dueDate} data-late={t.dueDate < new Date().toISOString().slice(0, 10)}>
+                  Due{' '}
+                  {new Date(t.dueDate).toLocaleDateString('en-US', {
+                    dateStyle: 'medium',
+                    timeZone: 'UTC',
+                  })}
+                </time>
+              )}
+            </div>
           </div>
           <div className="qi-stream">
-            <TicketReport ticket={t} />
+            <TicketReport ticket={t} reply={t.reporter.id === viewer.id ? undefined : reply} />
             <Vote {...props} />
-            <Activity ticket={t} viewer={viewer} jump={jump} />
+            <Activity
+              ticket={t}
+              viewer={viewer}
+              jump={jump}
+              reply={reply}
+              search={search}
+              setSearch={setSearch}
+            />
           </div>
         </div>
         {waiting && (
-          <button type="button" className="qi-arrival" onClick={jump}>
+          <button type="button" className="qi-arrival" onClick={showLatest}>
             <ArrowDown />
             New activity
           </button>
         )}
-        <Composer {...props} jump={jump} />
+        <Composer {...props} ref={composer} afterPost={showLatest} />
       </div>
       <aside aria-label="Ticket details" className="qi-scroll qi-side">
         {viewer.role !== 'Tester' ? (
@@ -714,6 +785,7 @@ function Content(props: Presentation) {
   })
   useEffect(() => {
     if (id === 'new') return () => release()
+    if (inline) content.current?.focus({ preventScroll: true })
     read(true)
     const update = () => read(false)
     const timer = window.setInterval(update, 45000)
@@ -723,7 +795,7 @@ function Content(props: Presentation) {
       window.clearInterval(timer)
       window.removeEventListener('focus', update)
     }
-  }, [id])
+  }, [id, inline])
   async function copyLink() {
     if (id === 'new') return
     const url = location.origin + '/#issue=' + id
@@ -906,10 +978,15 @@ function Content(props: Presentation) {
     return (
       <div
         className="qa-issue qi-pane"
+        tabIndex={-1}
+        ref={content}
         role="region"
         aria-label={'Ticket ' + heading}
         onKeyDown={(e) => {
-          if (e.key === 'Escape' && !e.defaultPrevented && !e.nativeEvent.isComposing) dismiss()
+          if (e.key === 'Escape' && !e.defaultPrevented && !e.nativeEvent.isComposing) {
+            e.stopPropagation()
+            dismiss()
+          }
         }}
       >
         {layout}
@@ -928,6 +1005,14 @@ function Content(props: Presentation) {
           ref={content}
           className={id === 'new' ? 'qa-issue qi-modal qi-new' : 'qa-issue qi-modal'}
           aria-describedby={undefined}
+          onEscapeKeyDown={(e) => {
+            // Radix watches Escape in the capture phase, ahead of nested editors.
+            if (
+              e.target instanceof HTMLElement &&
+              e.target.closest('.qi-history-search, .qt-mention-box:has(.qt-options)')
+            )
+              e.preventDefault()
+          }}
           onOpenAutoFocus={(e) => {
             e.preventDefault()
             props.rememberFocus?.()

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { timeline } from '../lib/ticket-view'
 import Image from 'next/image'
 import {
@@ -8,7 +8,10 @@ import {
   CheckCheck,
   History,
   MessageCircle,
+  Reply,
+  Search,
   SlidersHorizontal,
+  X,
 } from 'lucide-react'
 import { games, type Person, type TicketDetail, type EventRow } from '../lib/model'
 import { Files } from './attachments'
@@ -74,7 +77,24 @@ function Evidence({ event }: { event: EventRow }) {
   )
 }
 
-export function TicketReport({ ticket: t }: { ticket: TicketDetail }) {
+type Respond = (username: string) => void
+
+function ReplyButton({ person, reply }: { person: Person; reply: Respond }) {
+  const label = 'Reply to @' + person.username
+  return (
+    <button
+      type="button"
+      className="qi-icon qi-reply"
+      title={label}
+      aria-label={label}
+      onClick={() => reply(person.username)}
+    >
+      <Reply />
+    </button>
+  )
+}
+
+export function TicketReport({ ticket: t, reply }: { ticket: TicketDetail; reply?: Respond }) {
   const created = t.activity.find((e) => e.action === 'created')
   const fields = [
     ['Steps to reproduce', t.steps],
@@ -88,6 +108,7 @@ export function TicketReport({ ticket: t }: { ticket: TicketDetail }) {
         <strong>{t.reporter.username}</strong>
         <span>{t.reporter.role}</span>
         <Stamp value={t.createdAt} compact />
+        {reply && <ReplyButton person={t.reporter} reply={reply} />}
       </header>
       <p dir="auto">{t.description}</p>
       {created && <Evidence event={created} />}
@@ -161,41 +182,109 @@ export function Activity({
   ticket,
   viewer,
   jump,
+  reply,
+  search,
+  setSearch,
 }: {
   ticket: TicketDetail
   viewer: Person
   jump: () => void
+  reply: Respond
+  search: string
+  setSearch: (query: string) => void
 }) {
   const [commentsOnly, setComments] = useState(false)
-  const events = timeline(ticket.activity, commentsOnly)
+  const [finding, find] = useState(false)
+  const field = useRef<HTMLInputElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const fieldId = useId()
+  const events = timeline(ticket.activity, commentsOnly, search)
+  const filtered = !!search.trim()
+  const downLabel = filtered ? 'Jump to last match' : 'Jump to latest activity'
+  function toggleSearch() {
+    if (finding) {
+      setSearch('')
+      find(false)
+      trigger.current?.focus({ preventScroll: true })
+    } else {
+      find(true)
+      requestAnimationFrame(() => field.current?.focus())
+    }
+  }
   return (
     <section className="qi-activity" aria-label="Ticket history">
-      <div className="qi-history-tools">
-        <div role="group" aria-label="Filter ticket history">
-          <button type="button" aria-pressed={!commentsOnly} onClick={() => setComments(false)}>
-            <History />
-            All activity
-          </button>
-          <button type="button" aria-pressed={commentsOnly} onClick={() => setComments(true)}>
-            <MessageCircle />
-            Comments <span>{ticket.comments}</span>
-          </button>
+      <div className="qi-history-bar">
+        <div className="qi-history-tools">
+          <div role="group" aria-label="Filter ticket history">
+            <button type="button" aria-pressed={!commentsOnly} onClick={() => setComments(false)}>
+              <History />
+              All activity
+            </button>
+            <button type="button" aria-pressed={commentsOnly} onClick={() => setComments(true)}>
+              <MessageCircle />
+              Comments <span>{ticket.comments}</span>
+            </button>
+          </div>
+          <div>
+            {ticket.activity.some((event) => event.action !== 'created') && (
+              <button
+                type="button"
+                className="qi-icon"
+                aria-label={finding ? 'Close history search' : 'Search history'}
+                title={finding ? 'Close history search' : 'Search history'}
+                aria-expanded={finding}
+                aria-controls={finding ? fieldId : undefined}
+                ref={trigger}
+                onClick={toggleSearch}
+              >
+                {finding ? <X /> : <Search />}
+              </button>
+            )}
+            {events.length > 0 && (
+              <button
+                type="button"
+                className="qi-icon"
+                aria-label={downLabel}
+                title={downLabel}
+                onClick={jump}
+              >
+                <ArrowDown />
+              </button>
+            )}
+          </div>
         </div>
-        {events.length > 0 && (
-          <button
-            type="button"
-            className="qi-icon"
-            aria-label="Jump to latest activity"
-            title="Jump to latest activity"
-            onClick={jump}
-          >
-            <ArrowDown />
-          </button>
+        {finding && (
+          <div className="qi-history-search">
+            <input
+              type="search"
+              aria-label="Search ticket history"
+              placeholder="Find text or @name…"
+              id={fieldId}
+              ref={field}
+              maxLength={100}
+              autoComplete="off"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+                e.preventDefault()
+                e.stopPropagation()
+                toggleSearch()
+              }}
+            />
+            <span role="status" aria-live="polite">
+              {events.length + (events.length === 1 ? ' result' : ' results')}
+            </span>
+          </div>
         )}
       </div>
       {!events.length && (
         <p className="qi-history-empty">
-          {commentsOnly ? 'No comments yet.' : 'No activity since the report.'}
+          {filtered
+            ? 'No matches. Try another word or clear the search.'
+            : commentsOnly
+              ? 'No comments yet.'
+              : 'No activity since the report.'}
         </p>
       )}
       <ol className="qi-events">
@@ -222,6 +311,7 @@ export function Activity({
                     'updated the ticket'
                   )}
                   <Stamp value={event.at} compact />
+                  {comment && !mine && <ReplyButton person={event.actor} reply={reply} />}
                 </div>
                 {event.note && (
                   <p dir="auto">{comment ? <MentionText text={event.note} /> : event.note}</p>

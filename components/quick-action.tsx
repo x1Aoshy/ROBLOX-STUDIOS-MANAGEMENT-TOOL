@@ -1,8 +1,9 @@
 'use client'
 
-import { useState, useId, type ReactNode } from 'react'
+import { useState, useId, useRef, type ReactNode } from 'react'
 import { Ellipsis, LoaderCircle, UserRoundPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { assignmentOptions } from '@/lib/ticket-view'
 import {
   priorities,
   statuses,
@@ -30,9 +31,11 @@ export function QuickAction({
   const [editing, set] = useState(false)
   const [busy, lock] = useState(false)
   const [result, saved] = useState<Ticket>()
+  const trigger = useRef<HTMLButtonElement>(null)
   const id = useId()
-  if (viewer.role === 'Tester' || active) return children
+  if (viewer.role === 'Tester' || active) return <div className="qt-row">{children}</div>
   const latest = result && result.version > item.version ? result : item
+  const { eligible, inactive } = assignmentOptions(members, latest.assignee)
   const caption = 'GB-' + item.id
   const admin = viewer.role === 'Admin'
   async function change(
@@ -53,16 +56,34 @@ export function QuickAction({
         saved(next.issue)
         toast.success(caption + ' updated')
       }
+    } catch {
+      toast.error('Could not confirm changes to ' + caption + '. Refresh before trying again.')
     } finally {
       lock(false)
       refresh()
     }
   }
   return (
-    <div className="qt-row" data-open={editing || undefined}>
+    <div
+      className="qt-row"
+      data-open={editing || undefined}
+      onKeyDown={(event) => {
+        if (
+          !editing ||
+          event.key !== 'Escape' ||
+          event.defaultPrevented ||
+          event.nativeEvent.isComposing
+        )
+          return
+        event.stopPropagation()
+        set(false)
+        trigger.current?.focus()
+      }}
+    >
       {children}
       <button
         type="button"
+        ref={trigger}
         className="qt-quick"
         title={'Quick actions for ' + caption}
         onClick={() => set(!editing)}
@@ -115,12 +136,12 @@ export function QuickAction({
                 onChange={(e) => void change({ assignee: e.target.value || null })}
               >
                 <option value="">Unassigned</option>
-                {latest.assignee && !members.some((m) => m.id === latest.assignee?.id) && (
-                  <option disabled value={latest.assignee.id}>
-                    {latest.assignee.username}
+                {inactive && (
+                  <option disabled value={inactive.id}>
+                    {inactive.username}
                   </option>
                 )}
-                {members.map((m) => (
+                {eligible.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.username}
                   </option>

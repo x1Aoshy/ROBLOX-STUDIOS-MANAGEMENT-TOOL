@@ -58,6 +58,20 @@
   border-color: var(--qt-action);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--qt-action) 16%, transparent);
 }
+.qb-inbox .qb-reference {
+  flex: none;
+  min-height: 44px;
+  padding: 6px 15px;
+  justify-content: flex-start;
+  color: var(--qt-action);
+  background: color-mix(in srgb, var(--qt-action) 8%, var(--card));
+}
+.qb-inbox .qb-reference:hover {
+  background: color-mix(in srgb, var(--qt-action) 14%, var(--card));
+}
+.qb-inbox .qb-reference svg:last-child {
+  margin-left: auto;
+}
 .qb-list-title {
   border-bottom: 1px solid var(--border);
 }
@@ -133,6 +147,24 @@
 }
 .qt-row:not(:has(.qt-quick)) .qb-row-top {
   padding-right: 0;
+}
+.qb-people {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 3px;
+  color: var(--muted);
+}
+.qb-people > svg {
+  flex: none;
+}
+.qb-assignee {
+  color: var(--qt-action);
+  font-size: 12px;
+  font-weight: 690;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .qb-reporter {
   font-weight: 690;
@@ -233,9 +265,13 @@
     justify-content: space-between;
     gap: 0;
     max-width: 520px;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
   .qb-stages button {
     position: relative;
+    flex: none;
+    white-space: nowrap;
     font-size: 12.5px;
     min-height: 44px;
     padding: 2px 5px 4px;
@@ -250,7 +286,7 @@
     height: 3px;
     background: currentColor;
     position: absolute;
-    inset: auto 2px -1px;
+    inset: auto 2px 0;
     border-radius: 3px 3px 0 0;
   }
   .qb-stages span {
@@ -292,23 +328,31 @@
     top: 2px;
     right: 4px;
   }
+  .qb-desk .qt-changes :is(button, select) {
+    min-height: 44px;
+  }
   .qb-inbox .qb-chips {
     padding-block: 6px;
+    scrollbar-width: none;
   }
   .qb-inbox .qb-chips button {
-    min-height: 34px;
-  }
-  .qb-inbox .qb-filters select {
-    min-height: 42px;
-    font-size: 16px;
-  }
-  .qb-inbox .qb-filters {
-    max-height: 42dvh;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    min-height: 40px;
   }
   .qb-folder-items .qb-group button {
     min-height: 44px;
+  }
+}
+@media (max-width: 760px) and (min-height: 560px) {
+  .qb-inbox .qb-chips {
+    flex-wrap: wrap;
+    max-height: min(28dvh, 150px);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+}
+@media (min-width: 1031px) {
+  .qb-chips:not(:has(button:not(.qb-mobile-game))) {
+    display: none;
   }
 }
 @media (max-width: 365px) {

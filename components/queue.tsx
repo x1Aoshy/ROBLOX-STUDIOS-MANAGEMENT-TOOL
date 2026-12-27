@@ -9,7 +9,8 @@ import {
   type ReactNode,
 } from 'react'
 import { PersonIcon } from './ticket-thread'
-import { ticketNeighbors } from '../lib/ticket-view'
+import { mineLabels, orders, QueueFilters } from './queue-filters'
+import { ticketNeighbors, ticketReference } from '../lib/ticket-view'
 import Image from 'next/image'
 import { QuickAction, type QuickAccess } from './quick-action'
 import {
@@ -36,7 +37,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  SlidersHorizontal,
   ClipboardList,
   UserRound,
   X,
@@ -50,8 +50,6 @@ import {
 import {
   games,
   statuses,
-  priorities,
-  kinds,
   pageSize,
   type Filters,
   type Viewer,
@@ -84,8 +82,6 @@ const stageIcon = {
 }
 const priorityIcon = { Critical: ChevronsUp, High: ArrowUp, Medium: Equal, Low: ArrowDown }
 const kindIcon = { Bug, Feedback: Lightbulb, Task: ClipboardList }
-const orders = { recent: 'Recently updated', oldest: 'Oldest first', priority: 'Highest priority' }
-const mineLabels = { reported: 'Reported by me', assigned: 'Assigned to me' }
 const count = (n: number) => n.toLocaleString('en-US')
 const ticketCount = (n: number) => count(n) + (n === 1 ? ' ticket' : ' tickets')
 const date = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -334,7 +330,21 @@ function TicketRow({
       </span>
       <span className="qb-row-text">
         <span className="qb-row-top">
-          <span className="qb-reporter">{item.reporter.username}</span>
+          <span className="qb-people">
+            <span className="qb-reporter" title={'Reported by ' + item.reporter.username}>
+              <span className="qb-sr">Reported by </span>
+              {item.reporter.username}
+            </span>
+            {item.assignee && (
+              <>
+                <ChevronRight size={12} aria-hidden />
+                <span className="qb-assignee" title={'Assigned to ' + item.assignee.username}>
+                  <span className="qb-sr">Assigned to </span>
+                  {item.assignee.username}
+                </span>
+              </>
+            )}
+          </span>
           <time title={fullTime.format(new Date(item.updatedAt))} dateTime={item.updatedAt}>
             {updated(item.updatedAt, now)}
           </time>
@@ -606,16 +616,15 @@ export function Queue({
 }: Props) {
   const [filters, setFilters] = useState<Filters>({ page: 0 })
   const [search, setSearch] = useState('')
-  const [expanded, expand] = useState(false)
   const [folders, setFolders] = useState(false)
   const [boardMode, setBoard] = useState(false)
   const board = boardMode && !selected
   const results = useRef<HTMLDivElement>(null)
-  const lastScroll = useRef(0)
+  const lastScroll = useRef({ board: 0, list: 0 })
   const lastJump = useRef<number>(undefined)
   useLayoutEffect(() => {
-    if (!selected && !board && !folders && results.current) {
-      results.current.scrollTop = lastScroll.current
+    if (!selected && !folders && results.current) {
+      results.current.scrollTop = board ? lastScroll.current.board : lastScroll.current.list
       if (lastJump.current !== undefined) {
         document
           .getElementById('queue-ticket-' + lastJump.current)
@@ -625,11 +634,11 @@ export function Queue({
     }
   }, [selected, board, folders])
   function resetPosition() {
-    lastScroll.current = 0
+    lastScroll.current = { board: 0, list: 0 }
+    lastJump.current = undefined
     results.current?.scrollTo(0, 0)
   }
   const input = useRef<HTMLInputElement>(null)
-  const filterTrigger = useRef<HTMLButtonElement>(null)
   const folderTrigger = useRef<HTMLButtonElement>(null)
   const sidebar = useRef<HTMLDivElement>(null)
   const active = useMemo(() => ({ ...filters, game: game || undefined }), [filters, game])
@@ -637,21 +646,28 @@ export function Queue({
   const access = { send, viewer, members, refresh }
   const list = response?.list
   const { previous, next } = ticketNeighbors(list?.items ?? [], selected)
+  const position = list?.items.findIndex((ticket) => ticket.id === selected) ?? -1
   const pages = list ? Math.max(1, Math.ceil(list.total / pageSize)) : 0
   const currentGame = games.find((g) => g.id === game)
   const extra = [filters.mine, filters.kind, filters.priority].filter(Boolean).length
+  const sorted = filters.order && filters.order !== 'recent' ? filters.order : undefined
   const filtered = !!(extra || filters.status || filters.q)
   const tester = viewer.role === 'Tester'
-  const searching = search.trim() !== (filters.q ?? '')
+  const direct = ticketReference(search)
+  const query = direct ? '' : search.trim()
+  const searching = query !== (filters.q ?? '')
   const label = filters.status ? stageLabels[filters.status] : 'All tickets'
   useEffect(() => {
     if (!searching) return
     const timer = window.setTimeout(() => {
-      setFilters((old) => ({ ...old, q: search.trim() || undefined, page: 0 }))
+      setFilters((old) => ({ ...old, q: query || undefined, page: 0 }))
       resetPosition()
     }, 260)
     return () => clearTimeout(timer)
-  }, [search, searching])
+  }, [query, searching])
+  function openReference() {
+    if (direct && open(direct)) setSearch('')
+  }
   function refine(next: Partial<Filters>) {
     setFilters((old) => ({ ...old, page: 0, ...next }))
     resetPosition()
@@ -666,9 +682,9 @@ export function Queue({
     refine(next)
     if (folders) leaveFolders()
   }
-  function clear(all = false) {
-    if (all && selected && !close()) return
-    if (all) setGame('')
+  function clear() {
+    if (selected && !close()) return
+    if (game) setGame('')
     setSearch('')
     setFilters({ order: filters.order, page: 0 })
     resetPosition()
@@ -677,7 +693,6 @@ export function Queue({
     if (selected && !close()) return
     setBoard(!board)
     setFolders(false)
-    expand(false)
   }
   function jump(id: number) {
     if (!open(id)) return
@@ -691,6 +706,7 @@ export function Queue({
   const shortcuts = useEffectEvent((event: KeyboardEvent) => {
     const target = event.target
     if (
+      event.defaultPrevented ||
       event.metaKey ||
       event.ctrlKey ||
       event.altKey ||
@@ -702,10 +718,7 @@ export function Queue({
       return
     const key = event.key.toLowerCase()
     if (key === 'escape') {
-      if (expanded) {
-        expand(false)
-        filterTrigger.current?.focus()
-      } else if (folders) leaveFolders()
+      if (folders) leaveFolders()
       else if (selected) close()
       return
     }
@@ -740,7 +753,6 @@ export function Queue({
     window.addEventListener('keydown', check)
     return () => window.removeEventListener('keydown', check)
   }, [])
-  const activeFilters = extra > 0 && !expanded
   function paginate(page: number) {
     refine({ page })
     results.current?.focus({ preventScroll: true })
@@ -804,9 +816,17 @@ export function Queue({
               maxLength={100}
               autoComplete="off"
               aria-label="Search tickets"
+              aria-describedby={direct ? 'qb-reference' : undefined}
+              enterKeyHint={direct ? 'go' : 'search'}
+              title="Search by text, paste a ticket link or enter a key like GB-42"
               placeholder="Search tickets…"
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return
+                if (e.key === 'Enter' && direct) {
+                  e.preventDefault()
+                  openReference()
+                }
                 if (e.key === 'Escape') {
                   setSearch('')
                   input.current?.blur()
@@ -815,19 +835,18 @@ export function Queue({
             />
             {!search && <kbd>/</kbd>}
           </div>
-          <button
-            type="button"
-            className="qb-icon"
-            aria-label="Filters and sorting"
-            aria-expanded={expanded}
-            aria-controls="qb-filters"
-            ref={filterTrigger}
-            title="Filters and sorting"
-            onClick={() => expand(!expanded)}
-          >
-            <SlidersHorizontal />
-            {extra > 0 && <i />}
-          </button>
+          <QueueFilters
+            active={active}
+            tester={tester}
+            apply={({ game: nextGame, kind, status, order, priority, mine }) => {
+              if (nextGame !== active.game) {
+                if (selected && !close()) return false
+                setGame(nextGame ?? '')
+              }
+              refine({ kind, status, order, priority, mine })
+              return true
+            }}
+          />
           {toolButton}
           <button
             type="button"
@@ -839,6 +858,13 @@ export function Queue({
             <Plus />
           </button>
         </div>
+        {direct && (
+          <button type="button" className="qb-reference" id="qb-reference" onClick={openReference}>
+            <Search size={15} />
+            Open ticket GB-{direct}
+            <ChevronRight size={16} />
+          </button>
+        )}
         <div className="qb-list-title">
           <div className="qb-label">
             <h2>{label}</h2>
@@ -853,10 +879,13 @@ export function Queue({
                 key={status ?? 'all'}
                 onClick={() => refine({ status })}
                 aria-pressed={filters.status === status}
-                aria-label={status ?? 'All tickets'}
+                aria-label={
+                  (status ?? 'All tickets') +
+                  (list && filters.status === status ? ', ' + ticketCount(list.total) : '')
+                }
               >
                 {status === 'Ready for QA' ? 'QA' : (status ?? 'All')}
-                {!status && !filters.status && list && <span>{count(list.total)}</span>}
+                {filters.status === status && list && <span>{count(list.total)}</span>}
               </button>
             ))}
           </div>
@@ -871,73 +900,7 @@ export function Queue({
             <RefreshCw size={14} />
           </button>
         </div>
-        <div className="qb-filters" id="qb-filters" hidden={!expanded}>
-          <label>
-            Type
-            <select
-              value={filters.kind ?? ''}
-              onChange={(e) => refine({ kind: (e.target.value || undefined) as Filters['kind'] })}
-            >
-              <option value="">All types</option>
-              {kinds
-                .filter((k) => !tester || k !== 'Task')
-                .map((k) => (
-                  <option key={k}>{k}</option>
-                ))}
-            </select>
-          </label>
-          <label>
-            Priority
-            <select
-              value={filters.priority ?? ''}
-              onChange={(e) =>
-                refine({ priority: (e.target.value || undefined) as Filters['priority'] })
-              }
-            >
-              <option value="">All priorities</option>
-              {priorities.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Ownership
-            <select
-              value={filters.mine ?? ''}
-              onChange={(e) => refine({ mine: (e.target.value || undefined) as Filters['mine'] })}
-            >
-              <option value="">Everyone</option>
-              {!tester && <option value="assigned">Assigned to me</option>}
-              <option value="reported">Reported by me</option>
-            </select>
-          </label>
-          <label>
-            Sort by
-            <select
-              value={filters.order ?? 'recent'}
-              onChange={(e) => refine({ order: e.target.value as Filters['order'] })}
-            >
-              {Object.entries(orders).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" disabled={!filtered && !search} onClick={() => clear()}>
-            Clear filters
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              expand(false)
-              filterTrigger.current?.focus()
-            }}
-          >
-            Done
-          </button>
-        </div>
-        {(activeFilters || currentGame || filters.status) && (
+        {(extra > 0 || sorted || currentGame || filters.status) && (
           <div className="qb-chips">
             {currentGame && (
               <button
@@ -959,10 +922,24 @@ export function Queue({
                 <X size={11} />
               </button>
             )}
-            {activeFilters &&
+            {sorted && (
+              <button aria-label="Restore default sort" onClick={() => refine({ order: undefined })}>
+                {orders[sorted]} <X size={11} />
+              </button>
+            )}
+            {extra > 0 &&
               (['mine', 'kind', 'priority'] as const).map((key) =>
                 filters[key] ? (
-                  <button key={key} onClick={() => refine({ [key]: undefined })}>
+                  <button
+                    key={key}
+                    aria-label={
+                      'Remove ' +
+                      key +
+                      ' filter, ' +
+                      (key === 'mine' && filters.mine ? mineLabels[filters.mine] : filters[key])
+                    }
+                    onClick={() => refine({ [key]: undefined })}
+                  >
                     {key === 'mine' && filters.mine ? mineLabels[filters.mine] : filters[key]}{' '}
                     <X size={11} />
                   </button>
@@ -990,8 +967,8 @@ export function Queue({
           className="qb-results"
           ref={results}
           onScroll={(e) => {
-            if (!board && !folders && e.currentTarget.clientHeight)
-              lastScroll.current = e.currentTarget.scrollTop
+            if (!folders && e.currentTarget.clientHeight)
+              lastScroll.current[board ? 'board' : 'list'] = e.currentTarget.scrollTop
           }}
           tabIndex={-1}
           aria-busy={searching || !response || refreshing}
@@ -1033,7 +1010,7 @@ export function Queue({
                 {filters.page ? (
                   <button onClick={() => paginate(0)}>First page</button>
                 ) : filtered || currentGame ? (
-                  <button onClick={() => clear(true)}>Clear filters</button>
+                  <button onClick={clear}>Clear filters</button>
                 ) : (
                   <button onClick={create}>Start a ticket</button>
                 )}
@@ -1082,6 +1059,11 @@ export function Queue({
                   >
                     <ChevronLeft />
                   </button>
+                  {list && position >= 0 && (
+                    <span className="qi-position" title="Position on this page">
+                      {count(position + 1)} of {count(list.items.length)}
+                    </span>
+                  )}
                   <button
                     type="button"
                     className="qi-icon"
@@ -1112,7 +1094,7 @@ export function Queue({
               open={open}
               loading={!response}
               filtered={filtered || !!game}
-              clear={() => clear(true)}
+              clear={clear}
             />
           )}
         </div>
